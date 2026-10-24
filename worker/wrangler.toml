@@ -1,0 +1,65 @@
+# DinoTrak game API — dino-api.rrevx.com (Cloudflare Worker; api.dinotrak.app later). Deploy: .github/workflows/api.yml · docs: docs/HANDOVER.md
+# Game data lives here (D1 + Durable Objects). Login: Google Sign-In checked here (src/auth.ts) → the game's own session.
+# The rrevx Supabase login is still accepted during the move (docs/SPLIT-PLAN.md), then SUPABASE_* go.
+# The Worker keeps its name (rrevx-dino-api) and its D1/DOs: only ONE repo may deploy it — this one (rrevx's workflow is retired).
+name = "rrevx-dino-api"
+main = "src/index.ts"
+account_id = "24d1241f94c289f6e6c5aeb8ba58f1e3" # not a secret (an account id)
+compatibility_date = "2026-09-01"
+workers_dev = false
+routes = [{ pattern = "dino-api.rrevx.com", custom_domain = true }]
+
+[vars]
+SUPABASE_URL = "https://lqqkbvnceaicqsrmmrku.supabase.co"
+# public anon key (already in every rrevx.com page) — only for the HS256 fallback, which asks Supabase who a token belongs to
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxxcWtidm5jZWFpY3Fzcm1tcmt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0ODkzMzYsImV4cCI6MjEwNjA2NTMzNn0.XLzwtShH5Lbe6QyY3BwLVUrsdyEt2Hi10bzqNP671hw"
+ALLOWED_ORIGINS = "https://dinotrak.app,https://www.dinotrak.app,https://rrevx.com,https://www.rrevx.com"
+# Google OAuth client "DinoTrak" (public id, not a secret) — set after Cowork #dino-oauth; empty = Google sign-in refused
+GOOGLE_CLIENT_IDS = ""
+# P5 numbers page (DT-52): player ids (Kelvin's = his old rrevx Supabase user id, kept by the account link) allowed to read /v1/admin/stats (Kelvin) — an id, not a secret
+ADMIN_IDS = "184311e7-683b-42c6-afe9-e46ce32559f3"
+# baht per US dollar for the cost estimate only (approximate)
+USD_THB = "33"
+# P5 shop (DT-50): STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET are Worker secrets, set by the workflow from GitHub secrets
+# DINO_STRIPE_SECRET_KEY / DINO_STRIPE_WEBHOOK_SECRET when Kelvin adds them (#dino-stripe). Without them the shop stays closed.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rrevx-dino"
+database_id = "00000000-0000-0000-0000-000000000000" # set by the workflow (scripts/set-d1-ids.mjs)
+migrations_dir = "migrations"
+
+# P2+: one object per map cell (spawns), per Raid. P0 only checks the binding works.
+[[durable_objects.bindings]]
+name = "CELL"
+class_name = "Cell"
+
+# One per tracker: the last position only (DT-11/12). Rules: POS_* vars (defaults in src/player.ts).
+[[durable_objects.bindings]]
+name = "PLAYER"
+class_name = "Player"
+
+# P6: one per egg trade (DT-62) · one per giant rift (raid, DT-64; WebSockets)
+[[durable_objects.bindings]]
+name = "TRADE"
+class_name = "Trade"
+
+[[durable_objects.bindings]]
+name = "RAID"
+class_name = "Raid"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Cell"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Player"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Trade", "Raid"]
+
+[observability]
+enabled = true
+head_sampling_rate = 0.1

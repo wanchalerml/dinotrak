@@ -1,0 +1,76 @@
+export interface Env {
+  DB: D1Database;
+  CELL: DurableObjectNamespace;
+  PLAYER: DurableObjectNamespace;
+  SUPABASE_URL: string;
+  /** public anon key (the same one the rrevx.com pages carry) — only used by the HS256 login fallback */
+  SUPABASE_ANON_KEY: string;
+  /** split from rrevx (docs/SPLIT-PLAN.md): Google OAuth client id(s) the game accepts ID tokens for, comma separated · test: GOOGLE_JWKS_URL */
+  GOOGLE_CLIENT_IDS?: string;
+  GOOGLE_JWKS_URL?: string;
+  /** comma-separated origins allowed to call the API from a browser (rrevx.com; tests add localhost) */
+  ALLOWED_ORIGINS: string;
+  /** position rules (DT-11/12); the defaults in player.ts apply when unset — the tests shrink them */
+  POS_MIN_INTERVAL_MS?: string;
+  POS_MAX_KMH?: string;
+  POS_MAX_ACC_M?: string;
+  POS_GAP_RESET_MS?: string;
+  /** rifts + calming (DT-20…23); defaults in src/rifts.ts and src/player.ts — the tests change them */
+  RIFT_WINDOW_MS?: string;
+  RIFT_CHANCE?: string;
+  CALM_RANGE_M?: string;
+  CALM_MS?: string;
+  CALM_ATTEMPTS?: string;
+  POS_FRESH_MS?: string;
+  /** P2b (DT-27…29) */
+  DIG_CHANCE?: string;
+  DIG_MS?: string;
+  REVEAL_M?: string;
+  HOT_BOOST?: string;
+  NIGHT_FACTOR?: string;
+  /** P3 (DT-30…34) */
+  SCAN_RANGE_M?: string;
+  SCAN_COOLDOWN_MS?: string;
+  EGG_CHANCE?: string;
+  EGG_MAX?: string;
+  EGG_MAX_KMH?: string;
+  EGG_MAX_GAP_MS?: string;
+  EGG_M_PER_KM?: string;
+  WIDE_RANGE_M?: string;
+  FOOD_BONUS_MS?: string;
+  /** P4 (DT-40…45) */
+  MOVE_LOCK_KMH?: string;
+  REPORT_CLOSE?: string;
+  REPORTS_PER_DAY?: string;
+  MISSION_WALK_M?: string;
+  /** P5 (DT-50…53): the shop — secrets set by the workflow from GitHub secrets DINO_STRIPE_* (docs/HANDOVER.md #dino-stripe) */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** tests point this at a fake Stripe */
+  STRIPE_API?: string;
+  /** comma-separated Supabase user ids who may open the numbers page (not secret) */
+  ADMIN_IDS?: string;
+  /** baht per US dollar for the cost estimate on the numbers page */
+  USD_THB?: string;
+  WEEK_FLUSH_MS?: string;   // P10: how often the Player object writes this week's numbers to D1 (tests: 0)
+  WEATHER?: string;         // '0' = never ask MET Norway (tests) · P10 (DT-104)
+  TEST_HOOKS?: string;      // '1' only in test/run.mjs: POST /v1/test/xp (never set in wrangler.toml)
+  /** P6 (DT-60…66): social — defaults in src/social.ts, src/raid.ts, src/trade.ts; the tests change them */
+  TRADE: DurableObjectNamespace;
+  RAID: DurableObjectNamespace;
+  EVENT_BOOST?: string;
+  STATION_EVERY?: string;
+  STATION_CD_MS?: string;
+  RAID_SLOT_MS?: string;
+  RAID_MS?: string;
+  RAID_CHANCE?: string;
+  RAID_DAY_ONLY?: string;
+  RAID_MIN?: string;
+  RAID_FIGHT_MS?: string;
+  RAID_COUNTDOWN_MS?: string;
+  TRADE_RANGE_M?: string;
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}

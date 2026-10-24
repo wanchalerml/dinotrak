@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<script>
+// เปิดลิงก์จากแอปแชท → ไปเปิดใน Chrome ก่อน (Kelvin 24 ต.ค. "ลิงก์ที่ส่งไปให้เรียกใช้ Chrome และใช้ Google auth แบบ aaiixz" — วิธีเดียวกับ /aaiixz/)
+// เบราว์เซอร์ในแอปแชทล็อกอิน Google ไม่ได้ (Google ไม่อนุญาต) · 1) LINE: ?openExternalBrowser=1 → LINE เปิดเบราว์เซอร์หลักของเครื่อง
+// 2) Android ในแอป Facebook/Messenger/IG/TikTok (หรือ Samsung Internet ที่ LINE เปิดให้) → intent ไป Chrome · ไม่มี Chrome = อยู่ที่เดิม (inapp=1 กันวนซ้ำ)
+// 3) iPhone: เว็บบังคับเปิดแอปอื่นเองไม่ได้ → หน้าเข้าสู่ระบบแสดงปุ่ม "เปิดใน Chrome / Safari" แทน (dino.js)
+(function () {
+  try {
+    var ua = navigator.userAgent, u = new URL(location.href), q = u.searchParams;
+    if (q.get('inapp')) return;
+    if (/\bLine\//i.test(ua)) { if (!q.get('openExternalBrowser')) { q.set('openExternalBrowser', '1'); location.replace(u.href); } return; }
+    if (!/Android/i.test(ua) || !(/FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview/i.test(ua) || (/SamsungBrowser/i.test(ua) && q.get('openExternalBrowser')))) return;
+    q.set('inapp', '1');
+    location.replace('intent://' + u.host + u.pathname + u.search + u.hash + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end');
+  } catch (e) {}
+})();
+</script>
+<script src="/appgeo.js?v=9555d577"></script>
+<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=83af5b8d"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=0ae1925d"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
+<script src="/i18n.js?v=02b32a81"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1026">
+<title>DinoTrak (ทดสอบ)</title>
+<meta name="description" content="DinoTrak เกมเดินสำรวจ ตามรอยข้ามเวลา ขุดฟอสซิล ปลุกชีพไดโนเสาร์ · อยู่ระหว่างพัฒนา">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/dino.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="DinoTrak">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- pwa.js: service worker + "inside the RRevX Play app" (html.in-app hides [data-noapp] = paid gem packs, Play policy) -->
+<script src="/pwa.js?v=6903cfe7"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/dino.css?v=d5a6cee3">
+<link rel="stylesheet" href="/look.css?v=d8316637">
+</head>
+<body>
+<div class="dt-app">
+  <div id="dt-map" class="dt-map" aria-label="แผนที่"></div>
+  <div class="dt-offline" id="dt-offline" role="status" hidden>📡 ไม่มีสัญญาณอินเทอร์เน็ต · เกมจะต่อเองเมื่อกลับมา</div>
+  <p class="dt-mapmsg" id="dt-mapmsg" hidden></p>
+
+  <header class="dt-top">
+    <img class="dt-logo" src="/icons/mark.svg" width="40" height="40" alt="">
+    <div class="dt-title"><b>DinoTrak</b><span>ตามรอยข้ามเวลา · ทดสอบ</span></div>
+    <button class="dt-icon" id="dt-socialbtn" type="button" title="เพื่อน" aria-label="เพื่อน" hidden>👥<span class="dt-badge" id="dt-socialbadge" hidden></span></button>
+    <button class="dt-icon dt-gembtn" id="dt-shopbtn" type="button" title="ร้านค้า" aria-label="ร้านค้า" hidden>🔶<span id="dt-gems">0</span></button>
+    <button class="dt-icon" id="dt-bagbtn" type="button" title="กระเป๋า" aria-label="กระเป๋า" hidden>🎒<span class="dt-badge" id="dt-bagbadge" hidden></span></button>
+    <button class="dt-icon" id="dt-dexbtn" type="button" title="สมุดแทร็กเกอร์" aria-label="สมุดแทร็กเกอร์" hidden>📖</button>
+    <button class="dt-icon" id="dt-camchar" type="button" aria-pressed="false" title="มุมมองตัวละคร" aria-label="มุมมองตัวละคร" hidden>🧍</button>
+    <button class="dt-icon" id="dt-follow" type="button" aria-pressed="true" title="ตามฉัน">◎</button>
+  </header>
+
+  <section class="dt-sheet" id="dt-sheet">
+    <button class="dt-grip" id="dt-grip" type="button" aria-expanded="true" aria-controls="dt-sheet"><span class="bar" aria-hidden="true"></span><span id="dt-griptext">ย่อรายการ ดูแผนที่</span></button>
+    <div class="dt-card" id="dt-login" hidden>
+      <h2>เข้าสู่ระบบ</h2>
+      <p>เข้าสู่ระบบด้วยบัญชี Google · เคยเล่นที่ rrevx.com/dino ใช้บัญชีเดิม ของในเกมอยู่ครบ</p>
+      <p class="dt-invited" id="dt-invited" hidden>👋 เพื่อนชวนคุณมาเล่น! เข้าสู่ระบบแล้วเป็นเพื่อนกันทันที + ได้อาหาร 2 ชิ้น</p>
+      <div class="dt-inapp" id="dt-inapp" hidden>
+        <p><b>เปิดใน Chrome หรือ Safari ก่อน</b> · แอปแชท (Messenger, Facebook, LINE, IG) ไม่ให้เข้าสู่ระบบด้วย Google ในแอป</p>
+        <div class="dt-inappbtns"><a class="dt-btn" id="dt-openchrome">เปิดใน Chrome</a><a class="dt-btn dt-ghost" id="dt-opensafari">เปิดใน Safari</a></div>
+        <button class="dt-chipbtn" id="dt-copylink" type="button">📋 คัดลอกลิงก์ไปเปิดเอง</button>
+        <p class="dt-dim">ปุ่มไม่ทำงาน? แตะ ••• มุมขวาบน แล้วเลือก "เปิดในเบราว์เซอร์" / "Open in Safari"</p>
+        <button class="dt-link" id="dt-inapplogin" type="button">ลองเข้าสู่ระบบในแอปนี้</button>
+      </div>
+      <button class="dt-btn" id="dt-google" type="button">เข้าสู่ระบบด้วย Google</button>
+      <select class="dt-langsel" aria-label="ภาษา / Language / ພາສາ" data-noi18n><option value="th">🌐 ไทย</option><option value="en">🌐 English</option><option value="lo">🌐 ລາວ</option></select>
+    </div>
+
+    <div class="dt-card dt-beta" id="dt-beta" hidden>
+      <h2>🎟 DinoTrak ทดสอบแบบปิด</h2>
+      <p id="dt-betawhere">ช่วงทดสอบแบบปิด (Closed beta) เปิดทั่วประเทศไทย</p>
+      <p>เล่นได้เมื่อมี <b>รหัสเชิญ</b> หรือ <b>ลิงก์ชวนจากเพื่อนที่ทดสอบอยู่</b> · ไม่มีก็เข้าคิวไว้ เราเปิดรับเป็นรอบ ๆ</p>
+      <p class="dt-msg err" id="dt-betacountry" hidden></p>
+      <div id="dt-betaform">
+        <div class="dt-addrow"><input id="dt-betacode" class="dt-input" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="DT-XXXX-XXXX"><button class="dt-chipbtn" id="dt-betago" type="button">ใช้รหัสเชิญ</button></div>
+        <button class="dt-btn dt-ghost" id="dt-betawait" type="button">ไม่มีรหัส · ขอเข้าคิว</button>
+        <p class="dt-dim" id="dt-betawaitmsg"></p>
+      </div>
+      <p class="dt-msg" id="dt-betamsg"></p>
+      <p class="dt-dim" id="dt-betaacct"></p>
+      <button class="dt-link" id="dt-betaout" type="button">ออกจากระบบ</button>
+    </div>
+
+    <div class="dt-card" id="dt-player" hidden>
+      <div class="dt-row"><span>แทร็กเกอร์</span><b id="dt-pid">—</b><span class="dt-myname" id="dt-myname"></span><span class="dt-team" id="dt-myteam" hidden></span><span class="dt-dim">ตั้งแต่ <span id="dt-since">—</span></span></div>
+      <div class="dt-lvl" id="dt-lvl" hidden><b id="dt-lvlnum">เลเวล 1</b><span id="dt-lvltitle"></span><div class="dt-lvlbar" aria-hidden="true"><span id="dt-lvlfill"></span></div><small id="dt-lvlxp"></small></div>
+      <div class="dt-row dt-row2"><button class="dt-chipbtn" id="dt-missbtn" type="button">🎯 ภารกิจวันนี้ <span id="dt-misscount">—</span></button><button class="dt-chipbtn" id="dt-avatarbtn" type="button">👤 ตัวละคร</button><button class="dt-chipbtn" id="dt-clubbtn" type="button">🏆 ชมรม &amp; ลีก</button><button class="dt-chipbtn dt-sound" id="dt-sound" type="button" aria-pressed="true" title="ปิดเสียง">🔊</button><button class="dt-chipbtn dt-sound" id="dt-music" type="button" aria-pressed="true" title="ปิดดนตรี">🎵</button><select class="dt-langsel" aria-label="ภาษา / Language / ພາສາ" data-noi18n><option value="th">🌐 ไทย</option><option value="en">🌐 English</option><option value="lo">🌐 ລາວ</option></select><button class="dt-chipbtn" id="dt-3d" type="button" aria-pressed="true" title="ตัวละครและไดโนเสาร์ 3 มิติบนแผนที่">🧊 3D</button><button class="dt-chipbtn" id="dt-saver" type="button" aria-pressed="false" title="ลดการใช้แบต: ปิด 3 มิติ แผนที่ละเอียดน้อยลง อัปเดตช้าลง">🔋 ประหยัดแบต ปิด</button><button class="dt-chipbtn" id="dt-fbbtn" type="button" hidden>💬 แจ้งปัญหา/ไอเดีย</button><button class="dt-chipbtn" id="dt-install" type="button" hidden>📲 ติดตั้งเป็นแอป</button><a class="dt-chipbtn" id="dt-statslink" href="/stats.html" hidden>📊 ตัวเลข</a></div>
+      <p class="dt-hint" id="dt-installhint" hidden></p>
+    </div>
+
+    <div class="dt-card dt-coach" id="dt-coach" hidden>
+      <div class="dt-coachhead"><span class="dt-coachpic" id="dt-coachpic" aria-hidden="true">🦖</span><div><b id="dt-coachstep">สอนเล่น 1/5</b><p id="dt-coachtext"></p></div></div>
+      <button class="dt-link" id="dt-coachskip" type="button">ข้ามการสอน (ไม่ได้ของขวัญ)</button>
+    </div>
+
+    <div class="dt-card dt-daily" id="dt-daily" hidden>
+      <h2>🎁 เช็กอินวันนี้ <span class="dt-dim" id="dt-dailystreak"></span></h2>
+      <ol class="dt-dailyrow" id="dt-dailyrow"></ol>
+      <button class="dt-btn" id="dt-dailybtn" type="button">รับรางวัล</button>
+    </div>
+
+    <div class="dt-card dt-event" id="dt-event" hidden>
+      <button class="dt-eventhead" id="dt-eventbtn" type="button" aria-expanded="false"><span>📜</span><b id="dt-eventtitle">—</b><span class="dt-dim" id="dt-eventera"></span></button>
+      <p id="dt-eventstory" hidden></p>
+    </div>
+
+    <div class="dt-card dt-near" id="dt-near" hidden>
+      <h2>รอยแยกใกล้คุณ <span class="dt-dim" id="dt-nearcount"></span></h2>
+      <p class="dt-wx" id="dt-wx" hidden><span id="dt-wxtxt"></span> <small class="dt-dim">อากาศจริงจาก MET Norway</small></p>
+      <ol class="dt-riftlist" id="dt-riftlist"></ol>
+      <p class="dt-empty" id="dt-nearempty" hidden>ยังไม่พบรอยแยกแถวนี้ ลองเดินต่ออีกหน่อย รอยแยกใหม่เปิดทุก 15 นาที</p>
+    </div>
+
+    <div class="dt-card dt-tracecard" id="dt-traces" hidden>
+      <h2>ร่องรอยโบราณใกล้คุณ <span class="dt-dim" id="dt-tracecount"></span></h2>
+      <ol class="dt-riftlist dt-tracelist" id="dt-tracelist"></ol>
+      <p class="dt-empty" id="dt-traceempty" hidden>ยังไม่พบร่องรอยโบราณแถวนี้ (วัด สวน พิพิธภัณฑ์ อนุสาวรีย์)</p>
+      <p class="dt-hint" id="dt-tracemsg"></p>
+      <button class="dt-chipbtn dt-navbtn" id="dt-tnav" type="button" hidden>🧭 นำทางเดินเท้า</button>
+      <button class="dt-link dt-report" id="dt-tracereport" type="button" hidden>⚠ รายงานว่าจุดนี้อันตราย / เข้าไม่ได้</button>
+    </div>
+
+    <div class="dt-card dt-stationcard" id="dt-stations" hidden>
+      <h2>สถานีวิจัยใกล้คุณ <span class="dt-dim" id="dt-stationcount"></span></h2>
+      <div class="dt-teampick" id="dt-teampick" hidden>
+        <p class="dt-dim">เลือกทีมวิจัยก่อน (เลือกได้ครั้งเดียว) ทีมที่มาประจำสถานีมากที่สุดใน 24 ชม. ได้ถือสถานี</p>
+        <div class="dt-teams"><button type="button" data-team="field">🧭 ภาคสนาม</button><button type="button" data-team="lab">🧪 ห้องแล็บ</button><button type="button" data-team="museum">🏛 พิพิธภัณฑ์</button></div>
+      </div>
+      <ol class="dt-riftlist dt-stationlist" id="dt-stationlist"></ol>
+      <p class="dt-empty" id="dt-stationempty" hidden>ยังไม่มีสถานีวิจัยแถวนี้</p>
+      <p class="dt-hint" id="dt-stationmsg"></p>
+    </div>
+
+    <div class="dt-card dt-rift" id="dt-rift" hidden>
+      <div class="dt-rifthead">
+        <span class="dt-riftemoji" id="dt-remoji" aria-hidden="true">🦕</span>
+        <div><h2 id="dt-rname">—</h2><p class="dt-sci" id="dt-rsci"></p></div>
+        <button class="dt-link dt-x" id="dt-rclose" type="button" aria-label="ปิด">✕</button>
+      </div>
+      <p class="dt-chips"><span class="dt-chip" id="dt-rrarity"></span><span class="dt-chip" id="dt-rbiome"></span><span class="dt-chip" id="dt-rdiet"></span><span class="dt-chip" id="dt-rperiod"></span></p>
+      <dl class="dt-status">
+        <dt>รอยแยก</dt><dd id="dt-rleft">—</dd>
+        <dt>ระยะ</dt><dd id="dt-rdist">—</dd>
+        <dt>โอกาส</dt><dd id="dt-rtries">—</dd>
+      </dl>
+      <div class="dt-use" id="dt-use" hidden><span class="dt-dim">ใช้ไอเทม:</span><div class="dt-usebtns" id="dt-usebtns"></div></div>
+      <button class="dt-btn" id="dt-calmbtn" type="button" disabled>สงบสัตว์</button>
+      <p class="dt-hint" id="dt-rhint"></p>
+      <div class="dt-moods" id="dt-rmood" hidden></div>
+      <button class="dt-chipbtn dt-navbtn" id="dt-rnav" type="button">🧭 นำทางเดินเท้า</button>
+      <button class="dt-link dt-report" id="dt-riftreport" type="button">⚠ รายงานว่าจุดนี้อันตราย / เข้าไม่ได้</button>
+    </div>
+
+    <dl class="dt-status">
+      <dt>สัญญาณ GPS</dt><dd id="dt-gps">กำลังค้นหา…</dd>
+      <dd class="dt-gpsfix" id="dt-gpsfixrow" hidden><button class="dt-btn" id="dt-gpsfix" type="button">📍 เปิดตำแหน่ง (GPS) · ดูวิธี</button></dd>
+      <dt>บันทึกรอย</dt><dd id="dt-pos">—</dd>
+      <dt>เซิร์ฟเวอร์เกม</dt><dd id="dt-health">กำลังตรวจ…</dd>
+      <dt>แผนที่</dt><dd id="dt-mapstate">กำลังโหลด…</dd>
+    </dl>
+    <p class="dt-msg" id="dt-msg" role="status" aria-live="polite">กำลังโหลด…</p>
+    <button class="dt-btn dt-ghost dt-retry" id="dt-retry" type="button" hidden>ลองใหม่</button>
+    <!-- ล่างสุดของแผง (Kelvin 24 ต.ค. "ย้ายปุ่ม ออกจากระบบ และ ลบข้อมูลไว้ล่างสุด") · ซ่อนเมื่อยังไม่ได้เข้าเกม (การ์ดผู้เล่นซ่อน) -->
+    <div class="dt-foot" id="dt-foot"><button class="dt-link" id="dt-out" type="button">ออกจากระบบ</button><button class="dt-link dt-danger" id="dt-delbtn" type="button">ลบข้อมูลเกม</button></div>
+    <p class="dt-credit"><a href="/privacy.html">ความเป็นส่วนตัว</a> · แผนที่ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · สถานที่ © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a></p>
+  </section>
+</div>
+
+<dialog class="dt-dialog dt-calm" id="dt-calm" aria-labelledby="dt-calmtitle">
+  <h2 id="dt-calmtitle">สงบสัตว์</h2>
+  <div class="dt-stage" id="dt-calmstage" hidden><canvas id="dt-calm3d" aria-label="ไดโนเสาร์ 3 มิติ"></canvas><span class="dt-moodtag" id="dt-calmmood"></span></div>
+  <p class="dt-dim" id="dt-calmtip">แตะหัวใจตอนที่วงแหวนหดลงมาพอดี ตามจังหวะหัวใจของมัน</p>
+  <button class="dt-heart" id="dt-heart" type="button" aria-label="แตะตามจังหวะ"><span class="dt-heartcore" aria-hidden="true">💓</span></button>
+  <p class="dt-feedback" id="dt-feedback" aria-live="polite"></p>
+  <p class="dt-calmresult" id="dt-calmresult" role="status" aria-live="polite"></p>
+  <div class="dt-calmbtns">
+    <button class="dt-btn" id="dt-calmagain" type="button" hidden>ลองอีกครั้ง</button>
+    <button class="dt-btn dt-ghost" id="dt-calmclose" type="button">ปิด</button>
+  </div>
+</dialog>
+
+<dialog class="dt-dialog dt-dig" id="dt-dig" aria-labelledby="dt-digtitle">
+  <h2 id="dt-digtitle">ขุดฟอสซิล</h2>
+  <p class="dt-dim" id="dt-digtip">แตะหรือลากนิ้วเพื่อขุดดินทีละชั้น เจอกระดูกแล้วหยุด อย่าทุบซ้ำ กระดูกจะร้าว</p>
+  <div class="dt-digbar" aria-hidden="true"><span id="dt-digtime"></span></div>
+  <div class="dt-diggrid" id="dt-diggrid" role="grid" aria-label="หลุมขุด"></div>
+  <p class="dt-feedback" id="dt-digfb" aria-live="polite"></p>
+  <p class="dt-calmresult" id="dt-digresult" role="status" aria-live="polite"></p>
+  <div class="dt-calmbtns">
+    <button class="dt-btn" id="dt-digagain" type="button" hidden>ขุดอีกครั้ง</button>
+    <button class="dt-btn dt-ghost" id="dt-digclose" type="button">ปิด</button>
+  </div>
+</dialog>
+
+<dialog class="dt-dialog dt-bag" id="dt-bag" aria-labelledby="dt-bagtitle">
+  <div class="dt-rifthead"><h2 id="dt-bagtitle">กระเป๋าแทร็กเกอร์</h2><button class="dt-link dt-x" id="dt-bagclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-hatched" id="dt-hatched" hidden></p>
+  <h3>ไอเทม</h3>
+  <div class="dt-items" id="dt-items"></div>
+  <h3>ไข่จากรอยแยก <span class="dt-dim" id="dt-eggcount"></span></h3>
+  <p class="dt-dim" id="dt-eggtip">ใส่ตู้ฟักแล้วเดิน ระยะนับเฉพาะตอนเดิน (ไม่เกิน 15 กม./ชม.) · ตู้ฟัก <span id="dt-inccount">1</span> ใบ</p>
+  <ol class="dt-egglist" id="dt-egglist"></ol>
+  <p class="dt-empty" id="dt-eggempty" hidden>ยังไม่มีไข่ สแกนร่องรอยโบราณเพื่อหา</p>
+</dialog>
+
+<dialog class="dt-dialog dt-shop" id="dt-shop" aria-labelledby="dt-shoptitle">
+  <div class="dt-rifthead"><h2 id="dt-shoptitle">ร้านค้าแทร็กเกอร์</h2><button class="dt-link dt-x" id="dt-shopclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-gemline">🔶 <b id="dt-shopgems">0</b> อำพัน <span class="dt-dim">· ได้ฟรีจากโบนัสภารกิจรายวัน</span></p>
+  <p class="dt-dim">ไม่มีการสุ่ม ทุกปุ่มได้ของตามที่เขียน</p>
+  <h3>แลกด้วยอำพัน</h3>
+  <ol class="dt-shoplist" id="dt-shopitems"></ol>
+  <div id="dt-packwrap" data-noapp>
+    <h3>เติมอำพัน</h3>
+    <p class="dt-empty" id="dt-shopclosed" hidden>ยังไม่เปิดขายอำพัน (อยู่ระหว่างทดสอบ)</p>
+    <p class="dt-empty" id="dt-shopage" hidden>ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้</p>
+    <p class="dt-empty" id="dt-shopcountry" hidden>ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย · อำพันที่มีอยู่ใช้แลกของด้านล่างได้ตามปกติ</p>
+    <ol class="dt-shoplist dt-packs" id="dt-packs"></ol>
+    <label class="dt-check" id="dt-shopguard" hidden><input type="checkbox" id="dt-shopguardok"> ผู้ปกครองอนุญาตให้ซื้อครั้งนี้ (ผู้เล่นอายุต่ำกว่า 20 ปี)</label>
+    <p class="dt-dim">ราคารวม VAT · จ่ายด้วยบัตรหรือพร้อมเพย์ผ่าน Stripe · อำพันใช้ในเกมนี้เท่านั้น แลกคืนเป็นเงินไม่ได้</p>
+  </div>
+  <div class="dt-stickers" id="dt-stickers" data-noapp hidden>
+    <h3>💬 สติกเกอร์ LINE ไดโนแทร็ก</h3>
+    <p class="dt-dim">ซื้อใน LINE STORE (ไม่ได้ขายในเกม ไม่ใช้อำพัน)</p>
+    <ol class="dt-shoplist dt-stickerlist" id="dt-stickerlist"></ol>
+  </div>
+  <p class="dt-hint" id="dt-shopmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-club" id="dt-clubdlg" aria-labelledby="dt-clubtitle">
+  <div class="dt-rifthead"><h2 id="dt-clubtitle">ชมรม &amp; ลีก</h2><button class="dt-link dt-x" id="dt-clubclose" type="button" aria-label="ปิด">✕</button></div>
+  <div class="dt-kidsnote" id="dt-clubkids" hidden>ผู้เล่นอายุต่ำกว่า 10 ปียังเข้าชมรมและลีกไม่ได้</div>
+  <section id="dt-clubsec">
+    <h3>🧭 ชมรมสำรวจ</h3>
+    <div id="dt-clubnone">
+      <p class="dt-dim">ชมรมละไม่เกิน 20 คน ช่วยกันเดินให้ถึงเป้าของสัปดาห์ แล้วทุกคนรับรางวัล · ไม่มีแชท เห็นแค่ชื่อในเกมและระยะเดินสัปดาห์นี้</p>
+      <div class="dt-addrow"><input id="dt-clubcode" class="dt-input" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="รหัสชมรม 6 ตัว"><button class="dt-chipbtn" id="dt-clubjoin" type="button">เข้าชมรม</button></div>
+      <button class="dt-btn dt-ghost" id="dt-clubnew" type="button">➕ ตั้งชมรมใหม่</button>
+    </div>
+    <div id="dt-clubhave" hidden>
+      <p class="dt-code"><b id="dt-clubname"></b> · รหัส <b id="dt-clubcodeshow"></b> <button class="dt-link" id="dt-clubcopy" type="button">คัดลอก</button></p>
+      <div class="dt-goal"><div class="bar"><i id="dt-clubbar"></i></div><small id="dt-clubgoal"></small></div>
+      <button class="dt-chipbtn" id="dt-clubclaim" type="button" hidden>🎁 รับรางวัลเป้าสัปดาห์</button>
+      <ol class="dt-shoplist" id="dt-clubmembers"></ol>
+      <button class="dt-link" id="dt-clubleave" type="button">ออกจากชมรม</button>
+    </div>
+  </section>
+  <section id="dt-leaguesec">
+    <h3 id="dt-leaguetitle">🏆 ลีกรายสัปดาห์</h3>
+    <p class="dt-dim" id="dt-leaguenote"></p>
+    <div class="dt-leaguelast" id="dt-leaguelast" hidden><span id="dt-leaguelasttxt"></span> <button class="dt-chipbtn" id="dt-leagueclaim" type="button">🎁 รับรางวัล</button></div>
+    <ol class="dt-shoplist dt-league" id="dt-leaguelist"></ol>
+  </section>
+  <p class="dt-hint" id="dt-clubmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-social" id="dt-social" aria-labelledby="dt-socialtitle">
+  <div class="dt-rifthead"><h2 id="dt-socialtitle">เพื่อนแทร็กเกอร์</h2><button class="dt-link dt-x" id="dt-socialclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-meline"><b id="dt-socname">—</b> <button class="dt-link" id="dt-rename" type="button">🔄 เปลี่ยนชื่อ</button></p>
+  <p class="dt-dim">ชื่อในเกมสุ่มจากคำที่กำหนด เพื่อนและคนที่สงบรอยแยกใหญ่ด้วยกันเท่านั้นที่เห็น</p>
+  <div class="dt-kidsnote" id="dt-kidsnote" hidden>ผู้เล่นอายุต่ำกว่า 10 ปียังเพิ่มเพื่อน ส่งของขวัญ และแลกไข่ไม่ได้</div>
+  <div id="dt-friendtools">
+    <p class="dt-code">รหัสเพื่อนของคุณ <b id="dt-mycode">—</b> <button class="dt-link" id="dt-copycode" type="button">คัดลอก</button></p>
+    <div class="dt-mapshare" id="dt-mapshare">
+      <h3>🗺️ เห็นกันบนแผนที่ <span class="dt-dim">ปิดไว้จนกว่าคุณจะเปิด</span></h3>
+      <label class="dt-check"><input type="checkbox" id="dt-shfriends"> <span><b>ให้เพื่อนเห็นตัวละครของฉัน</b><br><small class="dt-dim">เพื่อนที่เปิดไว้เห็นคุณตรงที่คุณอยู่ และคุณเห็นเพื่อนที่เปิดไว้ (ไม่เกิน 10 กม.)</small></span></label>
+      <label class="dt-check" id="dt-shguard" hidden><input type="checkbox" id="dt-shguardok"> <small>ผู้ปกครองรู้และอนุญาตให้เพื่อนเห็นตำแหน่ง (ผู้เล่นอายุต่ำกว่า 20 ปี)</small></label>
+      <label class="dt-check"><input type="checkbox" id="dt-shnear"> <span><b>ให้คนแถวนี้ที่ไม่ใช่เพื่อนเห็นตัวละครของฉัน</b><br><small class="dt-dim">ในรัศมี 1 กม. · ตำแหน่งคลาดไป 100–200 ม. · ไม่แสดงชื่อ · คุณเห็นคนที่เปิดไว้เหมือนกัน · <span id="dt-shnearage">เฉพาะผู้เล่นอายุ 20 ปีขึ้นไป</span></small></span></label>
+      <p class="dt-dim">ปิดเมื่อไหร่ ตัวละครคุณหายจากแผนที่ของคนอื่นทันที · อย่านัดเจอคนที่ไม่รู้จัก</p>
+      <p class="dt-dim" id="dt-shcount"></p>
+    </div>
+    <div class="dt-invite" id="dt-invite">
+      <h3>📨 ชวนเพื่อนมาเล่น <span class="dt-dim">ได้ทั้งคู่</span></h3>
+      <ol class="dt-invsteps"><li>ส่งลิงก์ให้เพื่อน</li><li>เพื่อนเข้าเกมภายใน 48 ชม. → เป็นเพื่อนกันทันที เพื่อนได้อาหาร 2 ชิ้น</li><li>เพื่อนเล่นถึงเลเวล 3 → คุณได้ไข่ 1 ใบ + 🔶 10 · เพื่อนได้ 🔶 10</li></ol>
+      <div class="dt-invbtns"><button class="dt-btn" id="dt-invshare" type="button">📤 ส่งลิงก์ชวน</button><a class="dt-btn dt-line" id="dt-invline" target="_blank" rel="noopener">LINE</a><button class="dt-btn dt-ghost" id="dt-invcopy" type="button">คัดลอกลิงก์</button></div>
+      <button class="dt-chipbtn" id="dt-sharecard" type="button">📷 ภาพอวดไดโนเสาร์ (แชร์ลง LINE/FB)</button>
+      <ol class="dt-shoplist dt-invlist" id="dt-invlist"></ol>
+      <p class="dt-dim" id="dt-invnote"></p>
+    </div>
+    <div class="dt-addrow"><input id="dt-addcode" class="dt-input" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="รหัสเพื่อน 8 ตัว"><button class="dt-chipbtn" id="dt-addbtn" type="button">เพิ่มเพื่อน</button></div>
+    <h3 id="dt-inhead" hidden>คำขอเป็นเพื่อน</h3>
+    <ol class="dt-shoplist" id="dt-incoming"></ol>
+    <h3>เพื่อน <span class="dt-dim" id="dt-friendcount"></span></h3>
+    <ol class="dt-shoplist dt-friendlist" id="dt-friends"></ol>
+    <p class="dt-empty" id="dt-friendempty" hidden>ยังไม่มีเพื่อน ให้รหัสของคุณกับคนที่รู้จัก</p>
+    <div class="dt-trade" id="dt-trade" hidden>
+      <h3>แลกไข่กับ <span id="dt-tradewith"></span></h3>
+      <p class="dt-dim">ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) · ไข่ที่กำลังฟักแลกไม่ได้ · เห็นแค่ระยะเดินของไข่ สายพันธุ์รู้ตอนฟัก</p>
+      <div class="dt-eggpick" id="dt-eggpick"></div>
+      <p id="dt-tradethem"></p>
+      <div class="dt-row2"><button class="dt-chipbtn" id="dt-tradeok" type="button" disabled>ยืนยันแลก</button><button class="dt-link" id="dt-tradecancel" type="button">ยกเลิก</button></div>
+    </div>
+  </div>
+  <p class="dt-hint" id="dt-socialmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-raid" id="dt-raid" aria-labelledby="dt-raidtitle">
+  <div class="dt-rifthead"><span class="dt-riftemoji" id="dt-raidart" aria-hidden="true"></span><div><h2 id="dt-raidtitle">รอยแยกใหญ่</h2><p class="dt-sci" id="dt-raidsub"></p></div><button class="dt-link dt-x" id="dt-raidclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-dim" id="dt-raidhelp">ไดโนเสาร์ยักษ์ตัวนี้ต้องสงบด้วยกัน 2–10 คนที่อยู่ตรงนี้ · ทุกคนแตะตามจังหวะหัวใจบนเครื่องตัวเอง ทุกครั้งที่แตะตรงจังหวะ แถบความสงบจะเพิ่มให้ทุกคนเห็น</p>
+  <ol class="dt-raidplayers" id="dt-raidplayers"></ol>
+  <div class="dt-raidbar" aria-label="ความสงบ"><span id="dt-raidbar"></span></div>
+  <button class="dt-btn" id="dt-raidstart" type="button">เริ่มสงบด้วยกัน</button>
+  <button class="dt-raidtap" id="dt-raidtap" type="button" hidden>💚</button>
+  <p class="dt-hint" id="dt-raidmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-consent" id="dt-consent" aria-labelledby="dt-consenttitle">
+  <h2 id="dt-consenttitle">ก่อนเริ่มตามรอย</h2>
+  <p>DinoTrak ใช้ตำแหน่งของคุณเพื่อหารอยแยกและร่องรอยโบราณรอบตัว เซิร์ฟเวอร์เก็บเฉพาะ<b>ตำแหน่งล่าสุดจุดเดียว</b> ไม่เก็บประวัติการเดิน และไม่เก็บอีเมลหรือชื่อจากบัญชี Google · ลบข้อมูลเกมเองได้ทุกเมื่อ · อ่าน <a href="/privacy.html" target="_blank" rel="noopener">ประกาศความเป็นส่วนตัว</a></p>
+  <p class="dt-q">อายุของผู้เล่น (เก็บแค่ช่วงอายุ ไม่เก็บวันเกิด)</p>
+  <div class="dt-ages" id="dt-ages" role="radiogroup" aria-label="ช่วงอายุ">
+    <button type="button" role="radio" aria-checked="false" data-age="u10">ต่ำกว่า 10 ปี</button>
+    <button type="button" role="radio" aria-checked="false" data-age="10_19">10–19 ปี</button>
+    <button type="button" role="radio" aria-checked="false" data-age="20p">20 ปีขึ้นไป</button>
+  </div>
+  <label class="dt-check" id="dt-guardianrow" hidden><input type="checkbox" id="dt-guardian"> ผู้ปกครองอ่านแล้วและยินยอมให้เล่น (ผู้เล่นอายุต่ำกว่า 20 ปี)</label>
+  <label class="dt-check"><input type="checkbox" id="dt-locok"> ยินยอมให้ใช้ตำแหน่งระหว่างเล่น</label>
+  <p class="dt-dim">เล่นกลางแจ้งอย่างปลอดภัย ระวังรถ อย่าเข้าที่ส่วนบุคคล ไม่เล่นขณะขับขี่</p>
+  <p class="dt-calmresult lose" id="dt-consenterr"></p>
+  <button class="dt-btn" id="dt-consentok" type="button" disabled>ยอมรับและเริ่มเล่น</button>
+</dialog>
+
+<dialog class="dt-dialog dt-miss" id="dt-miss" aria-labelledby="dt-misstitle">
+  <div class="dt-rifthead"><h2 id="dt-misstitle">ภารกิจจากหอสังเกตการณ์ภูเวียง</h2><button class="dt-link dt-x" id="dt-missclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-dim" id="dt-missday">—</p>
+  <ol class="dt-misslist" id="dt-misslist"></ol>
+  <p class="dt-hint" id="dt-missmsg"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-reportdlg" id="dt-report" aria-labelledby="dt-reporttitle">
+  <div class="dt-rifthead"><h2 id="dt-reporttitle">รายงานจุดนี้</h2><button class="dt-link dt-x" id="dt-reportclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-dim" id="dt-reportwhat">—</p>
+  <div class="dt-kinds" id="dt-kinds" role="radiogroup" aria-label="ประเภท">
+    <button type="button" role="radio" aria-checked="false" data-kind="road">อยู่บนถนน / รถวิ่ง</button>
+    <button type="button" role="radio" aria-checked="false" data-kind="private">ที่ส่วนบุคคล / ห้ามเข้า</button>
+    <button type="button" role="radio" aria-checked="false" data-kind="unsafe">เปลี่ยว / ไม่ปลอดภัย</button>
+    <button type="button" role="radio" aria-checked="false" data-kind="water">ในน้ำ / เข้าไม่ถึง</button>
+    <button type="button" role="radio" aria-checked="false" data-kind="other">อื่น ๆ</button>
+  </div>
+  <textarea id="dt-reportnote" maxlength="200" rows="2" placeholder="รายละเอียด (ไม่ต้องใส่ก็ได้)"></textarea>
+  <p class="dt-hint" id="dt-reportmsg"></p>
+  <button class="dt-btn" id="dt-reportsend" type="button" disabled>ส่งรายงาน</button>
+</dialog>
+
+<dialog class="dt-dialog dt-del" id="dt-del" aria-labelledby="dt-deltitle">
+  <div class="dt-rifthead"><h2 id="dt-deltitle">ลบข้อมูลเกมของฉัน</h2><button class="dt-link dt-x" id="dt-delclose" type="button" aria-label="ปิด">✕</button></div>
+  <p>ลบทุกอย่างที่เกมเก็บไว้: สมุดแทร็กเกอร์ กระเป๋า ไข่ ภารกิจ ตำแหน่งล่าสุด รายงานที่คุณส่ง การยินยอม <b>อำพันและของที่ซื้อไว้</b> (ไม่คืนเงิน) · <b>กู้คืนไม่ได้</b> · บัญชี rrevx ของคุณยังอยู่ (ลบบัญชีที่ <a href="/account/delete.html">หน้านี้</a>)</p>
+  <label class="dt-q" for="dt-delword">พิมพ์คำว่า <b>ลบ</b> เพื่อยืนยัน</label>
+  <input id="dt-delword" class="dt-input" autocomplete="off">
+  <p class="dt-calmresult lose" id="dt-delmsg"></p>
+  <button class="dt-btn dt-btnbad" id="dt-delok" type="button" disabled>ลบข้อมูลเกม</button>
+</dialog>
+
+<dialog class="dt-dialog dt-dex" id="dt-dex" aria-labelledby="dt-dextitle">
+  <div class="dt-rifthead"><h2 id="dt-dextitle">สมุดแทร็กเกอร์</h2><button class="dt-link dt-x" id="dt-dexclose" type="button" aria-label="ปิด">✕</button></div>
+  <p class="dt-dim" id="dt-dexcount">—</p>
+  <p class="dt-draft" id="dt-dexdraft" hidden>ข้อมูลสายพันธุ์ฉบับร่าง</p>
+  <ol class="dt-dexlist" id="dt-dexlist"></ol>
+</dialog>
+<dialog class="dt-dialog dt-pet" id="dt-pet" aria-labelledby="dt-pettitle">
+  <div class="dt-rifthead"><h2 id="dt-pettitle">—</h2><button class="dt-link dt-x" id="dt-petclose" type="button" aria-label="ปิด">✕</button></div>
+  <div class="dt-stage tall"><canvas id="dt-pet3d" aria-label="ไดโนเสาร์ 3 มิติ แตะเพื่อลูบหัว"></canvas><span class="dt-moodtag" id="dt-petmood">เชื่อง</span></div>
+  <p class="dt-dim" id="dt-petinfo"></p>
+  <div class="dt-moods" id="dt-petmoods"></div>
+  <p class="dt-dim">แตะตัวเพื่อลูบหัว · ลากเพื่อหมุนดู</p>
+  <div class="dt-calmbtns"><button class="dt-btn" id="dt-buddybtn" type="button">🐾 ให้เดินข้างฉันบนแผนที่</button></div>
+  <p class="dt-hint" id="dt-petmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-avatar" id="dt-avatar" aria-labelledby="dt-avatartitle">
+  <div class="dt-rifthead"><h2 id="dt-avatartitle">ตัวละครของฉัน</h2><button class="dt-link dt-x" id="dt-avatarclose" type="button" aria-label="ปิด">✕</button></div>
+  <div class="dt-stage tall neon"><canvas id="dt-avatar3d" aria-label="ตัวละคร 3 มิติ ลากเพื่อหมุนดู"></canvas></div>
+  <div class="dt-avopts" id="dt-avopts"></div>
+  <p class="dt-dim">ตัวละครเดินบนแผนที่ขนาดเท่าคนจริง ซูมเข้าใกล้ ๆ (กด 🧍) จะเห็นเดินอยู่บนถนน · เลือกจากตัวเลือกที่มีให้เท่านั้น ไม่ใช้รูปถ่าย</p>
+  <div class="dt-calmbtns"><button class="dt-btn" id="dt-avatarsave" type="button">บันทึก</button><button class="dt-btn dt-ghost" id="dt-avatarrand" type="button">สุ่ม</button></div>
+  <p class="dt-hint" id="dt-avatarmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-fb" id="dt-fb" aria-labelledby="dt-fbtitle">
+  <div class="dt-rifthead"><h2 id="dt-fbtitle">💬 แจ้งปัญหา / ไอเดีย</h2><button class="dt-link dt-x" id="dt-fbclose" type="button" aria-label="ปิด">✕</button></div>
+  <div class="dt-kinds" id="dt-fbkinds" role="radiogroup"><button type="button" role="radio" data-kind="bug" aria-checked="true">🐞 เจอบั๊ก</button><button type="button" role="radio" data-kind="idea" aria-checked="false">💡 ไอเดีย</button><button type="button" role="radio" data-kind="other" aria-checked="false">💬 อื่น ๆ</button></div>
+  <textarea class="dt-input dt-fbtext" id="dt-fbtext" maxlength="500" rows="5" placeholder="เล่าสั้น ๆ ว่าเจออะไร / อยากให้มีอะไร"></textarea>
+  <p class="dt-dim">ห้ามใส่ชื่อจริง เบอร์โทร ที่อยู่ หรือข้อมูลส่วนตัว · เกมแนบขนาดจอ ระบบ เบราว์เซอร์ และสถานะ GPS/แผนที่ให้เอง (ไม่มีพิกัด) · วันละไม่เกิน 5 ครั้ง</p>
+  <div class="dt-calmbtns"><button class="dt-btn" id="dt-fbsend" type="button">ส่ง</button></div>
+  <p class="dt-hint" id="dt-fbmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-gpshelp" id="dt-gpshelp" aria-labelledby="dt-gpshelptitle">
+  <div class="dt-rifthead"><h2 id="dt-gpshelptitle">📍 เปิดตำแหน่ง (GPS) ให้เกม</h2><button class="dt-link dt-x" id="dt-gpshelpclose" type="button" aria-label="ปิด">✕</button></div>
+  <p id="dt-gpshelpwhy"></p>
+  <ol class="dt-ghsteps" id="dt-gpshelpsteps"></ol>
+  <div class="dt-calmbtns"><button class="dt-btn" id="dt-gpsretry" type="button">ลองใหม่</button><button class="dt-btn dt-ghost" id="dt-gpsreload" type="button">🔄 โหลดหน้าใหม่</button></div>
+  <p class="dt-hint" id="dt-gpshelpmsg" role="status"></p>
+</dialog>
+
+<dialog class="dt-dialog dt-navdlg" id="dt-navdlg" aria-labelledby="dt-navtitle">
+  <div class="dt-rifthead"><h2 id="dt-navtitle">นำทางเดินเท้า</h2><button class="dt-link dt-x" id="dt-navclose" type="button" aria-label="ปิด">✕</button></div>
+  <p id="dt-navto"></p>
+  <div class="dt-navopts"><a class="dt-btn" id="dt-navgoogle" target="_blank" rel="noopener">Google Maps (เดินเท้า)</a><a class="dt-btn" id="dt-navapple" target="_blank" rel="noopener">Apple Maps (เดินเท้า)</a></div>
+  <p class="dt-dim">เปิดแอปแผนที่พร้อมพิกัดจุดหมาย (ส่งเฉพาะพิกัดจุดหมายให้ Google/Apple) · เดินบนทางเท้า ระวังรถ อย่าจ้องจอขณะข้ามถนน และอย่าเข้าที่ส่วนบุคคล</p>
+</dialog>
+<script src="/gauth.js?v=012b5abe"></script>
+<script src="/art.js?v=a352c47d"></script>
+<script src="/fx.js?v=6103a39b"></script>
+<script src="/music.js?v=6ed65a83"></script>
+<script src="/toon.js?v=c3cd975c"></script>
+<script src="/world3d.js?v=f8f7438d"></script>
+<script src="/dino3d.js?v=35559d89"></script>
+<script src="/props3d.js?v=2806a685"></script>
+<script src="/avatar.js?v=ed684f60"></script>
+<script src="/dino.js?v=2ac89c8a"></script>
+</body>
+</html>

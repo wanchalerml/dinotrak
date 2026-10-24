@@ -1,0 +1,109 @@
+# DinoTrak game API (dino-api.rrevx.com, Cloudflare Worker) + the page web/: test on every change.
+# Deploy only from "Run workflow" (deploy = true) until Kelvin has checked the first deploy — see docs/HANDOVER.md.
+# Secret CLOUDFLARE_API_TOKEN (a copy of the rrevx one, or a new token with Workers + D1 edit). The page (web/) is deployed by Cloudflare Pages.
+name: DinoTrak API (dino-api.rrevx.com)
+
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/api.yml'] # the page (web/) is tested in the dev chat before a push; Cloudflare Pages deploys it
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy after the tests'
+        type: boolean
+        default: false
+
+# deploy runs (Run workflow + deploy) have their own queue: a newer push no longer cancels a waiting deploy (24 ต.ค. it did, twice)
+# test-only runs: a newer push cancels the older one (saves Actions minutes — 24 ต.ค. the account ran out); deploys are never cancelled
+concurrency:
+  group: "api-${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'deploy' || 'test' }}"
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy) }}
+
+jobs:
+  test-deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Local end-to-end test (Worker + fake Supabase login + the page in Chrome)
+        run: npm test
+        env: { CHROMIUM_PATH: /usr/bin/google-chrome }
+
+      - name: Deploy?
+        id: go
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.deploy }}" != "true" ]; then
+            echo "deploy=no" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Tests passed. Not deployed: secret CLOUDFLARE_API_TOKEN is not set."
+            echo "deploy=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: D1 database (create once) + migrations
+        if: steps.go.outputs.deploy == 'yes'
+        run: |
+          node scripts/set-d1-ids.mjs
+          grep -n database_id wrangler.toml
+          npx wrangler d1 migrations apply rrevx-dino --remote
+
+      - name: Deploy Worker
+        if: steps.go.outputs.deploy == 'yes'
+        run: npx wrangler deploy
+
+      # P5 shop (DT-50/51): Stripe keys of the RRevX account for the game, from GitHub secrets (Kelvin adds them, #dino-stripe).
+      # Not set = the Worker has no key = the shop stays closed whatever config.shop_open says.
+      - name: Stripe secrets (when set)
+        if: steps.go.outputs.deploy == 'yes'
+        env:
+          DINO_STRIPE_SECRET_KEY: ${{ secrets.DINO_STRIPE_SECRET_KEY }}
+          DINO_STRIPE_WEBHOOK_SECRET: ${{ secrets.DINO_STRIPE_WEBHOOK_SECRET }}
+        run: |
+          if [ -n "$DINO_STRIPE_SECRET_KEY" ]; then printf '%s' "$DINO_STRIPE_SECRET_KEY" | npx wrangler secret put STRIPE_SECRET_KEY >/dev/null && echo "STRIPE_SECRET_KEY set"; else echo "::notice::DINO_STRIPE_SECRET_KEY not set: shop stays closed"; fi
+          if [ -n "$DINO_STRIPE_WEBHOOK_SECRET" ]; then printf '%s' "$DINO_STRIPE_WEBHOOK_SECRET" | npx wrangler secret put STRIPE_WEBHOOK_SECRET >/dev/null && echo "STRIPE_WEBHOOK_SECRET set"; else echo "::notice::DINO_STRIPE_WEBHOOK_SECRET not set"; fi
+
+      - name: Check https://dino-api.rrevx.com
+        if: steps.go.outputs.deploy == 'yes'
+        run: |
+          for i in $(seq 1 24); do
+            out=$(curl -s https://dino-api.rrevx.com/v1/health || true)
+            echo "$out"
+            echo "$out" | grep -q '"ok":true' && break
+            sleep 15
+          done
+          echo "$out" | grep -q '"ok":true' || { echo "::error::dino-api.rrevx.com/v1/health not ok"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/me)
+          echo "/v1/me without login: $code (want 401)"; [ "$code" = 401 ]
+          acao=$(curl -s -D - -o /dev/null -H 'Origin: https://dinotrak.app' https://dino-api.rrevx.com/v1/health | grep -i '^access-control-allow-origin' || true)
+          echo "CORS: $acao"; echo "$acao" | grep -q 'https://dinotrak.app'
+          n=$(curl -s https://dino-api.rrevx.com/v1/species | grep -o '"name_sci"' | wc -l)
+          echo "/v1/species: $n species (want 35)"; [ "$n" = 35 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/rifts)
+          echo "/v1/rifts without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/shop)
+          echo "/v1/shop without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' https://dino-api.rrevx.com/v1/stripe/webhook)
+          echo "/v1/stripe/webhook unsigned: $code (want 400)"; [ "$code" = 400 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/event)
+          echo "/v1/event: $code (want 200)"; [ "$code" = 200 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/social)
+          echo "/v1/social without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://dino-api.rrevx.com/v1/me/avatar)
+          echo "/v1/me/avatar without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/progress)
+          echo "/v1/progress without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://dino-api.rrevx.com/v1/beta/join)
+          echo "/v1/beta/join without login: $code (want 401)"; [ "$code" = 401 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/nearby)
+          echo "/v1/nearby without login: $code (want 401)"; [ "$code" = 401 ]
+          curl -s https://dino-api.rrevx.com/v1/health | grep -q '"version":"p11"' && echo "version p11"

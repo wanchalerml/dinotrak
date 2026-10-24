@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Mitr'; font-weight: 600; src: url(/mitr-thai-600-normal.woff2) format('woff2'); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: 'Mitr'; font-weight: 600; src: url(/mitr-latin-600-normal.woff2) format('woff2'); }
+body { margin: 0; font-family: Mitr; }
+</style>
+<body>ทดสอบ Mitr
+<script src="/three.min.js"></script>
+<script src="/refstyle3d.js"></script>
+<script>
+var T = THREE, S = 2; // วาดที่ 2 เท่าแล้วย่อ
+var gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+gl.setPixelRatio(1); gl.setSize(900, 900, false); gl.setClearColor(0, 0);
+function render3d(sp) {
+  var scene = new T.Scene(), cam = new T.PerspectiveCamera(24, 1, 0.01, 100);
+  RefStyle3D.lights(scene);
+  var obj = RefStyle3D.build(sp.key, { face: 'kawaii', exp: sp.exp }); scene.add(obj);
+  if (sp.pose) sp.pose(obj.userData, obj);
+  obj.traverse(function (o) { if (o.isMesh && o.material && o.material.map) o.visible = !sp.noShadow; });
+  obj.updateMatrixWorld(true);
+  var box = new T.Box3(); obj.traverse(function (o) { if (o.isMesh && !o.userData.isOutline && o.visible && !(o.material && o.material.map)) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+  var c = box.getCenter(new T.Vector3()), r = box.getBoundingSphere(new T.Sphere()).radius, d = r / Math.sin(T.MathUtils.degToRad(12)) * 0.9;
+  var yaw = sp.yaw == null ? 0.35 : sp.yaw, pit = sp.pitch == null ? 0.12 : sp.pitch;
+  cam.position.set(c.x + Math.sin(yaw) * Math.cos(pit) * d, c.y + Math.sin(pit) * d, c.z + Math.cos(yaw) * Math.cos(pit) * d); cam.lookAt(c); cam.near = d / 20; cam.far = d * 4; cam.updateProjectionMatrix();
+  gl.render(scene, cam);
+  // ตัดขอบโปร่งใส
+  var cv = document.createElement('canvas'); cv.width = cv.height = 900; var x = cv.getContext('2d'); x.drawImage(gl.domElement, 0, 0);
+  var a = x.getImageData(0, 0, 900, 900).data, x0 = 900, y0 = 900, x1 = 0, y1 = 0;
+  for (var y = 0; y < 900; y++) for (var i = 0; i < 900; i++) if (a[(y * 900 + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { cv: cv, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+// ── ของประกอบ 2D ──
+function heart(x, cx, cy, s, col) { x.save(); x.translate(cx, cy); x.scale(s / 20, s / 20); x.beginPath(); x.moveTo(0, 6); x.bezierCurveTo(-16, -6, -8, -18, 0, -9); x.bezierCurveTo(8, -18, 16, -6, 0, 6); x.closePath();
+  x.lineWidth = 3.2; x.strokeStyle = '#ffffff'; x.fillStyle = col || '#ff6f96'; x.stroke(); x.fill(); x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.ellipse(-6, -8, 3, 2, -0.6, 0, 7); x.fill(); x.restore(); }
+function star(x, cx, cy, s, col, rot) { x.save(); x.translate(cx, cy); x.rotate(rot || 0); x.beginPath(); for (var i = 0; i < 10; i++) { var r = i % 2 ? s * 0.42 : s, a = i / 10 * Math.PI * 2 - Math.PI / 2; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath();
+  x.lineJoin = 'round'; x.lineWidth = s * 0.22; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = col || '#ffd34d'; x.fill(); x.restore(); }
+function sparkle(x, cx, cy, s, col) { x.save(); x.translate(cx, cy); x.beginPath(); x.moveTo(0, -s); x.quadraticCurveTo(0, 0, s, 0); x.quadraticCurveTo(0, 0, 0, s); x.quadraticCurveTo(0, 0, -s, 0); x.quadraticCurveTo(0, 0, 0, -s); x.fillStyle = col || '#fff6b8'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.18; x.stroke(); x.fill(); x.restore(); }
+function drop(x, cx, cy, s) { x.save(); x.translate(cx, cy); x.beginPath(); x.moveTo(0, -s); x.bezierCurveTo(s * 0.9, 0, s * 0.7, s, 0, s); x.bezierCurveTo(-s * 0.7, s, -s * 0.9, 0, 0, -s); x.fillStyle = '#8fd0f5'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.25; x.stroke(); x.fill(); x.fillStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.ellipse(-s * 0.25, s * 0.25, s * 0.15, s * 0.25, 0.3, 0, 7); x.fill(); x.restore(); }
+function zzz(x, cx, cy, s, col) { [[0, 0, 1], [s * 0.9, -s * 0.9, 0.75], [s * 1.6, -s * 1.7, 0.55]].forEach(function (q) { txt(x, 'Z', cx + q[0], cy + q[1], s * q[2], col || '#6f98c5', 0.18); }); }
+function lines(x, cx, cy, s, col) { x.save(); x.strokeStyle = col || '#9fb6c9'; x.lineCap = 'round'; x.lineWidth = s * 0.14; [[0, 0, 1], [s * 0.25, s * 0.5, 0.7], [0, s, 0.9]].forEach(function (q) { x.beginPath(); x.moveTo(cx + q[0], cy + q[1]); x.lineTo(cx + q[0] - s * q[2], cy + q[1]); x.stroke(); }); x.restore(); }
+function sun(x, cx, cy, s) { x.save(); x.translate(cx, cy); x.strokeStyle = '#ffb938'; x.lineCap = 'round'; x.lineWidth = s * 0.16; for (var i = 0; i < 8; i++) { var a = i / 8 * Math.PI * 2; x.beginPath(); x.moveTo(Math.cos(a) * s * 0.78, Math.sin(a) * s * 0.78); x.lineTo(Math.cos(a) * s * 1.12, Math.sin(a) * s * 1.12); x.stroke(); }
+  x.beginPath(); x.arc(0, 0, s * 0.6, 0, 7); x.fillStyle = '#ffd34d'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.14; x.stroke(); x.fill(); x.restore(); }
+function moon(x, cx, cy, s) { x.save(); x.translate(cx, cy); x.beginPath(); x.arc(0, 0, s, 0.9, Math.PI * 2 - 0.9 + Math.PI * 0.0, false); x.arc(s * 0.45, -s * 0.15, s * 0.78, Math.PI * 2 - 1.1, 1.3, true); x.closePath();
+  x.fillStyle = '#ffe48a'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.16; x.lineJoin = 'round'; x.stroke(); x.fill(); x.restore(); }
+function leaf(x, cx, cy, s, rot) { x.save(); x.translate(cx, cy); x.rotate(rot || 0); x.beginPath(); x.moveTo(0, s); x.quadraticCurveTo(s * 0.95, 0, 0, -s); x.quadraticCurveTo(-s * 0.95, 0, 0, s); x.fillStyle = '#7cc46a'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.16; x.stroke(); x.fill();
+  x.beginPath(); x.moveTo(0, s * 0.9); x.lineTo(0, -s * 0.7); x.strokeStyle = '#4f9a43'; x.lineWidth = s * 0.08; x.stroke(); x.restore(); }
+function clock(x, cx, cy, s) { x.save(); x.translate(cx, cy); x.beginPath(); x.arc(0, 0, s, 0, 7); x.fillStyle = '#ffffff'; x.strokeStyle = '#f29a7b'; x.lineWidth = s * 0.2; x.fill(); x.stroke(); x.strokeStyle = '#5b4a44'; x.lineCap = 'round'; x.lineWidth = s * 0.12;
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -s * 0.6); x.moveTo(0, 0); x.lineTo(s * 0.45, s * 0.1); x.stroke(); x.restore(); }
+function tear(x, cx, cy, s, flip) { x.save(); x.translate(cx, cy); x.scale(flip ? -1 : 1, 1); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(s * 1.1, -s * 0.2, s * 1.2, s * 0.6); x.quadraticCurveTo(s * 0.5, s * 0.5, 0, 0); x.fillStyle = '#8fd0f5'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.2; x.stroke(); x.fill(); x.restore(); }
+function qmark(x, cx, cy, s, col, rot) { x.save(); x.translate(cx, cy); x.rotate(rot || 0); txt(x, '?', 0, 0, s, col || '#e08a3c', 0.22); x.restore(); }
+function anger(x, cx, cy, s) { x.save(); x.translate(cx, cy); x.strokeStyle = '#ffffff'; x.lineCap = 'round'; x.lineWidth = s * 0.5;
+  var seg = function () { [0, 1, 2, 3].forEach(function (i) { x.save(); x.rotate(i * Math.PI / 2); x.beginPath(); x.moveTo(s * 0.18, -s * 0.75); x.quadraticCurveTo(s * 0.2, -s * 0.2, s * 0.75, -s * 0.18); x.stroke(); x.restore(); }); };
+  seg(); x.strokeStyle = '#e8484f'; x.lineWidth = s * 0.24; seg(); x.restore(); }
+function confetti(x, cx, cy, w, h, n, seed) { var r = seed || 7; function R() { r = (r * 16807) % 2147483647; return r / 2147483647; } var cols = ['#ff8fb1', '#ffd34d', '#7fd6c8', '#8fb8ff', '#b9e08a'];
+  for (var i = 0; i < n; i++) { x.save(); x.translate(cx + (R() - 0.5) * w, cy + (R() - 0.5) * h); x.rotate(R() * 6); x.fillStyle = cols[i % cols.length]; x.strokeStyle = '#fff'; x.lineWidth = 3; var a = 18 + R() * 14; x.strokeRect(-a / 2, -a / 4, a, a / 2); x.fillRect(-a / 2, -a / 4, a, a / 2); x.restore(); } }
+function meat(x, cx, cy, s, rot) { x.save(); x.translate(cx, cy); x.rotate(rot || 0); x.lineJoin = 'round';
+  x.beginPath(); x.ellipse(-s * 0.2, 0, s * 0.62, s * 0.48, 0, 0, 7); x.fillStyle = '#c96a3c'; x.strokeStyle = '#fff'; x.lineWidth = s * 0.14; x.stroke(); x.fill();
+  x.beginPath(); x.ellipse(-s * 0.32, -s * 0.12, s * 0.28, s * 0.16, -0.4, 0, 7); x.fillStyle = 'rgba(255,255,255,.35)'; x.fill();
+  x.fillStyle = '#fbf3e4'; x.strokeStyle = '#fff'; x.fillRect(s * 0.3, -s * 0.09, s * 0.55, s * 0.18); [[0.9, -0.14], [0.9, 0.14]].forEach(function (q) { x.beginPath(); x.arc(s * q[0], s * q[1], s * 0.13, 0, 7); x.fill(); }); x.restore(); }
+function txt(x, t, cx, cy, size, col, strokeK) {
+  x.save(); x.font = '600 ' + size + 'px Mitr'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  x.lineWidth = size * (strokeK || 0.28); x.strokeStyle = '#ffffff'; x.shadowColor = 'rgba(30,40,60,.18)'; x.shadowBlur = size * 0.12; x.shadowOffsetY = size * 0.05; x.strokeText(t, cx, cy);
+  x.shadowColor = 'transparent'; x.fillStyle = col; x.fillText(t, cx, cy); x.restore();
+}
+// วางตัวละครในกรอบ (กว้าง×สูง บนผืนขนาด W×H) แล้ววาดของประกอบ/ข้อความ
+window.make = function (sp) {
+  var W = sp.W * S, H = sp.H * S, M = (sp.margin == null ? 10 : sp.margin) * S;
+  var out = document.createElement('canvas'); out.width = W; out.height = H; var x = out.getContext('2d');
+  var R = render3d(sp); if (sp.crop) R.h = Math.round(R.h * sp.crop);
+  var box = sp.box || [0, 0, 1, sp.text ? 0.78 : 1]; // สัดส่วนกรอบตัวละคร
+  var bx = M + box[0] * (W - 2 * M), by = M + box[1] * (H - 2 * M), bw = box[2] * (W - 2 * M), bh = box[3] * (H - 2 * M);
+  var k = Math.min(bw / R.w, bh / R.h), dw = R.w * k, dh = R.h * k, dx = bx + (bw - dw) / 2 + (sp.dx || 0) * S, dy = by + (bh - dh) / 2;
+  x.imageSmoothingQuality = 'high'; x.drawImage(R.cv, R.x, R.y, R.w, R.h, dx, dy, dw, dh);
+  var ctx = { x: x, W: W, H: H, S: S, dx: dx, dy: dy, dw: dw, dh: dh, heart: heart, star: star, sparkle: sparkle, drop: drop, zzz: zzz, lines: lines, txt: txt, sun: sun, moon: moon, leaf: leaf, clock: clock, tear: tear, qmark: qmark, anger: anger, confetti: confetti, meat: meat };
+  if (sp.props) sp.props(ctx);
+  if (sp.text) txt(x, sp.text, W / 2 + (sp.tdx || 0) * S, H - M - (sp.tsize || 46) * S * 0.55, (sp.tsize || 46) * S, sp.tcol || '#2b5288');
+  var fin = document.createElement('canvas'); fin.width = sp.W; fin.height = sp.H; var f = fin.getContext('2d'); f.imageSmoothingQuality = 'high'; f.drawImage(out, 0, 0, sp.W, sp.H);
+  return fin.toDataURL('image/png');
+};
+document.fonts.load('600 40px Mitr', 'สวัสดี').then(function () { window.ready = true; });
+</script>

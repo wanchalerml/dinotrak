@@ -1,0 +1,96 @@
+/* DinoTrak — เสียง การสั่น และเอฟเฟกต์ (Kelvin 24 ต.ค.: "เอาสไตล์ปุ่มเมนูและความสวยงามแบบ aaiixz มาใช้ … ตัวการ์ตูนขยับได้ มีเอฟเฟกต์ต่าง ๆ")
+   แนวเดียวกับ site/aaiixz/fx.js แต่เป็นไฟล์ของเกมนี้เอง: เสียงสังเคราะห์ด้วย Web Audio (ไม่มีไฟล์เสียง) · ดนตรีประกอบอยู่ที่ music.js (Kelvin 24 ต.ค. ขอเพิ่ม · ช่วงเดินเบาที่สุด เพราะเดินกลางแจ้งต้องได้ยินรถ · ปิดได้ที่ 🎵)
+   ตั้งค่าเปิด/ปิดใน localStorage (dino_fx) · เสียงเริ่มหลังผู้ใช้แตะจอครั้งแรก (กฎเบราว์เซอร์) · prefers-reduced-motion = ไม่มีพลุ/อนุภาค */
+window.DinoFX = (function () {
+  'use strict';
+  var ctx = null, out = null;
+  var pref = (function () { var d = { sfx: true, vib: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dino_fx') || '{}')); } catch (e) { return d; } })();
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function save() { try { localStorage.setItem('dino_fx', JSON.stringify(pref)); } catch (e) {} }
+  function ensure() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    try { ctx = new AC(); } catch (e) { return null; }
+    out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);
+    return ctx;
+  }
+  function tone(f, t, dur, type, vol, slide) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.4, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function mallet(f, t, d, v) { tone(f, t, d, 'sine', v); tone(f * 2.01, t, d * 0.45, 'triangle', (v || 0.4) * 0.3); }
+  function noise(t, dur, freq, vol) {
+    var n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    var s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(out); s.start(t);
+  }
+  var S = {
+    tap: function (t) { tone(760, t, 0.05, 'triangle', 0.15); },
+    beat: function (t) { tone(80, t, 0.16, 'sine', 0.6, 50); tone(120, t + 0.12, 0.12, 'sine', 0.35, 70); },        // หัวใจไดโนเสาร์ ตุบ-ตุบ
+    hit: function (t) { mallet(988, t, 0.18, 0.3); },
+    miss: function (t) { tone(200, t, 0.1, 'triangle', 0.12); },
+    win: function (t) { [523, 659, 784, 1046, 1318].forEach(function (f, i) { mallet(f, t + i * 0.09, 0.4, 0.42); }); },
+    lose: function (t) { tone(330, t, 0.18, 'triangle', 0.2, 220); tone(247, t + 0.16, 0.3, 'triangle', 0.18, 165); },
+    dig: function (t) { noise(t, 0.12, 900, 0.5); tone(140, t, 0.06, 'square', 0.08); },
+    crack: function (t) { noise(t, 0.08, 2600, 0.7); tone(520, t, 0.05, 'square', 0.1, 300); },
+    scan: function (t) { [1318, 1568, 1976, 2637].forEach(function (f, i) { tone(f, t + i * 0.06, 0.2, 'sine', 0.18); }); },  // ประกายร่องรอย
+    coin: function (t) { tone(988, t, 0.07, 'square', 0.12); tone(1319, t + 0.06, 0.22, 'square', 0.12); },
+    gift: function (t) { [784, 988, 1175, 1568].forEach(function (f, i) { mallet(f, t + i * 0.08, 0.35, 0.36); }); },
+    hatch: function (t) { noise(t, 0.1, 1800, 0.5); noise(t + 0.18, 0.1, 1500, 0.5); [659, 880, 1175].forEach(function (f, i) { mallet(f, t + 0.32 + i * 0.1, 0.4, 0.4); }); },
+    roar: function (t) { tone(90, t, 0.9, 'sawtooth', 0.12, 55); tone(135, t, 0.8, 'sawtooth', 0.08, 70); noise(t, 0.8, 400, 0.35); },  // รอยแยกใหญ่เปิด
+    portal: function (t) { tone(220, t, 0.6, 'sine', 0.2, 880); tone(330, t + 0.05, 0.6, 'triangle', 0.08, 1320); },
+    error: function (t) { tone(220, t, 0.12, 'sawtooth', 0.08); tone(165, t + 0.1, 0.18, 'sawtooth', 0.08); }
+  };
+  function sfx(name) { if (!pref.sfx || !S[name] || !ensure()) return; try { S[name](ctx.currentTime + 0.01); } catch (e) {} }
+  function vib(p) { if (pref.vib && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
+  // หลังแตะครั้งแรกเท่านั้นที่เบราว์เซอร์ยอมให้มีเสียง
+  window.addEventListener('pointerdown', function first() { ensure(); window.removeEventListener('pointerdown', first, true); }, true);
+
+  function at(elOrXY) {
+    if (elOrXY && elOrXY.getBoundingClientRect) { var r = elOrXY.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return elOrXY || { x: innerWidth / 2, y: innerHeight * 0.4 };
+  }
+  // ข้อความ/ตัวเลขลอยขึ้น เช่น "+10 💎"
+  function float(where, text, color) {
+    var p = at(where), d = document.createElement('div');
+    d.className = 'fx-float'; d.textContent = text; d.style.left = p.x + 'px'; d.style.top = p.y + 'px'; if (color) d.style.color = color;
+    document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1400);
+  }
+  // ประกายวงรอบจุด (สแกน แตะตรงจังหวะ ประจำการ)
+  function burst(where, color, n) {
+    if (still) return;
+    var p = at(where), wrap = document.createElement('div'); wrap.className = 'fx-burst'; wrap.style.left = p.x + 'px'; wrap.style.top = p.y + 'px';
+    for (var i = 0; i < (n || 10); i++) { var s = document.createElement('i'), a = (i / (n || 10)) * Math.PI * 2; s.style.setProperty('--dx', Math.cos(a) * 46 + 'px'); s.style.setProperty('--dy', Math.sin(a) * 46 + 'px'); if (color) s.style.background = color; wrap.appendChild(s); }
+    document.body.appendChild(wrap); setTimeout(function () { wrap.remove(); }, 700);
+  }
+  // พลุกระดาษ + ใบเฟิร์นร่วง (สงบสำเร็จ ฟักไข่ รอยแยกใหญ่)
+  function confetti(n) {
+    if (still) return;
+    var c = document.createElement('canvas'); c.className = 'fx-confetti'; document.body.appendChild(c);
+    var W = c.width = innerWidth, H = c.height = innerHeight, g = c.getContext('2d'), cols = ['#f2c14e', '#e8512f', '#2fb3a8', '#7bc47f', '#9b4fc4', '#f28ab2'];
+    var ps = []; for (var i = 0; i < (n || 110); i++) ps.push({ x: W / 2 + (Math.random() - 0.5) * 60, y: H * 0.38, vx: (Math.random() - 0.5) * 12, vy: -Math.random() * 13 - 3, r: Math.random() * 6 + 3, c: cols[i % cols.length], a: Math.random() * 6, leaf: i % 5 === 0 });
+    var t0 = performance.now();
+    (function f(t) {
+      var k = (t - t0) / 1000; g.clearRect(0, 0, W, H);
+      ps.forEach(function (p) {
+        p.vy += 0.4; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += 0.18;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.leaf ? '#5aa463' : p.c;
+        if (p.leaf) { g.beginPath(); g.ellipse(0, 0, p.r * 1.6, p.r * 0.7, 0, 0, Math.PI * 2); g.fill(); } else g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+        g.restore();
+      });
+      if (k < 2.3) requestAnimationFrame(f); else c.remove();
+    })(t0);
+  }
+  // จอสั่นเบา ๆ (รอยแยกใหญ่คำราม กระดูกร้าว)
+  function shake(el) { if (still || !el) return; el.classList.remove('fx-shake'); void el.offsetWidth; el.classList.add('fx-shake'); setTimeout(function () { el.classList.remove('fx-shake'); }, 500); }
+
+  return {
+    pref: pref, sfx: sfx, vib: vib, float: float, burst: burst, confetti: confetti, shake: shake,
+    toggle: function (k) { pref[k] = !pref[k]; save(); if (k === 'sfx' && pref.sfx) sfx('tap'); return pref[k]; },
+    // งานสำเร็จ: เสียง + สั่น + พลุ + ข้อความลอย
+    celebrate: function (where, text) { sfx('win'); vib([30, 40, 60]); confetti(); if (text) float(where, text); }
+  };
+})();

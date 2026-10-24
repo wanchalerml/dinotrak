@@ -1,0 +1,195 @@
+// P5 (DT-50/51): the shop. Gems are bought on the web with Stripe Checkout (card / PromptPay, THB) and spent on items
+// whose contents are written on the button — no gacha, no random boxes (docs/RISKS.md ข้อ 6).
+// Money path: page → POST /v1/shop/checkout → Stripe Checkout → back to /dino/?paid=cs_… → POST /v1/shop/verify
+// and Stripe's webhook (POST /v1/stripe/webhook) both credit the gems — the Player object credits a session only once.
+// Full refund (charge.refunded) takes the gems back (the balance may go below 0).
+// The Stripe account is RRevX's (shared with rrevx.com): every session carries metadata game=dinotrak and the webhook
+// ignores everything else; rrevx.com's own webhook ignores ours (no metadata it knows).
+import type { Env } from './env';
+import { HttpError } from './env';
+import { isAdmin } from './stats';
+
+export interface Pack { id: string; sort: number; gems: number; price_satang: number; name_th: string }
+export interface ShopItem { id: string; sort: number; gems: number; name_th: string; note_th: string; grants: string }
+
+const bkkDay = (t: number) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
+
+export async function cfg(env: Env, key: string): Promise<string | null> {
+  const r = await env.DB.prepare('select value from config where key = ?').bind(key).first<{ value: string }>().catch(() => null);
+  return r?.value ?? null;
+}
+/** '1' = open to everyone · 'admin' = only ADMIN_IDS (a test purchase first, Kelvin 24 ต.ค.) · anything else closed · no key = closed */
+export async function shopOpen(env: Env, player: string) {
+  const v = await cfg(env, 'shop_open');
+  return !!env.STRIPE_SECRET_KEY && (v === '1' || (v === 'admin' && isAdmin(env, player)));
+}
+// Kelvin 24 ต.ค. "เปิดให้ไดโนเสาร์ปรากฏทั่วไทยและลาว": the game is open in Laos, amber is sold only where config shop_countries
+// lists (TH; '*' = everywhere) — selling digital goods across borders needs each country's tax rules first (QUESTIONS Q20).
+// The country is Cloudflare's guess from the network, never stored. Admins anywhere (shop tests).
+export async function shopCountryOk(env: Env, req: Request, player: string) {
+  if (isAdmin(env, player)) return true;
+  const list = ((await cfg(env, 'shop_countries')) ?? 'TH').toUpperCase().split(',').map((s) => s.trim());
+  const c = ((req as unknown as { cf?: { country?: string } }).cf?.country ?? '').toUpperCase();
+  return list.includes('*') || (!!c && list.includes(c));
+}
+export async function packs(env: Env) { return (await env.DB.prepare('select id, sort, gems, price_satang, name_th from shop_packs where on_sale = 1 order by sort').all<Pack>()).results; }
+export async function items(env: Env) { return (await env.DB.prepare('select id, sort, gems, name_th, note_th, grants from shop_items where on_sale = 1 order by sort').all<ShopItem>()).results; }
+
+async function stripe(env: Env, path: string, form?: Record<string, string>): Promise<Record<string, any>> {
+  const r = await fetch((env.STRIPE_API ?? 'https://api.stripe.com') + '/v1/' + path, {
+    method: form ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+    body: form ? new URLSearchParams(form).toString() : undefined,
+  });
+  const j = await r.json<Record<string, any>>().catch(() => ({}));
+  if (!r.ok) { console.error('stripe', path, r.status, JSON.stringify(j).slice(0, 300)); throw new HttpError(502, 'stripe_error'); }
+  return j;
+}
+
+/** where Stripe sends the tracker back: the page's own origin when it is one we serve, else dinotrak.app
+ *  (the game is at the root of dinotrak.app; on rrevx.com it was /dino/ — kept while the old page still runs) */
+function back(env: Env, req: Request): string {
+  const o = req.headers.get('Origin') ?? '';
+  const ok = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o);
+  if (!ok) return 'https://dinotrak.app/';
+  return o + (/rrevx\.com$/.test(o) ? '/dino/' : '/');
+}
+
+// DT-50: make a Checkout session for one gem pack. Under 10 cannot buy · 10–19 needs "my guardian allows this" ticked
+// for each purchase and at most minor_daily_cap_satang a Bangkok day · the game has to know the tracker's age band (DT-40).
+export async function checkout(env: Env, req: Request, player: string) {
+  if (!(await shopOpen(env, player))) throw new HttpError(503, 'shop_closed');
+  if (!(await shopCountryOk(env, req, player))) throw new HttpError(403, 'shop_country');
+  let b: { pack?: unknown; guardian_ok?: unknown };
+  try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  const pack = (await packs(env)).find((p) => p.id === b.pack);
+  if (!pack) throw new HttpError(404, 'no_pack');
+  const p = await env.DB.prepare('select age_band, consent_at from players where id = ?').bind(player).first<{ age_band: string | null; consent_at: string | null }>();
+  if (!p?.consent_at || !p.age_band) throw new HttpError(403, 'consent_required');
+  if (p.age_band === 'u10') throw new HttpError(403, 'age_not_allowed');
+  const minor = p.age_band !== '20p';
+  if (minor && b.guardian_ok !== true) throw new HttpError(400, 'guardian_required');
+  if (minor) {
+    const now = Date.now(), cap = +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000);
+    const start = new Date(Date.parse(bkkDay(now) + 'T00:00:00+07:00')).toISOString();
+    const row = await env.DB.prepare("select coalesce(sum(amount_satang), 0) as s from purchases where player_id = ? and created_at >= ? and (status = 'paid' or (status = 'open' and created_at >= ?))")
+      .bind(player, start, new Date(now - 3600_000).toISOString()).first<{ s: number }>();
+    if ((row?.s ?? 0) + pack.price_satang > cap) throw new HttpError(409, 'daily_cap');
+  }
+  const home = back(env, req), name = `${pack.name_th} · DinoTrak`;
+  const s = await stripe(env, 'checkout/sessions', {
+    mode: 'payment', locale: 'th', client_reference_id: player,
+    success_url: home + '?paid={CHECKOUT_SESSION_ID}', cancel_url: home + '?paid=cancel',
+    'line_items[0][quantity]': '1',
+    'line_items[0][price_data][currency]': 'thb',
+    'line_items[0][price_data][unit_amount]': String(pack.price_satang),
+    'line_items[0][price_data][product_data][name]': name,
+    'line_items[0][price_data][product_data][description]': 'ใช้ในเกม DinoTrak เท่านั้น · ไม่มีการสุ่ม · แลกคืนเป็นเงินไม่ได้',
+    'metadata[game]': 'dinotrak', 'metadata[dino_pack]': pack.id, 'metadata[player]': player,
+    'payment_intent_data[metadata][game]': 'dinotrak', 'payment_intent_data[metadata][dino_pack]': pack.id,
+    'payment_intent_data[description]': `DinoTrak ${pack.gems} gems`,
+  });
+  if (typeof s.id !== 'string' || typeof s.url !== 'string') throw new HttpError(502, 'stripe_error');
+  await env.DB.prepare("insert into purchases (id, player_id, pack_id, gems, amount_satang, status, age_band, guardian, created_at) values (?, ?, ?, ?, ?, 'open', ?, ?, ?)")
+    .bind(s.id, player, pack.id, pack.gems, pack.price_satang, p.age_band, minor ? 1 : 0, new Date().toISOString()).run();
+  return { url: s.url, session: s.id };
+}
+
+interface Purchase { id: string; player_id: string; pack_id: string; gems: number; amount_satang: number; status: string; payment_intent: string | null }
+const playerObj = (env: Env, id: string) => env.PLAYER.get(env.PLAYER.idFromName(id));
+
+/** a paid session → gems into the tracker's Player object (once per session) → the row marked paid */
+async function applyPaid(env: Env, row: Purchase, s: Record<string, any>) {
+  if (s.payment_status !== 'paid') return false;
+  if (s.amount_total !== row.amount_satang || String(s.currency).toLowerCase() !== 'thb' || s.metadata?.player !== row.player_id) {
+    console.error('dino purchase mismatch', row.id); return false;
+  }
+  if (row.status === 'refunded') return false;
+  const r = await playerObj(env, row.player_id).fetch('https://player/gems/credit', { method: 'POST', body: JSON.stringify({ id: row.id, gems: row.gems }) });
+  if (!r.ok) throw new HttpError(500, 'credit_failed');
+  await env.DB.prepare("update purchases set status = 'paid', paid_at = coalesce(paid_at, ?), payment_intent = coalesce(payment_intent, ?) where id = ? and status in ('open', 'expired', 'paid')")
+    .bind(new Date().toISOString(), typeof s.payment_intent === 'string' ? s.payment_intent : null, row.id).run();
+  return true;
+}
+
+// DT-50: back from Stripe — the page asks; we ask Stripe (the webhook may not have come yet)
+export async function verify(env: Env, req: Request, player: string) {
+  let b: { session?: unknown };
+  try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  const id = typeof b.session === 'string' && /^cs_[\w]{4,200}$/.test(b.session) ? b.session : '';
+  if (!id) throw new HttpError(400, 'bad_session');
+  const row = await env.DB.prepare('select * from purchases where id = ?').bind(id).first<Purchase>();
+  if (!row || row.player_id !== player) throw new HttpError(404, 'no_purchase');
+  let paid = row.status === 'paid';
+  if (!paid && row.status !== 'refunded') {
+    if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, 'shop_closed');
+    paid = await applyPaid(env, row, await stripe(env, 'checkout/sessions/' + encodeURIComponent(id)));
+  }
+  const g = await (await playerObj(env, player).fetch('https://player/gems')).json<{ gems: number }>();
+  return { paid, status: paid ? 'paid' : row.status, gems: row.gems, balance: g.gems };
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function signatureOk(secret: string, header: string, body: string, now = Date.now()): Promise<boolean> {
+  const parts = header.split(',').map((x) => x.split('=') as [string, string]);
+  const t = parts.find(([k]) => k === 't')?.[1], v1 = parts.filter(([k]) => k === 'v1').map(([, v]) => v);
+  if (!t || !v1.length || Math.abs(now / 1000 - +t) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const want = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${body}`)));
+  return v1.some((v) => v.length === want.length && crypto.subtle.timingSafeEqual(new TextEncoder().encode(v), new TextEncoder().encode(want)));
+}
+
+// DT-51: Stripe's webhook (its own endpoint + signing secret in the RRevX Stripe account) — only sessions of this game
+export async function webhook(env: Env, req: Request): Promise<{ received: boolean; handled?: string }> {
+  const body = await req.text();
+  if (!env.STRIPE_WEBHOOK_SECRET || !(await signatureOk(env.STRIPE_WEBHOOK_SECRET, req.headers.get('Stripe-Signature') ?? '', body)))
+    throw new HttpError(400, 'bad_signature');
+  let ev: { type?: string; data?: { object?: Record<string, any> } };
+  try { ev = JSON.parse(body); } catch { throw new HttpError(400, 'bad_json'); }
+  const o = ev.data?.object ?? {}, type = ev.type ?? '';
+  if (type.startsWith('checkout.session.')) {
+    if (o.metadata?.game !== 'dinotrak' || typeof o.id !== 'string') return { received: true };
+    const row = await env.DB.prepare('select * from purchases where id = ?').bind(o.id).first<Purchase>();
+    if (!row) return { received: true, handled: 'unknown_session' };
+    if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
+      return { received: true, handled: (await applyPaid(env, row, o)) ? 'paid' : 'not_paid' };
+    }
+    if (type === 'checkout.session.expired' || type === 'checkout.session.async_payment_failed') {
+      await env.DB.prepare("update purchases set status = 'expired' where id = ? and status = 'open'").bind(o.id).run();
+      return { received: true, handled: 'expired' };
+    }
+    return { received: true };
+  }
+  if (type === 'charge.refunded' && o.refunded === true && typeof o.payment_intent === 'string') {
+    // a charge of rrevx.com has no purchase row here → nothing happens
+    const row = await env.DB.prepare("select * from purchases where payment_intent = ? and status = 'paid'").bind(o.payment_intent).first<Purchase>();
+    if (!row) return { received: true };
+    const r = await playerObj(env, row.player_id).fetch('https://player/gems/debit', { method: 'POST', body: JSON.stringify({ id: row.id, gems: row.gems }) });
+    if (!r.ok) throw new HttpError(500, 'debit_failed');
+    await env.DB.prepare("update purchases set status = 'refunded', refunded_at = ? where id = ?").bind(new Date().toISOString(), row.id).run();
+    return { received: true, handled: 'refunded' };
+  }
+  return { received: true };
+}
+
+// what the shop shows: open or not, packs (web only), items, the tracker's gems and upgrades, the age rule
+export async function shop(env: Env, player: string, req: Request) {
+  const [open, ps, its, p, g, countryOk] = await Promise.all([
+    shopOpen(env, player), packs(env), items(env),
+    env.DB.prepare('select age_band from players where id = ?').bind(player).first<{ age_band: string | null }>(),
+    playerObj(env, player).fetch('https://player/gems').then((r) => r.json<Record<string, unknown>>()),
+    shopCountryOk(env, req, player),
+  ]);
+  const band = p?.age_band ?? null;
+  return { open, country_ok: countryOk, packs: ps, items: its.map(({ grants, ...i }) => ({ ...i, grants: JSON.parse(grants) })), ...g,
+    age_band: band, can_buy: band !== 'u10' && !!band, guardian_needed: band === '10_19',
+    minor_daily_cap_satang: +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000) };
+}
+
+export async function buy(env: Env, req: Request, player: string) {
+  let b: { item?: unknown };
+  try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  const it = (await items(env)).find((x) => x.id === b.item);
+  if (!it) throw new HttpError(404, 'no_item');
+  return playerObj(env, player).fetch('https://player/shop/buy', { method: 'POST', body: JSON.stringify({ item: { id: it.id, gems: it.gems, grants: JSON.parse(it.grants) } }) });
+}

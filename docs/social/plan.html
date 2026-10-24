@@ -1,0 +1,459 @@
+<title>DinoTrak Post Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<style>
+/* Layout: control board read top to bottom: status tally, command box, then the queue grouped by day with one row per channel slot */
+:root {
+  --bg: #f4f1e6; --surface: #fffdf6; --fg: #17312a; --muted: #5d716a; --line: #dcd6c3;
+  --accent: #c97a12; --accent-soft: #fbe9c4; --mint: #137a6c; --mint-soft: #d6f1ec;
+  --ok: #2f7d3f; --ok-soft: #dcefdc; --warn: #a65d00; --warn-soft: #fde7c7; --bad: #b3372e; --bad-soft: #f8dcd8;
+  --display: 'Mitr', 'Noto Sans Thai', system-ui, sans-serif; --body: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1f1a; --surface: #15302a; --fg: #f3ecd6; --muted: #a3b7af; --line: #27463d;
+  --accent: #ffcf63; --accent-soft: #3d3216; --mint: #5fe0cc; --mint-soft: #123d37;
+  --ok: #8fd99a; --ok-soft: #1b3a22; --warn: #ffc26b; --warn-soft: #3d2c12; --bad: #ff9a8f; --bad-soft: #43201c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1f1a; --surface: #15302a; --fg: #f3ecd6; --muted: #a3b7af; --line: #27463d;
+  --accent: #ffcf63; --accent-soft: #3d3216; --mint: #5fe0cc; --mint-soft: #123d37;
+  --ok: #8fd99a; --ok-soft: #1b3a22; --warn: #ffc26b; --warn-soft: #3d2c12; --bad: #ff9a8f; --bad-soft: #43201c; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 1000px; margin: 0 auto; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 26px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(26px, 5vw, 36px); line-height: 1.2; }
+h2 { font-size: 20px; }
+h3 { font-size: 17px; }
+section { display: grid; gap: 12px; min-width: 0; }
+.lede { color: var(--muted); max-width: 68ch; margin: 6px 0 0; }
+.eyebrow { font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: .06em; color: var(--mint); text-transform: uppercase; }
+.sub { color: var(--muted); font-size: 13.5px; margin: 0; }
+a { color: var(--mint); }
+
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.t { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.t strong { font-family: var(--display); font-size: 26px; line-height: 1.1; }
+.t span { color: var(--muted); font-size: 13px; }
+.t.posted strong { color: var(--ok); } .t.scheduled strong { color: var(--mint); } .t.wait strong { color: var(--warn); } .t.prob strong { color: var(--bad); }
+
+.channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ch { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; min-width: 0; }
+.ch b { font-family: var(--display); font-weight: 600; font-size: 16px; }
+.ch small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+.pill { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
+.s-ready, .s-approved, .s-posted, .s-active, .s-done { background: var(--ok-soft); color: var(--ok); }
+.s-scheduled, .s-working { background: var(--mint-soft); color: var(--mint); }
+.s-need_account, .s-pending, .s-draft, .s-creating, .s-open { background: var(--warn-soft); color: var(--warn); }
+.s-change, .s-failed, .s-removed, .s-cancelled, .s-blocked { background: var(--bad-soft); color: var(--bad); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; gap: 12px; min-width: 0; }
+.cmd { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+input, select, textarea { font: 14px var(--body); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; width: 100%; min-width: 0; }
+textarea { min-height: 72px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: 600 14px var(--body); border-radius: 8px; padding: 7px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+button.go { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button.small { padding: 4px 10px; font-size: 13px; }
+button[disabled] { opacity: .5; cursor: default; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.msg { font-size: 13.5px; color: var(--muted); }
+.msg.err { color: var(--bad); }
+
+.reqs { display: grid; gap: 8px; }
+.req { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; background: var(--bg); min-width: 0; }
+.req.done, .req.cancelled { opacity: .7; }
+.req p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.req .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.reply { border-left: 3px solid var(--mint); padding-left: 10px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { border-radius: 99px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+
+.days { display: grid; gap: 16px; }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: grid; }
+.day.approved { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.day.change { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.dhead { display: grid; grid-template-columns: 96px 1fr auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.thumb { width: 96px; height: 96px; border-radius: 10px; overflow: hidden; background: var(--mint-soft); display: grid; place-items: center; color: var(--mint); font-family: var(--display); font-size: 13px; text-align: center; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.date { font-family: var(--display); font-weight: 500; color: var(--accent); font-size: 14px; letter-spacing: .02em; }
+.dtitle { min-width: 0; display: grid; gap: 2px; }
+.slots { display: grid; }
+.slot { display: grid; grid-template-columns: 64px 92px 1fr auto; gap: 10px; align-items: start; padding: 10px 16px; border-bottom: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+.slot:last-child { border-bottom: 0; }
+.slot .time { font-family: var(--display); font-weight: 500; font-size: 15px; }
+.slot .chn { font-weight: 600; }
+.slot .info { min-width: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.slot .info small { color: var(--muted); overflow-wrap: anywhere; }
+.slot .act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.edit { grid-column: 1 / -1; display: grid; gap: 10px; background: var(--bg); border-radius: 10px; padding: 12px; }
+.dfoot { padding: 12px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; background: color-mix(in srgb, var(--bg) 50%, var(--surface)); }
+details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--body); background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 8px 0 6px; }
+.note { font-size: 13.5px; color: var(--muted); }
+.note b { color: var(--fg); }
+.empty { color: var(--muted); padding: 22px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+.rules { background: var(--accent-soft); border-radius: 12px; padding: 14px 18px; }
+.rules ul { margin: 6px 0 0; padding-left: 20px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.checks label { display: flex; gap: 6px; align-items: center; color: var(--fg); font-size: 14px; }
+.checks input { width: auto; }
+@media (max-width: 640px) {
+  .dhead { grid-template-columns: 64px 1fr; } .dhead > .pill { grid-column: 2; justify-self: start; }
+  .thumb { width: 64px; height: 64px; }
+  .slot { grid-template-columns: 52px 1fr; } .slot .info { grid-column: 1 / -1; } .slot .act { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">DinoTrak · แชท dino-post</div>
+    <h1>คิวโพสต์ DinoTrak ทุกช่องทาง</h1>
+    <p class="lede">ดูทุกโพสต์ที่ขึ้นแล้ว ตั้งเวลาแล้ว และรออนุมัติ · กด <b>อนุมัติ</b> ทีละวัน · กด <b>แก้</b> ที่แถวไหนก็ได้เพื่อแก้เวลาหรือข้อความ · พิมพ์สั่งงานเพิ่มในกล่องด้านล่าง แชท dino-post อ่านแล้วทำให้และตอบกลับในหน้านี้ · เวลาเป็นเวลาไทย</p>
+  </header>
+
+  <section class="tally" id="tally" aria-label="สรุปสถานะ"></section>
+
+  <section>
+    <h2>ช่องทาง</h2>
+    <div class="channels" id="channels"><div class="empty">กำลังโหลดสถานะช่องทาง…</div></div>
+  </section>
+
+  <section>
+    <h2>สั่งงานเพิ่มเติม</h2>
+    <form class="panel cmd" id="cmdForm">
+      <label for="cmdText">สิ่งที่อยากให้แชททำ
+        <textarea id="cmdText" placeholder="เช่น เลื่อนการ์ดวันพุธไปวันพฤหัส · เพิ่มโพสต์เบื้องหลังโลโก้วันเสาร์ · TikTok เปลี่ยนเป็นบัญชีธุรกิจ"></textarea>
+      </label>
+      <div class="grid2">
+        <label for="cmdRef">เกี่ยวกับวัน
+          <select id="cmdRef"><option value="">ทั้งคิว / ไม่ระบุ</option></select>
+        </label>
+        <label for="cmdCh">ช่องทาง
+          <select id="cmdCh"><option value="">ทุกช่องทาง</option><option value="fb">Facebook</option><option value="ig">Instagram</option><option value="tiktok">TikTok</option><option value="yt">YouTube</option><option value="fbgroup">กลุ่ม FB</option></select>
+        </label>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="cmdSend">ส่งคำสั่ง</button><span class="msg" id="cmdMsg"></span></div>
+    </form>
+    <div class="reqs" id="reqs"></div>
+  </section>
+
+  <section>
+    <div class="row" style="justify-content: space-between">
+      <h2>คิวโพสต์</h2>
+      <div class="filters" id="filters" role="group" aria-label="กรองคิว"></div>
+    </div>
+    <div class="days" id="days"><div class="empty">กำลังโหลดคิวโพสต์… (ต้องเปิดผ่าน claude.ai และล็อกอิน)</div></div>
+  </section>
+
+  <section>
+    <h2>เพิ่มโพสต์ใหม่เข้าคิว</h2>
+    <form class="panel" id="newForm">
+      <div class="grid2">
+        <label for="nDate">วันที่<input id="nDate" type="date" required></label>
+        <label for="nTopic">หัวข้อ<input id="nTopic" type="text" placeholder="เช่น เบื้องหลังโลโก้ DinoTrak" required></label>
+      </div>
+      <div class="checks" id="nChs">
+        <label><input type="checkbox" value="fb" checked> Facebook 19:30</label>
+        <label><input type="checkbox" value="ig" checked> Instagram 19:30</label>
+        <label><input type="checkbox" value="tiktok" checked> TikTok 20:00</label>
+        <label><input type="checkbox" value="yt"> YouTube 19:00</label>
+      </div>
+      <label for="nCaption">ข้อความโพสต์ (เว้นว่างได้ ให้แชทเขียนให้)
+        <textarea id="nCaption" placeholder="ต้องมี &quot;อยู่ระหว่างพัฒนา ยังไม่เปิดให้เล่น&quot;"></textarea>
+      </label>
+      <label for="nNote">ภาพ/คลิปที่ใช้ หรือคำอธิบายเพิ่ม<input id="nNote" type="text" placeholder="เช่น ใช้ภาพโลโก้ หรือให้แชทสร้างการ์ดใหม่"></label>
+      <div class="row"><button class="primary" type="submit" id="nSend">เพิ่มเข้าคิว</button><span class="msg" id="nMsg"></span></div>
+    </form>
+  </section>
+
+  <section class="rules">
+    <h2>กติกาทุกโพสต์</h2>
+    <ul>
+      <li>ทุกข้อความต้องมี "อยู่ระหว่างพัฒนา ยังไม่เปิดให้เล่น" · ลิงก์ใช้ <b>www.dinotrak.com</b> ในทุกเนื้อหา (ไม่ใช้ rrevx.com/dino) · ห้าม boost หรือยิงโฆษณา</li>
+      <li>ห้ามตอบคอมเมนต์แทน Kelvin · ตัวเลขไดโนเสาร์มาจาก SPECIES-SOURCES.md</li>
+      <li>แก้ข้อความของโพสต์ที่ตั้งเวลาหรือขึ้นแล้ว หน้านี้จะส่งคำสั่งให้แชทไปแก้บนแพลตฟอร์มด้วย</li>
+      <li>ไฟล์คลิปอยู่ที่ <a href="https://claude.ai/artifact/9MMu4i4DVxAqAEAW3SM8sJ" target="_blank" rel="noopener">DinoTrak Media</a> · ภาพโพสต์อยู่ใน repo <code>docs/dino/social/img/</code></li>
+    </ul>
+  </section>
+</div>
+
+<script>
+var CH = { fb: 'Facebook', ig: 'Instagram', tiktok: 'TikTok', yt: 'YouTube', fbgroup: 'กลุ่ม FB' };
+var DEF_TIME = { fb: '19:30', ig: '19:30', tiktok: '20:00', yt: '19:00' };
+var ST = { ready: 'พร้อม', active: 'ใช้งานได้', need_account: 'ยังไม่พร้อม', creating: 'กำลังสร้าง', scheduled: 'ตั้งเวลาแล้ว', posted: 'ขึ้นแล้ว', draft: 'รออนุมัติ', failed: 'ไม่สำเร็จ', removed: 'ถูกลบ', approved: 'อนุมัติแล้ว', pending: 'รออนุมัติ', change: 'ขอแก้', open: 'รอแชททำ', working: 'กำลังทำ', done: 'เสร็จแล้ว', cancelled: 'ยกเลิก', blocked: 'ติดปัญหา' };
+var GH = 'https://github.com/wanchalerml/rrevx/blob/main/docs/dino/social/img/';
+var db = null, posts = [], reqs = [], channels = [];
+var drafts = {}, editOpen = {}, filt = { ch: 'all', st: 'all' };
+try { var saved = JSON.parse(localStorage.getItem('dinoQueueFilter') || 'null'); if (saved) filt = saved; } catch (e) {}
+
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  for (var k in attrs || {}) {
+    if (attrs[k] == null) continue;
+    if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]);
+  }
+  (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  return e;
+}
+function pill(s) { return el('span', { class: 'pill s-' + s, text: ST[s] || s }); }
+function draft(key, def) { return drafts[key] != null ? drafts[key] : def; }
+function bindDraft(input, key) { input.addEventListener('input', function () { drafts[key] = input.value; }); }
+function fmtTime(iso) { try { return new Date(iso).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function bucket(s) { return s === 'posted' ? 'posted' : s === 'scheduled' ? 'scheduled' : (s === 'failed' || s === 'removed') ? 'prob' : 'wait'; }
+
+function renderTally() {
+  var t = document.getElementById('tally'); t.textContent = '';
+  var c = { posted: 0, scheduled: 0, wait: 0, prob: 0 };
+  posts.forEach(function (p) { (p.slots || []).forEach(function (s) { c[bucket(s.status)]++; }); });
+  var open = reqs.filter(function (r) { return r.status === 'open' || r.status === 'working'; }).length;
+  [['posted', 'ขึ้นแล้ว'], ['scheduled', 'ตั้งเวลาแล้ว'], ['wait', 'ยังไม่ตั้งเวลา'], ['prob', 'ไม่สำเร็จ/ลบ']].forEach(function (x) {
+    t.appendChild(el('div', { class: 't ' + x[0] }, [el('strong', { text: String(c[x[0]]) }), el('span', { text: x[1] + ' (โพสต์รายช่องทาง)' })]));
+  });
+  t.appendChild(el('div', { class: 't wait' }, [el('strong', { text: String(open) }), el('span', { text: 'คำสั่งรอแชททำ' })]));
+}
+
+function renderChannels() {
+  var box = document.getElementById('channels'); box.textContent = '';
+  if (!channels.length) { box.appendChild(el('div', { class: 'empty', text: 'ยังไม่มีข้อมูลช่องทาง' })); return; }
+  channels.slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (c) {
+    box.appendChild(el('div', { class: 'ch' }, [
+      el('div', { class: 'row' }, [el('b', { text: c.name }), pill(c.status)]),
+      c.url ? el('small', {}, [el('a', { href: c.url, target: '_blank', rel: 'noopener', text: c.handle || c.url })]) : el('small', { text: c.handle || '' }),
+      c.note ? el('small', { text: c.note }) : null
+    ]));
+  });
+}
+
+function renderRefOptions() {
+  var sel = document.getElementById('cmdRef'), cur = sel.value;
+  sel.textContent = '';
+  sel.appendChild(el('option', { value: '', text: 'ทั้งคิว / ไม่ระบุ' }));
+  posts.forEach(function (p) { sel.appendChild(el('option', { value: p.id, text: (p.day || p.date) + ' · ' + (p.topic || '') })); });
+  sel.value = cur;
+}
+
+function renderReqs() {
+  var box = document.getElementById('reqs'); box.textContent = '';
+  if (!reqs.length) { box.appendChild(el('div', { class: 'empty', text: 'ยังไม่มีคำสั่ง · พิมพ์ในกล่องด้านบนแล้วกดส่งคำสั่ง' })); return; }
+  var byId = {}; posts.forEach(function (p) { byId[p.id] = p; });
+  reqs.slice(0, 30).forEach(function (r) {
+    var target = [r.ref && byId[r.ref] ? (byId[r.ref].day || byId[r.ref].date) : (r.ref || ''), r.ch ? CH[r.ch] : ''].filter(Boolean).join(' · ');
+    var acts = [];
+    if (r.status === 'open') {
+      var cancel = el('button', { class: 'small', type: 'button', text: 'ยกเลิกคำสั่ง' });
+      cancel.addEventListener('click', function () { cancel.disabled = true; db.doc('requests/' + r.id).update({ status: 'cancelled', cancelledAt: new Date().toISOString() }).catch(function () { cancel.disabled = false; }); });
+      acts.push(cancel);
+    }
+    box.appendChild(el('div', { class: 'req ' + (r.status || '') }, [
+      el('div', { class: 'meta' }, [pill(r.status || 'open'), r.kind === 'edit' ? el('span', { text: 'แก้จากคิว' }) : r.kind === 'new' ? el('span', { text: 'โพสต์ใหม่' }) : null, target ? el('span', { text: target }) : null, el('span', { text: fmtTime(r.createdAt) })].concat(acts)),
+      el('p', { text: r.text }),
+      r.reply ? el('div', { class: 'reply' }, [el('b', { text: 'แชท: ' }), r.reply]) : null
+    ]));
+  });
+}
+
+function renderFilters() {
+  var box = document.getElementById('filters'); box.textContent = '';
+  function chip(group, val, label) {
+    var b = el('button', { class: 'chip', type: 'button', 'aria-pressed': String(filt[group] === val), text: label });
+    b.addEventListener('click', function () { filt[group] = val; try { localStorage.setItem('dinoQueueFilter', JSON.stringify(filt)); } catch (e) {} renderFilters(); renderDays(); });
+    return b;
+  }
+  [['all', 'ทุกช่องทาง'], ['fb', 'FB'], ['ig', 'IG'], ['tiktok', 'TikTok'], ['yt', 'YT'], ['fbgroup', 'กลุ่ม FB']].forEach(function (x) { box.appendChild(chip('ch', x[0], x[1])); });
+  box.appendChild(el('span', { class: 'sep', 'aria-hidden': 'true' }));
+  [['all', 'ทุกสถานะ'], ['wait', 'ยังไม่ตั้งเวลา'], ['scheduled', 'ตั้งเวลาแล้ว'], ['posted', 'ขึ้นแล้ว']].forEach(function (x) { box.appendChild(chip('st', x[0], x[1])); });
+}
+
+function copyBtn(text) {
+  var b = el('button', { class: 'small', type: 'button', text: 'คัดลอกข้อความ' });
+  b.addEventListener('click', function () {
+    try { navigator.clipboard.writeText(text).then(function () { b.textContent = 'คัดลอกแล้ว'; setTimeout(function () { b.textContent = 'คัดลอกข้อความ'; }, 1600); }, function () { b.textContent = 'เลือกข้อความแล้วกด Ctrl+C'; }); } catch (e) { b.textContent = 'เลือกข้อความแล้วกด Ctrl+C'; }
+  });
+  return b;
+}
+
+function setApproval(p, val, btns, msgEl) {
+  var key = 'appr-' + p.id, note = (drafts[key] || '').trim();
+  if (val === 'change' && !note) { var ta = document.getElementById('ta-' + key); if (ta) ta.focus(); msgEl.textContent = 'พิมพ์สิ่งที่อยากแก้ก่อน แล้วกดขอแก้'; return; }
+  btns.forEach(function (b) { b.disabled = true; });
+  var data = { approval: val, decidedAt: new Date().toISOString() };
+  if (note) data.kelvinNote = note;
+  db.doc('posts/' + p.id).update(data).then(function () { drafts[key] = ''; }, function (e) {
+    btns.forEach(function (b) { b.disabled = false; });
+    msgEl.className = 'msg err'; msgEl.textContent = 'บันทึกไม่สำเร็จ (' + (e && e.code || 'error') + ') ลองกดอีกครั้ง';
+  });
+}
+
+function saveEdit(p, idx, msgEl, btn) {
+  var s = p.slots[idx], key = p.id + ':' + idx;
+  var time = (drafts['t-' + key] != null ? drafts['t-' + key] : s.time || '').trim();
+  var ownCap = !!s.caption;
+  var cap = drafts['c-' + key] != null ? drafts['c-' + key] : (ownCap ? s.caption : p.caption || '');
+  var note = (drafts['n-' + key] || '').trim();
+  if (!/^\d{1,2}:\d{2}$/.test(time)) { msgEl.className = 'msg err'; msgEl.textContent = 'ใส่เวลาแบบ 19:30'; return; }
+  var oldCap = ownCap ? s.caption : (p.caption || '');
+  var changes = [];
+  if (time !== s.time) changes.push('เวลา ' + (s.time || '-') + ' → ' + time);
+  if (cap !== oldCap) changes.push('แก้ข้อความ' + (ownCap ? '' : ' (ข้อความร่วม FB/IG ของวันนี้)'));
+  if (note) changes.push('หมายเหตุ: ' + note);
+  if (!changes.length) { editOpen[key] = false; renderDays(); return; }
+  var slots = p.slots.map(function (x) { return Object.assign({}, x); });
+  slots[idx].time = time;
+  if (ownCap) slots[idx].caption = cap;
+  var upd = { slots: slots, editedAt: new Date().toISOString() };
+  if (!ownCap && cap !== oldCap) upd.caption = cap;
+  btn.disabled = true; msgEl.className = 'msg'; msgEl.textContent = 'กำลังบันทึก…';
+  db.doc('posts/' + p.id).update(upd).then(function () {
+    var live = s.status === 'scheduled' || s.status === 'posted';
+    return db.collection('requests').add({
+      kind: 'edit', ref: p.id, ch: s.ch, status: 'open', createdAt: new Date().toISOString(),
+      text: CH[s.ch] + ' ' + (p.day || p.date) + ': ' + changes.join(' · ') + (live ? ' — โพสต์นี้' + ST[s.status] + ' ต้องแก้บนแพลตฟอร์มด้วย' : '')
+    });
+  }).then(function () {
+    ['t-', 'c-', 'n-'].forEach(function (k) { delete drafts[k + key]; });
+    editOpen[key] = false; renderDays();
+  }, function (e) { btn.disabled = false; msgEl.className = 'msg err'; msgEl.textContent = 'บันทึกไม่สำเร็จ (' + (e && e.code || 'error') + ') ลองอีกครั้ง'; });
+}
+
+function slotRow(p, s, idx) {
+  var key = p.id + ':' + idx;
+  var editBtn = el('button', { class: 'small', type: 'button', 'aria-expanded': String(!!editOpen[key]), text: editOpen[key] ? 'ปิด' : 'แก้' });
+  editBtn.addEventListener('click', function () { editOpen[key] = !editOpen[key]; renderDays(); });
+  var info = [el('span', { text: (s.kind || '') + (s.title ? ' · ' + s.title : '') })];
+  if (s.group) info.unshift(s.groupUrl ? el('a', { href: s.groupUrl, target: '_blank', rel: 'noopener', text: s.group }) : el('b', { text: s.group }));
+  if (s.img) info.push(el('small', {}, ['ภาพ: ', el('a', { href: GH + s.img, target: '_blank', rel: 'noopener', text: s.img })]));
+  if (s.statusNote) info.push(el('small', { text: s.statusNote }));
+  if (s.url) info.push(el('small', {}, [el('a', { href: s.url, target: '_blank', rel: 'noopener', text: s.url })]));
+  var row = el('div', { class: 'slot' }, [
+    el('span', { class: 'time', text: s.time || '-' }),
+    el('span', { class: 'chn', text: CH[s.ch] || s.ch }),
+    el('div', { class: 'info' }, info),
+    el('div', { class: 'act' }, [pill(s.status || 'draft'), db ? editBtn : null])
+  ]);
+  if (editOpen[key] && db) {
+    var ownCap = !!s.caption;
+    var t = el('input', { id: 'edit-t-' + key, type: 'text', inputmode: 'numeric', value: draft('t-' + key, s.time || '') }); bindDraft(t, 't-' + key);
+    var c = el('textarea', { id: 'edit-c-' + key }); c.value = draft('c-' + key, ownCap ? s.caption : (p.caption || '')); bindDraft(c, 'c-' + key);
+    var n = el('input', { id: 'edit-n-' + key, type: 'text', placeholder: 'เช่น เปลี่ยนภาพ หรือเลื่อนไปวันอื่น', value: draft('n-' + key, '') }); bindDraft(n, 'n-' + key);
+    var msg = el('span', { class: 'msg' });
+    var save = el('button', { class: 'primary small', type: 'button', text: 'บันทึกการแก้' });
+    save.addEventListener('click', function () { saveEdit(p, idx, msg, save); });
+    row.appendChild(el('div', { class: 'edit' }, [
+      el('label', { for: 'edit-t-' + key, text: 'เวลา (ไทย)' }, [t]),
+      el('label', { for: 'edit-c-' + key, text: ownCap ? 'ข้อความเฉพาะ ' + CH[s.ch] : 'ข้อความร่วม (ใช้กับทุกช่องทางของวันนี้ที่ไม่มีข้อความเฉพาะ)' }, [c]),
+      el('label', { for: 'edit-n-' + key, text: 'สั่งเพิ่มสำหรับแถวนี้' }, [n]),
+      el('div', { class: 'row' }, [save, msg])
+    ]));
+  }
+  return row;
+}
+
+function renderDays() {
+  var box = document.getElementById('days'); box.textContent = '';
+  if (!posts.length) { box.appendChild(el('div', { class: 'empty', text: 'ยังไม่มีโพสต์ในคิว · เพิ่มได้ที่ "เพิ่มโพสต์ใหม่เข้าคิว" ด้านล่าง' })); return; }
+  var shown = 0;
+  posts.forEach(function (p) {
+    var idxs = (p.slots || []).map(function (s, i) { return i; }).filter(function (i) {
+      var s = p.slots[i];
+      return (filt.ch === 'all' || s.ch === filt.ch) && (filt.st === 'all' || bucket(s.status) === filt.st);
+    });
+    if (!idxs.length) return;
+    shown++;
+    var pimg = p.img || ((p.slots || []).filter(function (s) { return s.img; })[0] || {}).img;
+    var thumb = pimg ? el('div', { class: 'thumb' }, [el('img', { src: 'img/' + pimg, alt: p.topic || '', loading: 'lazy' })])
+      : el('div', { class: 'thumb', text: p.media === 'clip' ? '▶ คลิป' : 'ยังไม่มีภาพ' });
+    var head = el('div', { class: 'dhead' }, [thumb, el('div', { class: 'dtitle' }, [
+      el('div', { class: 'date', text: p.day || p.date }), el('h3', { text: p.topic || '' }),
+      p.addedBy === 'kelvin' ? el('span', { class: 'note', text: 'Kelvin เพิ่มเอง' + (p.mediaNote ? ' · ' + p.mediaNote : '') }) : null
+    ]), pill(p.approval || 'pending')]);
+    var slots = el('div', { class: 'slots' }, idxs.map(function (i) { return slotRow(p, p.slots[i], i); }));
+
+    var foot = [];
+    var capBlocks = [];
+    if (p.caption) capBlocks.push(el('details', {}, [el('summary', { text: 'ข้อความโพสต์ร่วม' }), el('pre', { text: p.caption }), copyBtn(p.caption)]));
+    (p.slots || []).forEach(function (s) { if (s.caption) capBlocks.push(el('details', {}, [el('summary', { text: 'ข้อความ ' + (s.group ? s.time + ' ' + s.group : CH[s.ch]) + (s.title ? ' + ชื่อคลิป' : '') }), s.title ? el('pre', { text: 'ชื่อ: ' + s.title }) : null, el('pre', { text: s.caption }), copyBtn(s.caption)])); });
+    foot = foot.concat(capBlocks);
+    if (p.img) foot.push(el('div', { class: 'note' }, ['ภาพ: ', el('a', { href: GH + p.img, target: '_blank', rel: 'noopener', text: p.img })]));
+    if (p.approvalNote) foot.push(el('div', { class: 'note', text: p.approvalNote }));
+    if (p.kelvinNote) foot.push(el('div', { class: 'note' }, [el('b', { text: 'Kelvin: ' }), p.kelvinNote]));
+    if (p.chatNote) foot.push(el('div', { class: 'note' }, [el('b', { text: 'แชท: ' }), p.chatNote]));
+    if (db) {
+      var key = 'appr-' + p.id;
+      var ta = el('textarea', { id: 'ta-' + key, placeholder: 'ถ้าขอแก้ทั้งวัน พิมพ์สิ่งที่ต้องการตรงนี้' }); ta.value = draft(key, ''); bindDraft(ta, key);
+      var msg = el('span', { class: 'msg' });
+      var ok = el('button', { class: 'go', type: 'button', text: p.approval === 'approved' ? 'อนุมัติแล้ว ✓' : 'อนุมัติวันนี้' });
+      var ch = el('button', { type: 'button', text: 'ขอแก้ทั้งวัน' });
+      if (p.approval === 'approved') ok.disabled = true;
+      ok.addEventListener('click', function () { setApproval(p, 'approved', [ok, ch], msg); });
+      ch.addEventListener('click', function () { setApproval(p, 'change', [ok, ch], msg); });
+      foot.push(ta, el('div', { class: 'row' }, [ok, ch, msg]));
+    }
+    box.appendChild(el('article', { class: 'day ' + (p.approval || '') }, [head, slots, el('div', { class: 'dfoot' }, foot)]));
+  });
+  if (!shown) box.appendChild(el('div', { class: 'empty', text: 'ไม่มีโพสต์ที่ตรงกับตัวกรองนี้' }));
+}
+
+function renderAll() { renderTally(); renderRefOptions(); renderReqs(); renderDays(); }
+
+document.getElementById('cmdForm').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var text = document.getElementById('cmdText').value.trim(), msg = document.getElementById('cmdMsg'), btn = document.getElementById('cmdSend');
+  if (!db) { msg.className = 'msg err'; msg.textContent = 'เปิดผ่าน claude.ai และล็อกอินก่อน'; return; }
+  if (!text) { msg.className = 'msg err'; msg.textContent = 'พิมพ์คำสั่งก่อนกดส่ง'; document.getElementById('cmdText').focus(); return; }
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'กำลังส่ง…';
+  db.collection('requests').add({ kind: 'request', text: text, ref: document.getElementById('cmdRef').value, ch: document.getElementById('cmdCh').value, status: 'open', createdAt: new Date().toISOString() })
+    .then(function () { document.getElementById('cmdText').value = ''; msg.textContent = 'ส่งแล้ว แชทจะตอบในรายการด้านล่าง'; btn.disabled = false; },
+      function (e) { btn.disabled = false; msg.className = 'msg err'; msg.textContent = 'ส่งไม่สำเร็จ (' + (e && e.code || 'error') + ') ลองอีกครั้ง'; });
+});
+
+document.getElementById('newForm').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var msg = document.getElementById('nMsg'), btn = document.getElementById('nSend');
+  if (!db) { msg.className = 'msg err'; msg.textContent = 'เปิดผ่าน claude.ai และล็อกอินก่อน'; return; }
+  var date = document.getElementById('nDate').value, topic = document.getElementById('nTopic').value.trim();
+  var chs = Array.prototype.slice.call(document.querySelectorAll('#nChs input:checked')).map(function (i) { return i.value; });
+  if (!date || !topic || !chs.length) { msg.className = 'msg err'; msg.textContent = 'ใส่วันที่ หัวข้อ และเลือกอย่างน้อย 1 ช่องทาง'; return; }
+  var d = new Date(date + 'T12:00:00');
+  var day = d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
+  var caption = document.getElementById('nCaption').value.trim(), note = document.getElementById('nNote').value.trim();
+  var id = 'k' + date.replace(/-/g, '') + '-' + Date.now().toString(36);
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'กำลังเพิ่ม…';
+  db.doc('posts/' + id).set({
+    date: date, day: day, topic: topic, caption: caption, media: 'img', img: '', mediaNote: note, addedBy: 'kelvin',
+    approval: 'approved', approvalNote: 'Kelvin เพิ่มเองจากหน้าคิว', createdAt: new Date().toISOString(),
+    slots: chs.map(function (c) { return { ch: c, time: DEF_TIME[c], kind: 'โพสต์', status: 'draft' }; })
+  }).then(function () {
+    return db.collection('requests').add({ kind: 'new', ref: id, ch: '', status: 'open', createdAt: new Date().toISOString(),
+      text: 'โพสต์ใหม่ ' + day + ': ' + topic + ' · ' + chs.map(function (c) { return CH[c]; }).join(', ') + (caption ? '' : ' · ให้แชทเขียนข้อความ') + (note ? ' · ' + note : '') });
+  }).then(function () {
+    ['nTopic', 'nCaption', 'nNote'].forEach(function (k) { document.getElementById(k).value = ''; });
+    btn.disabled = false; msg.textContent = 'เพิ่มแล้ว แชทจะเตรียมภาพ/ข้อความและตั้งเวลาให้';
+  }, function (e) { btn.disabled = false; msg.className = 'msg err'; msg.textContent = 'เพิ่มไม่สำเร็จ (' + (e && e.code || 'error') + ') ลองอีกครั้ง'; });
+});
+
+renderFilters();
+(async function () {
+  db = window.claude ? await window.claude.use('db') : null;
+  if (!db) {
+    document.getElementById('days').firstChild.textContent = 'เปิดหน้านี้ผ่าน claude.ai (ล็อกอิน) เพื่อดูคิวและสั่งงาน';
+    document.getElementById('channels').firstChild.textContent = 'ต้องล็อกอิน claude.ai';
+    return;
+  }
+  db.collection('channels').onSnapshot(function (s) { channels = s.docs.map(function (d) { return d.data(); }); renderChannels(); });
+  db.collection('posts').orderBy('date').onSnapshot(function (s) {
+    posts = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+    renderAll();
+  });
+  db.collection('requests').orderBy('createdAt', 'desc').onSnapshot(function (s) {
+    reqs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+    renderTally(); renderReqs();
+  });
+})();
+</script>

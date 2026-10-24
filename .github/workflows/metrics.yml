@@ -1,0 +1,53 @@
+# DinoTrak numbers (DT-53): the game's Cloudflare usage (Worker rrevx-dino-api, its Durable Objects, D1 rrevx-dino) of the
+# last 3 UTC days → D1 rrevx-dino usage_daily, which the numbers page (dinotrak.app/stats.html) turns into cost per player.
+# Daily, after Cloudflare's analytics for yesterday have settled. Nothing is committed and Pages is not rebuilt.
+# Secret: CLOUDFLARE_API_TOKEN (the same one api.yml deploys with) — it also needs "Account Analytics: Read";
+# a dataset the token cannot read is written as a note on the day's row instead of failing the run.
+name: DinoTrak metrics (Cloudflare usage → D1)
+
+on:
+  schedule:
+    - cron: '41 1 * * *' # 08:41 Bangkok
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many past UTC days to (re)write
+        default: '3'
+
+concurrency: { group: dino-metrics, cancel-in-progress: false }
+permissions: { contents: read }
+
+jobs:
+  usage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - run: npm ci --no-audit --no-fund >/dev/null
+      - name: Usage → usage_daily
+        run: |
+          set -o pipefail
+          node scripts/set-d1-ids.mjs
+          python3 tools/usage.py --days "${{ inputs.days || '3' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Page health for the dev chat (read-only): errors players' phones sent in the last 3 days, grouped (message + file:line,
+      # no positions, no player ids) + how many feedback notes are still new (counts only — the notes stay on the numbers page)
+      - name: Page errors + new feedback → summary
+        run: |
+          set -o pipefail
+          q() { npx wrangler d1 execute rrevx-dino --remote --json --command "$1" 2>/dev/null; }
+          { echo; echo "### Page errors, last 3 days (grouped)"; echo
+            q "select count(*) as n, max(at) as last, app, substr(msg, 1, 160) as msg, src from client_errors where day >= date('now', '-3 day') group by msg, src, app order by n desc limit 40" \
+              | python3 -c 'import json,sys; r=json.load(sys.stdin)[0]["results"]; print("| n | last | app | message | where |\n|---|---|---|---|---|"); [print("| %s | %s | %s | %s | %s |" % (x["n"], x["last"], x["app"], (x["msg"] or "").replace("|","/"), x["src"] or "")) for x in r] or print("(none)")'
+            echo; echo "### Sessions and crash-free, last 3 days"; echo
+            q "select day, count(*) as sessions from sessions where day >= date('now', '-3 day') group by day order by day" \
+              | python3 -c 'import json,sys; [print("- %s: %s sessions" % (x["day"], x["sessions"])) for x in json.load(sys.stdin)[0]["results"]]'
+            echo; q "select status, kind, count(*) as n from feedback group by status, kind" \
+              | python3 -c 'import json,sys; print("Feedback notes: " + (", ".join("%s %s = %s" % (x["status"], x["kind"], x["n"]) for x in json.load(sys.stdin)[0]["results"]) or "none"))'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+

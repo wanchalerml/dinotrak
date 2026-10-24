@@ -1,0 +1,371 @@
+# ส่งต่องาน: DinoTrak (ชื่อเดิม Dinosaur Play) — เกมเดินสำรวจโลกจริง ขุดฟอสซิล ปลุกชีพไดโนเสาร์
+
+เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
+
+## 0) ย้ายมา repo ของเกมเอง (25 ต.ค. 2569 · Kelvin "เลือกข้อ ง สร้าง repo ได้เลย ทำต่อเลย")
+
+repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของเกมตั้งแต่ 25 ต.ค. · เดิมอยู่ใน repo rrevx (`site/dino` → `web/`, `workers/dino-api` → `worker/`, `docs/dino` + `docs/handover-dino.md` → `docs/`) · ส่วนอ้างอิงในเอกสารด้านล่างที่ยังเขียน `site/dino/…` / `workers/dino-api/…` = ไฟล์เดียวกันในโฟลเดอร์ใหม่ · แผน/เหตุผล = `docs/SPLIT-PLAN.md`
+
+**ที่เปลี่ยนตอนย้าย**
+- เกมอยู่ที่รากโดเมน (`/` แทน `/dino/`) · ไฟล์กลางของ rrevx ที่ใช้ คัดลอกมาไว้ใน `web/` (`pwa.js`, `appgeo.js`, `vendor/pmtiles-4.5.0.js`) · `web/sw.js` ใหม่ของเกม · `scripts/bust-cache.py` ของเกม
+- **ล็อกอิน Google ตรง ไม่ใช้ Supabase:** `web/gauth.js` (ปุ่ม Google + สำรองแบบ redirect `#id_token`) → `POST /v1/auth/google` (ตรวจลายเซ็น Google RS256, aud = `GOOGLE_CLIENT_IDS`, nonce) → session `dt1.<payload>.<hmac>` 60 วัน (กุญแจ `config.session_key` สร้างเองใน D1) · `POST /v1/auth/refresh` ต่ออายุ / แลก token Supabase เป็น dt1 · migration **0018** (`accounts`, `account_links`) · Worker **p11**
+- **ผู้เล่นเดิมของครบ:** ทุกครั้งที่หน้าเก่า (rrevx.com/dino) เรียกเซิร์ฟเวอร์ด้วย token Supabase → จำ HMAC(อีเมล) → รหัสผู้เล่น · ล็อกอิน Google ที่ dinotrak.app ด้วยอีเมลเดียวกัน (ยืนยันแล้ว) = รหัสผู้เล่นเดิม · Kelvin (แอดมิน) ได้รหัสเดิม `ADMIN_IDS` ใช้ต่อได้
+- เทสต์ใหม่ "Split: …" 3 ข้อ (API ล็อกอิน Google/session/ปลอม, จับคู่บัญชี, UI กลับจาก Google) · Google ปลอมในเทสต์ = กุญแจ RSA + `GOOGLE_JWKS_URL`
+- CI `api.yml` รันเมื่อแก้ `worker/**` เท่านั้น (ประหยัดนาที) · `zones.yml` อ่าน `rrevx-places` ผ่าน `worker/zones/places/wrangler.toml`
+
+**ลำดับเปิดใช้ (ยังไม่เสร็จ)**
+1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ⏳ push เข้า repo (รอ `#dino-repo`)
+2. ⏳ `#dino-oauth` → ได้ Client ID → ใส่ `web/gauth.js` (`CLIENT_ID`) + `worker/wrangler.toml` (`GOOGLE_CLIENT_IDS`)
+3. ⏳ `#dino-secrets` → GitHub Actions ของ repo นี้ deploy เซิร์ฟเวอร์ได้ (ต้องรอนาที Actions กลับมาด้วย `#gh-actions-billing`) → deploy p11 + migration 0018 · **แล้วปิด deploy ใน repo rrevx** (ไม่งั้นทับกัน)
+4. ⏳ `#dino-pages` → dinotrak.app เปิดเกมจาก repo นี้
+5. ⏳ rrevx.com/dino/* → 301 ไป dinotrak.app (แก้ใน repo rrevx) · dinotrak.com → dinotrak.app
+6. ⏳ นโยบายความเป็นส่วนตัวฉบับใหม่ (โดเมนใหม่ + ไม่ใช้ Supabase) → เลขฉบับยินยอมใหม่ · ทนาย (dino-07)
+7. ⏳ หลัง 4 สัปดาห์: เลิกรับ token Supabase (ลบ `supabaseUser`, `SUPABASE_*`) · ลบ `site/dino`, `workers/dino-api`, dino workflows ออกจาก repo rrevx
+
+### คำสั่ง Cowork (คัดลอกวางได้ทั้งก้อน · เปิดใน Chrome / Claude in Chrome)
+กติกาทุกงาน: ห้ามพิมพ์รหัสผ่าน/2FA/บัตรแทน Kelvin (ให้ Kelvin ล็อกอินเอง) · ห้ามจ่ายเงิน/เปิดใช้ billing · เมนูไม่ตรงอย่าเดา ให้หยุดถาม · ถ่ายภาพหน้าจอทุกขั้น · ห้ามคัดลอก/ถ่ายภาพ secret (Client secret, API token) ลงแชท
+
+**`#dino-repo` — repo เปล่า** (GitHub App ของ Claude สร้าง repo เองไม่ได้ 403)
+1. https://github.com/new → Owner `wanchalerml` · Name `dinotrak` · **Private** · ไม่ติ๊ก README/.gitignore/license → Create repository
+2. https://github.com/settings/installations → Claude → Configure → Repository access: ถ้า "Only select repositories" ให้เพิ่ม `wanchalerml/dinotrak` → Save
+3. รายงาน `#dino-repo` + ภาพหน้า repo
+
+**`#dino-oauth` — ปุ่ม Google ชื่อ DinoTrak**
+1. https://console.cloud.google.com → ตัวเลือกโปรเจกต์ด้านบน → New project → ชื่อ `DinoTrak` → Create (ไม่ต้องผูก billing ถ้าถาม ให้หยุดถาม Kelvin)
+2. เมนู Google Auth Platform (หรือ APIs & Services → OAuth consent screen) → Get started → App name `DinoTrak` · User support email = อีเมลของ Kelvin → Audience: **External** → Contact email → Create
+3. Branding: Application home page `https://dinotrak.app` · Privacy policy `https://dinotrak.app/privacy.html` · Authorized domains: `dinotrak.app` · **ยังไม่ต้องใส่โลโก้** (ใส่โลโก้ = ต้องรอ Google ตรวจหลายวัน) → Save
+4. Audience → Publish app (In production) → ยืนยัน (ขอแค่ชื่อ/อีเมล/รูปโปรไฟล์ ไม่ต้องรอตรวจ)
+5. Clients → Create client → Web application · Name `DinoTrak web` · Authorized JavaScript origins: `https://dinotrak.app` และ `https://www.dinotrak.app` · Authorized redirect URIs: `https://dinotrak.app/` และ `https://www.dinotrak.app/` → Create
+6. คัดลอกเฉพาะ **Client ID** (ลงท้าย `.apps.googleusercontent.com` — ค่าสาธารณะ) ส่งในแชท · **ห้ามคัดลอก Client secret** (เกมไม่ใช้)
+7. รายงาน `#dino-oauth` + Client ID + ภาพหน้า Branding/Clients
+
+**`#dino-secrets` — ให้ repo ใหม่ deploy เซิร์ฟเวอร์ได้**
+1. https://dash.cloudflare.com/profile/api-tokens → Create Token → แม่แบบ "Edit Cloudflare Workers" → เพิ่มสิทธิ์ Account: **D1 Edit** และ **Account Analytics Read** · Account Resources: บัญชีเดียวกับ rrevx · Zone Resources: All zones (หรือ rrevx.com + dinotrak.app) → Continue → Create Token
+2. **Kelvin คัดลอก token เอง** (Cowork ห้ามอ่าน/ถ่ายภาพ) → https://github.com/wanchalerml/dinotrak/settings/secrets/actions → New repository secret → Name `CLOUDFLARE_API_TOKEN` → Kelvin วางเอง → Add secret
+3. (ทีหลัง ตอนเปิดร้าน) `DINO_STRIPE_SECRET_KEY` / `DINO_STRIPE_WEBHOOK_SECRET` แบบเดียวกัน
+4. รายงาน `#dino-secrets` (บอกแค่ว่าเพิ่มแล้ว ไม่ต้องส่งค่า)
+
+**`#dino-pages` — dinotrak.app เปิดเกมจาก repo ใหม่** (ทำหลังแชทแจ้งว่า push แล้ว + ใส่ Client ID แล้ว)
+1. https://dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → GitHub → ถ้าขอสิทธิ์ ให้ Kelvin อนุญาต repo `wanchalerml/dinotrak` → เลือก repo
+2. Project name `dinotrak` · Production branch `main` · Framework preset: None · **Build command: เว้นว่าง** · **Build output directory: `web`** → Save and Deploy → รอขึ้น → ถ่ายภาพลิงก์ `….pages.dev` แล้วเปิดดูว่าเห็นหน้าเกม
+3. โดเมน dinotrak.app: ปิดกฎส่งต่อเดิมก่อน — Websites → dinotrak.app → Rules → Redirect Rules → **ปิด (Disable)** กฎที่ส่งไป rrevx.com/dino (ไม่ต้องลบ) → ภาพหน้าจอ
+4. กลับไปที่ Pages project `dinotrak` → Custom domains → Set up a custom domain → `dinotrak.app` → ถ้าบอกว่ามี DNS record เดิมชน ให้ถ่ายภาพแล้ว**หยุดถาม Kelvin** → ทำซ้ำกับ `www.dinotrak.app`
+5. เปิด https://dinotrak.app ใน Chrome → ต้องเห็นหน้าเกม DinoTrak + ปุ่ม "Sign in with Google" → ถ่ายภาพ (ยังไม่ต้องล็อกอิน)
+6. รายงาน `#dino-pages` + ภาพ · dinotrak.com แชทจะเขียนคำสั่งแยก (เปลี่ยนให้ส่งต่อไป dinotrak.app)
+
+## 1) งานนี้คืออะไร
+- เกมมือถือแนวเดินบนแผนที่จริง ตามรอย ขุดฟอสซิล ปลุกชีพไดโนเสาร์ (รวมไดโนเสาร์ที่ค้นพบในไทย 13 ชนิด) · ใช้กลไก ชื่อ ภาพ UI ของตัวเอง **ไม่ใช้กลไกปาเพื่อจับ** (สิทธิบัตร Nintendo ดู `docs/dino/RISKS.md` ข้อ 1)
+- **ชื่อเกม = DinoTrak** (Kelvin `#dinotrak` 23 ต.ค. แทน "Dinosaur Play") · ชื่อไทยเสนอ "ไดโนแทร็ก" · ยังต้องรอผลค้นเครื่องหมายการค้า `#dino-tm` ก่อนซื้อโดเมน/ลง store/ตั้งชื่อบน Roblox
+- ไม่ใช่งานแชทนี้: Ride, ส่งของ, Maps API (`workers/maps-api`), AaiixZ, FB ของเพจอื่น · **การโพสต์ DinoTrak ทุกช่องทาง รวมเพจ FB DinoTrak = แชท dino-post** (Kelvin 24 ต.ค. ส่งมอบจากแชท FB · ข้อมูลเพจ = หัวข้อ "รับมอบงาน FB จากแชท FB" ท้ายไฟล์ · แผน/คำสั่ง = `docs/handover-dino-post.md`)
+
+## 2) การตัดสินใจของ Kelvin (23 ต.ค. 2569)
+- **3 ช่วง:** เว็บ (P0–P6) → เกมเสริม Roblox "DinoTrak: อีกฝั่งรอยแยก" (ชื่อเสนอ · R0–R3 หลัง P5 · เรื่องกลับด้าน: แทร็กเกอร์หลุดไปโผล่ยุคดึกดำบรรพ์ Kelvin 23 ต.ค.) → Unity (U0–U3) **เมื่อรายได้สุทธิเว็บ + Roblox พอจ่ายค่าทีม Unity 6 เดือน ติดกัน 3 เดือน หรือได้เงินลงทุน**
+- **`#dino-rrevx`:** อยู่ใน repo rrevx แบบ AaiixZ · ไม่สร้าง repo `dinosaur-play` (ร่างแรกเคยเตรียมไว้ในเครื่องแชทนี้ ไม่ได้ push — เนื้อหาย้ายมาที่ `docs/dino/` แล้ว)
+- **`#dino-cf-b`:** ข้อมูลเกมทั้งหมดบน Cloudflare (Worker + D1 + Durable Objects) · Supabase ของ rrevx ใช้**เฉพาะล็อกอิน** · ไม่มีค่า Supabase เพิ่ม (องค์กร Kelvin แผน free มี 2 project แล้ว สร้างเพิ่มไม่ได้)
+- แหล่งขุด/พื้นที่ห้ามเกิดจาก D1 `rrevx-places` (อ่านอย่างเดียว ส่งออกรายเดือน) · Raid ด้วย Durable Objects (Workers Paid เปิดอยู่แล้ว)
+- Roblox: Group ของบริษัทเป็นเจ้าของ · เริ่มหลัง AaiixZ บน Roblox เปิด · โค้ด `roblox-dino/`
+- ไม่มีกาชา/กล่องสุ่ม · ร้านค้า: Stripe บนเว็บ / Google Play Billing ในแอป
+- **โลโก้ + ไอคอน (Kelvin 24 ต.ค. "เอาแบบ ค ไม่มีคน"):** เงา Phuwiangosaurus คอยาวยืนหน้ารอยแยกแสง บนแผ่นเขียวของเกม · ชื่อ "DinoTrak" (Fredoka) + "ไดโนแทร็ก" (Mitr) ทั้งคู่ OFL แปลงเป็นเส้นแล้ว จุดตัว i = หยดอำพัน · ต้นแบบ `workers/dino-api/tools/logo.mjs` → `cd workers/dino-api && node tools/make-icons.mjs` สร้าง `site/dino/favicon.svg`, `site/dino/icons/` (mark.svg ที่หัวหน้าเกมแทน 🦕, icon/maskable 192·512, apple-touch-icon 180 พื้นเต็มแผ่น) และ `docs/dino/brand/` (แนวนอน/แนวตั้ง/พื้นมืด/ขาวดำ · `dinotrak-mark-mono-1000.png` ใช้แนบคำขอจดเครื่องหมายการค้า `#dino-tm`) · ห้ามแก้ไฟล์ปลายทางเอง · ไม่ใช้ T-rex/โครงกระดูกในวงกลม (เลี่ยงความคล้าย Jurassic World/DinoTracker) · แบบที่ไม่เลือก (รอยเท้ายักษ์, รอยเท้าแยก) ดูในหน้าเทียบ https://claude.ai/artifact/9GUmZEqJgRFig6jVLBWumW · **หน้าสื่อรวม DinoTrak Media (Kelvin 24 ต.ค.) = https://claude.ai/artifact/9MMu4i4DVxAqAEAW3SM8sJ** (คลิปหนังสั้น "อีกฝั่งรอยแยก" 4 ไฟล์: แนวนอน 1:12, แนวนอน 15 วิ, TikTok 1:12, Reels/Shorts 15 วิ + ภาพปก 2 ไฟล์ เก็บถาวรในหน้านั้นพร้อมปุ่มบันทึก · ลิงก์งานโลโก้/แบรนด์/DinoTrak ทั้งหมด · **Kelvin อนุมัติโพสต์ทุกช่องทาง 24 ต.ค.** → ข้อความโพสต์ + คำสั่ง Cowork (TikTok/IG/YouTube) = `docs/dino/POSTING.md` · **ผู้โพสต์ทุกช่องทาง รวม Facebook = แชท dino-post (Kelvin 24 ต.ค. · `docs/handover-dino-post.md`)** · Shorts ต้องใช้ไฟล์แนวตั้ง · รอรายงาน `#dino-posted`) · **แผ่นรวมโลโก้ + ปุ่มบันทึกไฟล์ (Kelvin 24 ต.ค. "ใช้รูปแบบนี้") = https://claude.ai/artifact/VA26f3csXSR3PDxJ7Bx1Mk** · **หน้าแบรนด์ (เก็บโลโก้ไว้ใช้, Kelvin 24 ต.ค.) = https://claude.ai/artifact/1Uk4e5ra6NkrH5oLUWx7hY** (design system: ไฟล์โลโก้/ไอคอนทุกแบบ สี ตัวอักษร กฎการวาง · แชทอื่นอ่าน `project/README.md` ของหน้านี้ก่อนใช้โลโก้ · แก้โลโก้แล้วต้องอัปโหลดไฟล์ชุดใหม่ขึ้นหน้านี้ด้วย)
+- **แนวภาพไดโนเสาร์ 3D (Kelvin 24 ต.ค. ส่งภาพตัวอย่าง 5 ภาพ "ส่งต่อให้แชท dinosaur dev นำไปใช้ในเกม"):** เก็บที่ `docs/dino/style-refs/` (ref-01…05 + `moodboard.jpg` สีที่ดูดจากภาพ) · คู่มือ `docs/dino/ART-STYLE.md` (กฎแนวภาพ 10 ข้อ: หัวโต 35–45% ตาโตประกาย 2 จุด แก้มชมพู ท้องครีม แขนขาป้อม หนามปลายมน ลายจุดเป็นกลุ่ม · ชุดสี A–E เขียวอมฟ้า/มิ้นต์/ส้มอำพัน/เขียวหม่น/ฟ้า · วิธีแปลงใน `toon.js`/`dino3d.js`) · **ภาพเป็นภาพสต็อกมีลิขสิทธิ์ (มีลายน้ำ shutterstock) → ใช้เป็นทิศทางเท่านั้น ห้ามใส่ใน `site/` ห้ามใช้เป็น texture ห้ามปั้นเหมือนตัวใดตัวหนึ่ง** · งานแชท dino dev: ทำรอบแรกตาม ART-STYLE ข้อ 5 → หน้าเทียบภาพ → รอ Kelvin `#dino-art` (รายการ `dino-32` ในหน้างานค้าง)
+  - **หน้าเทียบ 5 ตัวทำแล้ว 24 ต.ค. (Kelvin "ทำหน้าเทียบภาพ 5 ตัวให้ดูเลย และแนะนำด้วยว่าผู้เล่นผู้หญิงชอบแบบไหน" + "ยึดแบบจากเอกลักษณ์ตามแต่ละสายพันธุ์ด้วย"):** https://claude.ai/artifact/Gtk9bPWBvFS4X2WNfN4k5o (หมุนดู 3D ได้) · ต้นแบบ `docs/dino/preview/refstyle3d.js` (ภูเวียงเวเนเตอร์ มินิโมเคอร์เซอร์ อีสานโนซอรัส ไทรเซอราทอปส์ วายุแรปเตอร์ · หน้าตาจากภาพตัวอย่าง รูปร่างจากสายพันธุ์จริง) · ภาพเทียบกับภาพต้นฉบับ `docs/dino/style-refs/compare-v1.jpg` · คำแนะนำผู้เล่นผู้หญิง + หลักฐานใน ART-STYLE ข้อ 4.6 · **ยังไม่ได้ใส่ในเกม** รอ `#dino-art` แล้วแชท dino dev ย้ายเทคนิคเข้า `dino3d.js` ใช้กับทั้ง 35 ตัว
+  - **`#dino-art` ตอบแล้ว (Kelvin 24 ต.ค.): "ใช้ลุค ref-05 เป็นหลัก หน้า ref-02 ใช้กับคู่หู"** → ลุค ref-05 กับทุกตัวทุกที่ · หน้า ref-02 (ตาดำล้วน ปาก ω แก้มชมพูชัด ไม่มีฟัน) กับตัวที่เป็นคู่หู 🐾 **ไอคอนไดโนเสาร์ และสติกเกอร์ (Kelvin สั่งเพิ่ม "ใช้หน้า ref-02 กับไอคอนด้วย" + "กับสติกเกอร์ด้วย" · เกมยังไม่มีสติกเกอร์ = กติกาตอนทำ)** ตัว/สี/เงายังเป็น ref-05 · ไม่รวมโลโก้/ไอคอนแอป · รายละเอียด `docs/dino/ART-STYLE.md` ข้อ 4.7 · QUESTIONS A24 · งานต่อ = แชท dino dev (จัดสี 35 ตัว + หน้าคู่หู + เปิด v2 เป็นค่าเริ่มต้น)
+  - **สติกเกอร์ LINE ชุดที่ 1 (Kelvin 24 ต.ค. "ทำสติกเกอร์ LINE ชุดแรก 8 ตัว"):** `docs/dino/stickers/line-set-01.zip` (8 ตัว 370×320 + ภาพหลัก 240×240 + แท็บ 96×74 PNG โปร่งใส) · ตัวลุค ref-05 + หน้า ref-02 · วายุแรปเตอร์ "สวัสดี"/"ง่วงจัง" · มินิโมเคอร์เซอร์ "ขอบคุณนะ"/"เย้!" · ภูเวียงเวเนเตอร์ "โอเค!" · อีสานโนซอรัส "รักนะ" · ไทรเซอราทอปส์ "ไปเดินกัน!"/"ขอโทษน้า" · สร้างจากโค้ด `docs/dino/stickers/tools/` (ตัวอักษร Mitr OFL) · **Kelvin ตอบ 24 ต.ค.: ชื่อชุดใช้ได้ (ไดโนแทร็ก ลูกไดโนตัวจิ๋ว / DinoTrak Baby Dinos) · ผู้สร้าง/ลิขสิทธิ์ = ชื่อบริษัท (HASHBX GLOBAL COMPANY LIMITED) · ราคา 30 บาท** · **ส่งตรวจแล้ว 24 ต.ค. ~22:05: Waiting for Review · Sticker ID 48581540** (ราคา 31THB+ เพราะ LINE ไม่มี 30 บาท — Kelvin ยืนยัน · ทุกประเทศ · Start sales manually = ไม่ขายจนกว่ากด Release · ข้อมูลรับเงิน Kelvin กรอกเอง) · รายละเอียดใน README · คำสั่ง Cowork `#dino-line-stickers` ใน `docs/dino/stickers/README.md` (หยุดก่อนกดขอตรวจ/เปิดขาย)
+  - **สติกเกอร์ LINE ชุดที่ 2 (Kelvin 24 ต.ค. "ทำสติกเกอร์ LINE ชุดที่ 2 อีก 8 ตัว"):** `docs/dino/stickers/line-set-02.zip` · อรุณสวัสดิ์ / สู้ ๆ! / หิวแล้ว / ว้าว! / คิดถึงนะ / 555 / ฝันดีนะ / รอแป๊บนะ · ชื่อชุด "ไดโนแทร็ก ลูกไดโนตัวจิ๋ว 2" / "DinoTrak Baby Dinos 2" · ผู้สร้าง/31THB+/ทุกประเทศ ตามชุดที่ 1 · **ส่งตรวจแล้ว 24 ต.ค. ~22:18: Waiting for Review · Sticker ID 48586694** (31THB+ · ทุกประเทศ · Start sales manually) · เปิดขายต้องให้ Kelvin ยืนยัน · คำสั่ง Cowork `#dino-line-stickers-2` ใน `docs/dino/stickers/README.md` · เครื่องมือ: `tools/run.js <ชุด>` + `specs-NN.js` (เพิ่มสีหน้า `laugh` ใน refstyle3d.js)
+  - **สติกเกอร์ LINE ชุดที่ 3 (Kelvin 24 ต.ค. "ทำสติกเกอร์ LINE ชุดที่ 3 อีก 8 ตัว"):** `docs/dino/stickers/line-set-03.zip` · ยินดีด้วย! / บ๊ายบาย / ไม่เป็นไรนะ / งง? / กินข้าวยัง? / งอนแล้วนะ / เหนื่อยจัง / เยี่ยมเลย! · ชื่อชุด "ไดโนแทร็ก ลูกไดโนตัวจิ๋ว 3" · ผู้สร้าง/31THB+/ทุกประเทศ ตามชุดที่ 1 · **ส่งตรวจแล้ว 24 ต.ค. ~22:25: Waiting for Review · Sticker ID 48587065** (Kelvin สั่งในแชท Cowork) · **ทั้ง 3 ชุดรอผลตรวจ — เปิดขาย (Release) ต้องให้ Kelvin สั่ง** · คำสั่ง Cowork `#dino-line-stickers-3` ใน README
+  - **ปุ่มขายสติกเกอร์ LINE ในเกม (Kelvin 24 ต.ค. "ส่งคำสั่งเพิ่มปุ่มขาย sticker line ให้ dino dev"):** ส่งงานให้แชท Dino DEV แล้ว (ข้อความตรงถึง session) — ปุ่ม/การ์ดเปิดหน้าร้าน LINE STORE ของแต่ละชุด (ไม่ขายในเกม) · **ซ่อนจนกว่าชุดนั้นเปิดขายจริง** · URL `store.line.me/stickershop/product/<ID>` ต้องตรวจหลัง Release (ยังไม่ยืนยันว่า ID ใน Creators Market = product ID) · ซ่อนในโหมดแอป Android (นโยบาย Play) · 2 ภาษา
+- **โครงเรื่องไซไฟ (Kelvin 23 ต.ค.):** รอยแยกกาลเวลาเปิดตรงร่องรอยโบราณ ไดโนเสาร์หลุดมาโลกปัจจุบัน ผู้เล่น = แทร็กเกอร์ · เรื่องเล่าฉบับเปิดเกม + แท็กไลน์ "ทุกก้าวคือ 130 ล้านปี" อยู่ใน `docs/dino/GDD.md` ข้อ 1 · ยังเป็นร่าง รอ Kelvin ตรวจ · **เรื่องเล่าเกมเสริม Roblox (Kelvin 23 ต.ค. "เราหลุดเข้าไปในรอยแยกเวลาไปโผล่ในโลกดึกดำบรรพ์")** อยู่ใน GDD ข้อ 1 หัวข้อย่อยที่สอง: ไปโผล่ภูเวียง 130 ล้านปีก่อน เก็บอำพันเพื่อกลับบ้าน ค่ายร้างมีโลโก้ DinoTrak (ปมเดียวกับเกมหลัก) · ชื่อเสนอ "อีกฝั่งรอยแยก" รอ Kelvin
+
+## 3) โครงสร้างที่จะสร้าง (P0)
+| ที่ | อะไร |
+| --- | --- |
+| `site/dino/` | เกม HTML/JS ล้วน (noindex) → `rrevx.com/dino/` · หน้าใช้ GPS ต้องใส่ `<script src="/appgeo.js">` ใน `<head>` ก่อนสคริปต์อื่น (กฎกลาง) |
+| `workers/dino-api/` | Worker ของเกม + D1 `rrevx-dino` + Durable Objects (เซลล์ / ผู้เล่น / Raid) + Cron Triggers · deploy ผ่าน GitHub Actions ด้วย secret `CLOUDFLARE_API_TOKEN` เดิม (แบบ `maps-api.yml`) |
+| `docs/dino/SPEC.md` | แตก GDD เป็น FR-xx (ทำใน P0) |
+| `roblox-dino/` | ช่วง 2 เท่านั้น |
+
+- **ล็อกอิน:** ปุ่ม Google แบบ `/ride` (`site/gsignin.js` → `signInWithIdToken`) · รหัสผ่านเฉพาะบัญชีทีมตรวจ Play/บัญชีทดสอบ · Worker ตรวจ JWT ของ Supabase เองด้วย JWKS `https://lqqkbvnceaicqsrmmrku.supabase.co/auth/v1/.well-known/jwks.json` (ตรวจ 23 ต.ค.: มีคีย์ **ES256** `kid 7a5ccbd3-…`) — **ยังไม่ได้ยืนยันว่า access token จริงเซ็นด้วย ES256** (ถ้ายังเป็น HS256 แบบเดิม ต้องให้ Kelvin หมุนคีย์ใน Supabase หรือใช้วิธี Maps API ที่เรียก `/auth/v1/user`) → ตรวจ header `alg` ของ token จริงตอน P0
+- **ห้าม:** ใช้ Realtime ของ Supabase · สร้างตารางเกมใน Supabase · เรียก `/auth/v1/user` ทุกคำขอ (กิน log 1 GB ของ rrevx)
+
+## 4) สถานะ
+- **P0 (Kelvin `#dino-p0` 23 ต.ค.) — deploy แล้ว 23 ต.ค. 23:44 เวลาไทย (Kelvin "ทำต่อได้เลย")** (สเปก `docs/dino/SPEC.md` DT-01…DT-06)
+  - Worker `rrevx-dino-api` version `9bc7f0d2-1a12-4a81-9a46-4b4fdec6a180` ที่ `https://dino-api.rrevx.com` · D1 `rrevx-dino` สร้างแล้ว (apac) + migration 0001 · workflow run 39989228226
+  - ตรวจหลัง deploy (workflow + `net.http_get` จาก Supabase): `/v1/health` → `{"ok":true,"db":"ok","cell":"ok"}` · `/v1/me` ไม่มี token → 401 `login_required` · CORS ตอบ `https://rrevx.com`
+  - หน้า `rrevx.com/dino/` ขึ้นจริง (Kelvin เปิดบนมือถือ 23:41 ก่อน deploy: เจอ session ของ rrevx.com แล้ว ถามเซิร์ฟเวอร์เกม แต่ยังต่อไม่ได้ตามคาด) · เพิ่มปุ่ม "ลองใหม่" แล้ว (`750d2a4`)
+  - **P0 ผ่านครบ 23 ต.ค. 23:50:** Kelvin เปิด rrevx.com/dino/ บนมือถือ (session Google ของ rrevx.com เดิม) เห็น "พร้อมเล่น" รหัสผู้เล่น `184311e7` เริ่มเล่น 23 ต.ค. 2569 · "เซิร์ฟเวอร์เกม: พร้อม" (ภาพหน้าจอในแชท) → แถว `players` แถวแรกบน D1 `rrevx-dino` คือบัญชี Kelvin
+- **P1 แผนที่ + การตามรอย (Kelvin อนุมัติ 23 ต.ค. 23:55) — deploy แล้ว 24 ต.ค. 00:16 เวลาไทย (`baeb258`, Worker version p1, workflow run 39993502559: D1 migration ไม่มีใหม่, DO migration v2 `Player`, health ok) · เทสต์ 28/28 · **ผ่าน 24 ต.ค. 01:2x: Kelvin "ผ่านทั้งหมด" (#dino-walk, #dino-domain-done, #dino-tm รอบ 2) → เริ่ม P2** (หลักฐานซื้อโดเมนและตาราง #dino-tm รอบ 2 ยังไม่ได้ส่งเข้าแชท)** (สเปก DT-10…12 ใน `docs/dino/SPEC.md`)
+  - `site/dino/`: แผนที่ MapLibre เต็มจอจาก `maps.rrevx.com/style.json` (PMTiles ตัวเดียวกับ Ride, ธีมสีจอเครื่อง DinoTrak) สำรอง OpenFreeMap → raster OSM · เครดิต OSM/OpenMapTiles/Overture · GPS watchPosition + จุดแทร็กเกอร์ + วงความแม่น + ปุ่มตามฉัน ◎ · ส่ง `/v1/pos` ≤ 1/10 วิ และ ≥ 10 ม. · แผงสถานะ: สัญญาณ GPS / บันทึกรอย / เซิร์ฟเวอร์ / แผนที่
+  - `workers/dino-api`: `POST /v1/pos` → Durable Object `Player` (1 ตัว/แทร็กเกอร์) เก็บเฉพาะตำแหน่งล่าสุด · ปฏิเสธ `too_fast` (< 8 วิ), `low_accuracy` (> 300 ม.), `teleport` (> 150 กม./ชม. เว้นห่าง > 3 ชม.) · `/v1/me` คืน `pos` · ค่าปรับได้ด้วย vars `POS_*` ใน wrangler.toml · migration DO tag v2 (ไม่มี D1 migration ใหม่)
+  - เทสต์เพิ่ม: Worker 7 ข้อ (DT-11/12) + UI 4 ข้อ (สไตล์ปลอม + geolocation ปลอม + สำรองเมื่อ maps.rrevx.com ล่ม + กระโดด 60 กม.) · Chromium ใน sandbox มี WebGL (swiftshader) จึงตรวจสีธีม/เครดิตบนแผนที่จริง
+  - บั๊กที่เจอระหว่างทำ: `maplibre-gl.css` ตั้ง `.maplibregl-map{position:relative}` ทับ `.dt-map{position:absolute}` ทำให้แผนที่สูง 0 → ใช้ `#dt-map` เป็น flex item แทน (แถบบนลอยทับ แผงล่างอยู่ใต้แผนที่ ปุ่มเครดิตของ MapLibre จึงไม่ถูกแผงบัง)
+  - ข้อจำกัด P1: ทุกสไตล์ต้องมี WebGL (ไม่มี Leaflet raster แบบ Ride) อุปกรณ์ไม่มี WebGL เห็นข้อความแทนแผนที่ แต่ GPS/บันทึกยังทำงาน · ยังไม่มีรอยแยก/ไดโนเสาร์ (P2)
+  - **เกณฑ์ผ่าน P1 ที่ต้องทดสอบจริง:** Kelvin เดินจริง 30 นาทีบนมือถือ (เปิด rrevx.com/dino/ ค้างไว้) ไม่ค้าง · "บันทึกรอย" ขึ้น ✓ เป็นระยะ · นั่งรถ > 150 กม./ชม. ไม่น่าเกิดในเมือง (ทดสอบในเทสต์แทน) → รายงาน `#dino-walk` พร้อมภาพหน้าจอตอนเดิน
+  - **สรุปเทียบเกณฑ์ P0 (SPEC DT-01…06):** หน้า `/dino/` ขึ้นจริง ✅ · `/v1/health` ok ✅ · ล็อกอินแล้ว Worker รู้ว่าใคร ✅ (จริง) · CORS/401 ✅ (workflow + net.http_get) · เทสต์ 17/17 ✅ · SPEC อนุมัติโดยปริยาย (Kelvin สั่ง #dino-p0 และตรวจผล) · **ถัดไป P1 รอ Kelvin สั่ง `#dino-p1`**
+  - ทุกครั้งที่ deploy ใหม่: Run workflow "DinoTrak API" ติ๊ก deploy (ยังไม่เปิดอัตโนมัติ) · ต่อไปอาจเปิดอัตโนมัติเมื่อ Kelvin สั่ง
+  - `workers/dino-api/`: `/v1/health` (D1 + Durable Object `Cell`), `/v1/me` (สร้าง `players` ครั้งแรก ไม่เก็บอีเมล), ตรวจ JWT ES256 ด้วย JWKS + สำรอง HS256 ผ่าน `/auth/v1/user` (แคช 60 วิ), CORS เฉพาะ rrevx.com · migration `0001_players.sql` · domain `dino-api.rrevx.com`
+  - `site/dino/` (`index.html`, `dino.js`, `dino.css`): ปุ่ม Google แบบ /ride → เรียก `/v1/me` · เซิร์ฟเวอร์ล่ม = ข้อความชัดเจน · ทดสอบในเครื่องกับ `?api=` (localhost เท่านั้น)
+  - เทสต์: `cd workers/dino-api && npm ci && npm test` = Worker ใต้ `wrangler dev --local` + Supabase ปลอม (คีย์ ES256 สร้างตอนเทสต์) 14 ข้อ + หน้าเว็บจริงใน Chromium 384×830 3 ข้อ (ข้าม UI ถ้าไม่มี Chromium; ตั้ง `CHROMIUM_PATH` ได้)
+  - `.github/workflows/dino-api.yml`: เทสต์ทุก push ที่แก้ `workers/dino-api/**` หรือ `site/dino/**` · **deploy เฉพาะกด Run workflow (deploy = true)** จนกว่า Kelvin ตรวจ deploy แรกแล้วสั่งเปิดอัตโนมัติ · deploy ครั้งแรกสร้างของจริงในบัญชี Cloudflare: D1 `rrevx-dino` (apac), Worker `rrevx-dino-api`, custom domain `dino-api.rrevx.com`
+  - ยังไม่ได้ทดสอบจริง: ~~ล็อกอิน Google จริง~~ (ผ่าน 23 ต.ค. 23:50) · token จริงของ Supabase rrevx เป็น ES256 หรือ HS256 (ล็อกอินผ่านแล้วแต่ยังไม่รู้ว่าใช้ทางไหน ดูจาก Cloudflare log ของ Worker ได้เฉพาะในบัญชี Cloudflare) (ทั้งสองแบบใช้ได้ HS256 จะเรียก Supabase นาทีละครั้งต่อ token — ดูได้จาก Cloudflare log ของ Worker หลัง Kelvin ล็อกอิน)
+- **P2a รอยแยกเปิด + สงบสัตว์ + สมุดแทร็กเกอร์ (เริ่ม 24 ต.ค. หลัง Kelvin "ผ่านทั้งหมด") — เทสต์ 37/37 · deploy แล้ว 24 ต.ค. 01:48 เวลาไทย (`3110355`, workflow run 40005980356: D1 migration 0002 + Worker `p2a` · ตรวจหลัง deploy: `/v1/health` version p2a ok, `/v1/species` 10 ตัว, `/v1/rifts` ไม่ล็อกอิน 401, หน้า rrevx.com/dino/ ขึ้น "P2 ทดสอบ" `dino.js?v=f2bee339`) · รอ Kelvin `#dino-p2a`** (สเปก DT-20…25)
+  - `workers/dino-api`: `src/rifts.ts` (H3 r10 + ช่วง 15 นาที + HMAC seed ลับใน D1 `config`) · `src/calm.ts` (จังหวะหัวใจ + ให้คะแนนการแตะ) · Player DO เพิ่ม `/rifts`, `/calm/start`, `/calm/finish` (นับครั้ง/ผล/ตำแหน่งในที่เดียว) · `GET /v1/species`, `GET /v1/rifts`, `POST /v1/rifts/calm/start|finish`, `GET /v1/dex` · migration **0002** (`config`, `species` 10 ตัวไทยฉบับร่าง, `captures`) · Worker version `p2a` · dependency ใหม่ `h3-js` 4.1.0 (รันใน workerd ได้ ไม่มี eval)
+  - `site/dino/`: จุดรอยแยกบนแผนที่ + รายการ "รอยแยกใกล้คุณ" + การ์ดรอยแยก + หน้าต่างสงบสัตว์ (วงแหวนหดตามจังหวะหัวใจ แตะหรือ Space) + สมุดแทร็กเกอร์ 📖 · ยืนนิ่งเกิน 45 วิ ส่งตำแหน่งซ้ำ และส่งล่าสุดก่อนเริ่มสงบเสมอ
+  - เทสต์เพิ่ม: Worker 7 ข้อ (สายพันธุ์, รอยแยกตรงกันสองคน, ไกลเกิน, เร็วเกิน, 3 ครั้ง, id ผิด/ปิดแล้ว, ตำแหน่งเก่า) + UI 2 ข้อ (เห็นรอยแยก · พลาด → ลองใหม่ → สงบได้ → อยู่ในสมุด) · ภาพหน้าจอใน `/tmp/dino_ui/p2-*.png` ตอนรันเทสต์
+  - **ยังไม่มี (P2b):** พื้นที่ห้ามเกิด (รอยแยกอาจอยู่กลางถนน/ในที่ส่วนบุคคล — ตอนนี้ทดสอบเฉพาะ Kelvin, ห้ามชวนคนอื่นเล่นก่อน P2b) · ชีวนิเวศ (ตอนนี้สุ่มสายพันธุ์ทั่วไป) · รอยเท้าตัวหายาก · ขุดฟอสซิล · ล็อกความเร็ว 25 กม./ชม. ตอนสงบสัตว์ (P4)
+  - **ข้อมูลสายพันธุ์ = ร่าง:** ชื่อไทย/ขนาด/หมวดหิน/ที่พบ เขียนจากความรู้ทั่วไป ยังไม่ได้ตรวจกับเอกสารตั้งชื่อ · ขนาดที่ไม่แน่ใจใส่ null · Kelvin 24 ต.ค. ไม่จ้างนักบรรพชีวินวิทยา (เป็นการ์ตูน) → แชทตรวจกับงานตีพิมพ์เองก่อน P4 (หน้าเกมแสดง "ฉบับร่าง")
+  - **เกณฑ์ผ่าน P2a ที่ต้องทดสอบจริง (รวมเป็น `#dino-p2` หลัง P2b):** Kelvin เปิด rrevx.com/dino/ บนมือถือกลางแจ้ง → เห็นรอยแยกบนแผนที่/ในรายการ · เดินไปให้ห่าง ≤ 40 ม. (ปุ่ม "สงบสัตว์" กดได้) → เล่นมินิเกม สงบได้อย่างน้อย 1 ตัว → เปิด 📖 เห็นตัวนั้น · ถ้าเป็นไปได้ให้อีกเครื่อง/อีกบัญชียืนที่เดียวกันดูว่าเห็นรอยแยกชุดเดียวกัน · รายงานพร้อมภาพหน้าจอ + ความเห็น (ไกลไป/ถี่ไป/ยากไป) เพื่อปรับ `RIFT_CHANCE`, `CALM_*`
+- **Kelvin ตอบคำถามเกม 24 ต.ค. (`docs/dino/QUESTIONS.md` A9–A15):** ครอบครัว 10+ · ภาพการ์ตูนน่ารักตามสายพันธุ์ · ไม่ซื้อโมเดล (ตอนนี้อีโมจิ, ที่มาภาพ = Q11) · ไม่จ้างนักบรรพชีวินวิทยา (แชทตรวจข้อมูลเอง) · **soft launch ห้าแยกลาดพร้าว** (หน้าเกมเริ่มที่นั่น) · ยังไม่ติดต่อพิพิธภัณฑ์ · **เน้นเกิดในชุมชน ห้าง ตลาด** (ทำใน P2b) · ชื่อเกม Roblox "DinoTrak: อีกฝั่งรอยแยก" ใช้ได้
+- **P2b พื้นที่ห้ามเกิด + ชีวนิเวศ + ย่านชุมชน + รอยเท้าตัวหายาก + ขุดฟอสซิล (Kelvin "ทำ P2b ต่อได้เลย" 24 ต.ค.) — เทสต์ 45/45** (สเปก DT-26…28)
+  - `workers/dino-api/zones/`: `build_zones.py` (OSM geojsonseq → zones.jsonl แถวละเซลล์ H3 r6: ชีวนิเวศ 49 เซลล์ r8, เซลล์ r10 ที่ปิด, เซลล์ชุมชน) + `load_d1.py` (ตาราง `zone_<เวลา>` ใหม่ทุกครั้ง → นับแถว → สลับ `config.zones_table` → ลบเก่า เหลือ 2 ชุด) · workflow `.github/workflows/dino-zones.yml` ทุกวันที่ 6 (ดาวน์โหลด Geofabrik ไทย + ลาว → `osmium tags-filter` → export → build → load) · ทดสอบ build ในเครื่องกับข้อมูลจำลอง (sandbox โหลด Geofabrik ไม่ได้ 403) · รันจริงครั้งแรกใน GitHub Actions
+  - Worker: `src/zones.ts` (อ่านโซนจาก D1 แคช 30 นาที) · `rifts.ts` ไม่เปิดในเซลล์ปิด, สุ่มสายพันธุ์ตาม `species.biomes`, ย่านชุมชน ×3, กลางคืนที่อื่น ×0.3, 30% เป็นฟอสซิล · Player DO: รอยเท้าตัวหายาก (เห็นตัวเมื่อ ≤ 120 ม.), ขุดฟอสซิล (เซิร์ฟเวอร์เล่นซ้ำการแตะ) · `/v1/rifts/start|finish` (ทั้งสองแบบ) · migration **0003** · version `p2b`
+  - หน้าเว็บ: 🐾 รอยเท้า + การ์ดตามรอย · 🦴 ฟอสซิล + หน้าต่างขุด 6×8 · ชิปชีวนิเวศ/ย่านชุมชน · สมุดบอกจำนวนที่ขุด · แผนที่เริ่มที่ห้าแยกลาดพร้าว
+  - **deploy แล้ว 24 ต.ค. 02:20 เวลาไทย** (`4f286fc`): Worker run 40010077529 (migration 0003 + version `p2b` · ตรวจ: `/v1/health` p2b ok, `/v1/species` มี `biomes`, หน้าเกมมีหน้าต่างขุด `dino.js?v=d2ea2a8d`) · โซนครั้งแรก run 40010081614 (7 นาที: ดาวน์โหลด 1 นาที, build 3 นาที, load 2 นาที) → `zone_20261023192129` 19,561 แถว r6 · เซลล์ปิด 1,498,821 (≈ 22,000 กม.², ~3% ของพื้นที่) · ชุมชน 15,407 · ชีวนิเวศ r8: ทั่วไป 463,676 / ป่า 320,485 / ริมน้ำ 153,514 / ที่สูง 17,149 / **ทุ่งโล่ง 3,665 (น้อยผิดคาด** — นาข้าวในไทยไม่ค่อยวาดเป็น landuse=farmland หรือ polygon ใหญ่ใส่ H3 ไม่ได้ · เพิ่มตัวนับ `poly_errors` ใน report แล้ว ดูรอบหน้า) · ริมน้ำมากเพราะทุกเซลล์ r8 ที่คลอง/แม่น้ำผ่านนับเป็นริมน้ำ (ปรับได้ถ้า Kelvin เห็นว่าตัวริมน้ำเยอะไป)
+  - **เกณฑ์ผ่าน P2 ทั้งหมดที่ต้องทดสอบจริง (`#dino-p2`):** Kelvin เปิด rrevx.com/dino/ แถวห้าแยกลาดพร้าว → รอยแยกไม่อยู่บนถนนใหญ่/ในโรงเรียน/ปั๊ม และมีรอบห้างมากกว่าที่อื่น · สงบสัตว์ 1 ตัว · ขุดฟอสซิล 1 ตัว · ถ้าเจอ 🐾 เดินตามจนตัวหายากโผล่ · เปิด 📖 · ส่งภาพหน้าจอ + ความรู้สึก (ไกล/ถี่/ยาก) · ถ้าเป็นไปได้ อีกเครื่องยืนที่เดียวกันเห็นชุดเดียวกัน
+  - ข้อจำกัด: ข้อมูล OSM ขาดได้ (โรงเรียนที่ไม่ได้วาดไว้ = ไม่ถูกปิด) → ปุ่มรายงานจุดอันตราย P4 · รอยเท้าอาจพาข้ามถนน (เป็นแค่ทิศ ไม่ใช่ทางเดิน) · การขุดและจังหวะหัวใจ บอทเล่นได้ (เหมือนเกมจังหวะทั่วไป) แต่ระยะ/ตำแหน่ง/ครั้ง/เวลา เซิร์ฟเวอร์ตัดสิน
+- **P3 ร่องรอยโบราณ + สแกน + ไอเทม + ไข่ + รอยแยกกว้าง + ภาพการ์ตูน (Kelvin 24 ต.ค. "วาดภาพการ์ตูนในโค้ดได้เลย ทำ P3 ต่อ") — เทสต์ 52/52** (สเปก DT-30…35)
+  - **ภาพ:** `site/dino/art.js` วาด SVG 10 ตัว + ไอคอน ใช้แทนอีโมจิทุกที่ · ตัวใหม่ (P4) เพิ่มใน `S` + เลือกโครงร่างใน `T`
+  - **ร่องรอยโบราณ:** `zones/load_traces.py export` อ่าน D1 `rrevx-places` (โหลดสดของ workflow Places) ผ่าน wrangler ของ `workers/maps-api` · `load` → `trace_<เวลา>` · ขั้นใหม่ใน `dino-zones.yml` (input `zones` = false = ทำเฉพาะร่องรอย) · แหล่งฟอสซิลจริง `zones/fossil_sites.json` (ภูเวียง 16.6737,102.3522 · สิรินธร 16.6922,103.5239 · ไม้กลายเป็นหิน โคราช 14.8585,102.0271 จาก OSM way 554285250)
+  - **Worker:** `src/traces.ts` · Player DO: `/traces`, `/traces/scan`, `/bag`, `/eggs/incubate`, ไข่อุ่นใน `/pos`, `use` ใน `/calm/start` · รอยแยกกว้างใน `rifts.ts` · version `p3` · ไม่มี D1 migration ใหม่
+  - **หน้าเว็บ:** การ์ด "ร่องรอยโบราณใกล้คุณ" + ปุ่มสแกน + หมุดศิลาบนแผนที่ · 🎒 กระเป๋า (ไอเทม, ไข่, ใส่ตู้ฟัก, แจ้งฟัก) · แถวใช้ไอเทมในการ์ดรอยแยก · ⭐ รอยแยกกว้างบนสุด
+  - **deploy แล้ว 24 ต.ค. 03:19 เวลาไทย** (`a47abf8`, workflow run 40017445717 เทสต์ผ่านใน CI แล้ว deploy · ตรวจ: `/v1/health` version p3 ok, `/v1/traces` ไม่ล็อกอิน 401, หน้าเกมมี 🎒 และภาพการ์ตูนรอบ 2 `art.js?v=d9dd87a5`) · เทสต์ใน CI มี flaky 2 จุดที่แก้แล้วใน `5d692b1` (ของแถมสุ่มได้ ×2, รอยเท้าตัวหายากบางรอบไม่มีใกล้จุดทดสอบ → หาหลายจุด)
+  - **ร่องรอยโหลดแล้ว 24 ต.ค. 03:00 เวลาไทย** (workflow `dino-zones.yml` run 40015358460, `zones` = false): `trace_20261023195901` 87,029 แห่ง จาก Overture release 2026-09-23.1 (`rrevx-places` load p20261009180643) · วัด 52,061 · โบราณสถาน 19,715 · สวน/ธรรมชาติ 11,386 · พิพิธภัณฑ์ 2,350 · สวนสัตว์/สวนสนุก 761 · อนุสาวรีย์ 546 · ลาน 207 · แหล่งฟอสซิล 3 · ใช้เวลา 3 นาที
+  - ภาพการ์ตูนรอบ 2 ตามที่ Kelvin เขียนในหน้างานค้าง ("น่ารักแบบโปเกมอน สีสันสดใส เข้าถึงวัยรุ่นถึงวัยทำงาน"): หัวโต ตาโตมีประกาย ตัวกลม ขาสั้น · ออกแบบเอง ไม่เลียนตัวละครใด
+  - เทสต์ปรับให้นิ่ง: ดึงรายการรอยแยกใหม่ก่อนเทสต์ที่ต้องใช้ (หน้าต่าง 1 นาทีในเทสต์หมุนเร็ว) · เลือกรอยเท้าผ่าน `window.__dtRifts` (localhost เท่านั้น) · `load_traces.py` import h3 เฉพาะตอน export
+  - **เกณฑ์ผ่าน P3 ที่ต้องทดสอบจริง (`#dino-p3`):** เดินไปวัด/สวน/พิพิธภัณฑ์แถวห้าแยกลาดพร้าว → กดสแกน ได้ไอเทม (สแกนซ้ำทันทีไม่ได้ 5 นาที) · ได้ไข่แล้วใส่ตู้ฟัก เดิน 2 กม. จนฟัก (นั่งรถไม่นับ) · ใช้อาหารก่อนสงบสัตว์ · ดูภาพการ์ตูนว่าน่ารักพอไหม ส่งภาพหน้าจอ + ความเห็น
+  - ข้อจำกัด: ร่องรอยมาจาก Overture (ชื่อ/ตำแหน่งผิดได้) · ศาสนสถานอื่นนอกจากวัดยังไม่ใส่ (Q12) · ไอเทม/ไข่ใช้สุ่มฝั่งเซิร์ฟเวอร์ ไม่มีร้านค้า (P5)
+- **P4 เนื้อหา + ความปลอดภัย + เตรียม closed beta (Kelvin 24 ต.ค. "ใส่ศาสนสถานอื่นได้ ทำ P4 ต่อ") — เทสต์ 59/59 (รัน 2 รอบ)** (สเปก DT-40…46)
+  - **ยินยอม + อายุ (DT-40):** หน้าต่างแรกหลังล็อกอิน ถามช่วงอายุ (ต่ำกว่า 10 / 10–19 / 20+) · ต่ำกว่า 20 ต้องติ๊กผู้ปกครองรับทราบ · ยอมรับการใช้ตำแหน่ง · ไม่ยินยอม = ไม่ส่งตำแหน่ง · นโยบาย `site/dino/privacy.html` ฉบับ 2026-10-24 **ร่าง ยังไม่ผ่านนักกฎหมาย** · migration 0004
+  - **ล็อก 25 กม./ชม. (DT-41)** · **ภารกิจรายวัน (DT-42)** ปุ่ม 🎯 ใต้การ์ดผู้เล่น · **รายงานจุดอันตราย (DT-43)** ปุ่มในการ์ดรอยแยกและร่องรอย: ซ่อนทันทีสำหรับคนรายงาน · 3 คนต่างกัน = ปิดเซลล์ทุกคน · ทีมดูรายงานได้ที่ D1 `rrevx-dino` ตาราง `reports` (ยังไม่มีหน้าแอดมิน) · **ลบข้อมูลเกม (DT-44)** ปุ่มในการ์ดผู้เล่น พิมพ์ "ลบ"
+  - **35 สายพันธุ์ (DT-45):** ไทย 15 + ทั่วโลก 20 ตรวจกับแหล่งตีพิมพ์ (`docs/dino/SPECIES-SOURCES.md`) แก้ข้อมูลไทยเดิม 10 ตัว (migration 0005) · หน้าเกมเลิกขึ้น "ฉบับร่าง" · ภาพการ์ตูนครบ 35 ตัว
+  - **ศาสนสถานทุกศาสนา (DT-46, Kelvin Q12):** `load_traces.py` เพิ่มหมวด · โหลดแล้ว 24 ต.ค. 03:57 เวลาไทย (run 40022648503) → `trace_20261023205532` 95,853 แห่ง (ศาสนสถานอื่น 8,824 · วัด 52,061 · โบราณสถาน 19,715 · สวน 11,386 · พิพิธภัณฑ์ 2,350 · สวนสัตว์/สวนสนุก 761 · อนุสาวรีย์ 546 · ลาน 207 · แหล่งฟอสซิล 3)
+  - **deploy แล้ว 24 ต.ค. 04:02 เวลาไทย** (`80e784b`, run 40022638306: เทสต์ใน CI ผ่าน → D1 migration 0004 + 0005 → Worker version `b35a4871`) · ตรวจ: `/v1/health` version p4 ok · `/v1/species` 35 ตัว (มีอุรคาซอรัส) · `/v1/missions` และ `/v1/rifts` ไม่ล็อกอิน 401 · หน้าเกม "P4 ทดสอบ" `dino.js?v=58d4e970` · `rrevx.com/dino/privacy.html` ขึ้นฉบับ 2026-10-24 · ขั้นตรวจท้าย workflow ล้มเพราะยังรอ 10 สายพันธุ์ (แก้เป็น 35 แล้ว)
+  - **เกณฑ์ผ่าน P4 ที่ต้องทดสอบจริง (`#dino-p4`):** เปิด rrevx.com/dino/ → เจอหน้าต่างยินยอม เลือกอายุ แล้วเล่นได้ · ภารกิจ 🎯 เดินครบ 1 กม. แล้วกดรับ · นั่งรถ (ไม่ใช่คนขับ) แล้วกดสงบสัตว์ ต้องขึ้น "เคลื่อนที่เร็วเกินไป" · รายงานรอยแยกที่อยู่บนถนน 1 จุด แล้วจุดนั้นหายจากจอ · เปิด 📖 เห็น 35 ตัว ภาพการ์ตูนไม่เพี้ยน · เจอโบสถ์/มัสยิด/ศาลเจ้าในรายการร่องรอย · (ถ้าพร้อม) ลบข้อมูลเกมด้วยบัญชีทดสอบ แล้วเริ่มใหม่ได้
+  - **ยังไม่ได้ทำใน P4:** เชิญผู้ทดสอบ 100 คน (closed beta) · หน้าแอดมินดูรายงาน · ภาษาอังกฤษ (Q6) · นักกฎหมายตรวจนโยบาย · ลบบัญชี rrevx ทั้งบัญชีจากในเกม (ใช้ทางเดิมของ rrevx)
+- **P5 ร้านค้า + หน้าตัวเลข + ติดตั้งเป็นแอป (Kelvin 24 ต.ค. "ทำ P5 ต่อได้เลย") — เทสต์ 71/71** (สเปก DT-50…55)
+  - **ร้านค้า (DT-50/51):** 💎 บนแถบบน · แลกด้วยเพชร: ตู้ฟักเพิ่ม (ถาวร สูงสุด 3) · ช่องไข่ +6 · ชุดอาหาร · ชุดนักขุด · เพชรฟรีจากโบนัสภารกิจ 10 เม็ด/วัน · เติมเพชรด้วย Stripe Checkout บนเว็บ (แพ็กเท่า AaiixZ ฿35/฿179/฿359) · **ปิดขายอยู่** (`config.shop_open` = 0 + ยังไม่มีคีย์ Stripe) จนกว่า Kelvin ตอบ Q14 และทำ `#dino-stripe` · คืนเงินเต็มหักเพชรคืนอัตโนมัติ · ในแอป Play ของ RRevX ซ่อนการซื้อด้วยเงิน · migration 0006
+  - **หน้าตัวเลข (DT-52/53):** `rrevx.com/dino/stats.html` (เฉพาะบัญชี Kelvin; ปุ่ม 📊 ในการ์ดผู้เล่น) · เล่นรายวัน, D1/D7, ไม่มีข้อผิดพลาด, รายได้, ค่า Cloudflare ต่อผู้เล่น · workflow `dino-metrics.yml` ทุกวัน (ต้องให้ token มีสิทธิ์ Account Analytics: Read ถ้าไม่มีจะขึ้นหมายเหตุในตาราง)
+  - **ติดตั้งเป็นแอป (DT-54):** ปุ่ม "📲 ติดตั้งเป็นแอป" (Chrome/Edge/Samsung) · iPhone บอกวิธี · ไอคอนไดโนเสาร์การ์ตูน
+  - **ยังไม่ทำ (DT-55):** แอป Android แยก, Health Connect, Play Integrity, Play Billing → ต้องมี Play Console (รอ D-U-N-S ของ hashbx ตาม `handover-android-app.md`) และ Kelvin ตอบ Q13 (แอปเกมบนโดเมนไหน) · **เหตุผลที่ไม่สร้างแอปบน rrevx.com ตอนนี้:** แอป RRevX รับลิงก์ทั้ง rrevx.com อยู่แล้ว แอปที่สองบนโดเมนเดียวกันทำให้ลิงก์และ GPS ชนกัน (13 ต.ค. แชท Android เจอมาแล้ว) อาจทำให้ GPS ในแอป RRevX บนมือถือ Kelvin พัง
+  - **deploy แล้ว 24 ต.ค. 09:11 เวลาไทย** (`40d0d81`, run 40052531974: เทสต์ใน CI ผ่าน → D1 migration 0006 → Worker `p5` · ตรวจ: health p5 ok, species 35, `/v1/shop` ไม่ล็อกอิน 401, webhook ไม่มีลายเซ็น 400 · ยังไม่มี secret Stripe = ร้านปิด) · `dino-metrics.yml` ครั้งแรก: token อ่าน analytics ได้ครบ 3 ชุด (23 ต.ค. UTC: Worker 841 คำขอ · DO 230 คำขอ 0.74 GB-s · D1 อ่าน 988,810 / เขียน 587,985 แถว ส่วนใหญ่จากการโหลดร่องรอยใหม่ 2 รอบ) แต่เขียนไม่ได้เพราะรันก่อน migration 0006 → แก้ workflow ให้ล้มจริงเมื่อเขียนไม่ได้ (`pipefail`) แล้วรันใหม่
+  - ความยินยอมฉบับ `2026-10-24.2` (เพิ่มการซื้อและการนับข้อผิดพลาดใน `privacy.html`) → ทุกคนต้องกดยินยอมใหม่ 1 ครั้ง
+  - **คำสั่ง Cowork `#dino-stripe` (คัดลอกให้ Cowork ทั้งก้อน):**
+    > งาน: ตั้งคีย์ Stripe ให้ร้านค้าเกม DinoTrak (ยังไม่เปิดขาย) · เปิดใน Chrome · กติกา: ห้ามพิมพ์รหัสผ่าน/2FA/คีย์แทน Kelvin (ให้ Kelvin ล็อกอินและวางคีย์เอง) · ห้ามกดสร้าง/ลบสิ่งอื่นนอกจากที่บอก · เมนูไม่ตรงให้หยุดถาม · ถ่ายภาพหน้าจอทุกขั้น (ปิดคีย์ไม่ให้เห็นในภาพ)
+    > 1. dashboard.stripe.com → ให้ Kelvin ล็อกอิน → เลือกบัญชี **RRevX** (ไม่ใช่ VOLTZ ENERGY) → เปิด **โหมดทดสอบ (Test mode)** ก่อน
+    > 2. Developers → API keys → Create restricted key ชื่อ `DinoTrak game` → สิทธิ์ **Checkout Sessions: Write** อย่างเดียว (ถ้าลองซื้อแล้วขึ้น "ระบบชำระเงินขัดข้อง" แชทจะดู log ของ Worker แล้วบอกสิทธิ์ที่ต้องเพิ่ม) → Create → ให้ Kelvin คัดลอกคีย์ (rk_test_…)
+    > 3. github.com/wanchalerml/rrevx → Settings → Secrets and variables → Actions → New repository secret ชื่อ `DINO_STRIPE_SECRET_KEY` → Kelvin วางคีย์เอง → Add secret
+    > 4. กลับ Stripe (โหมดทดสอบ) → Developers → Webhooks → Add endpoint → URL `https://dino-api.rrevx.com/v1/stripe/webhook` → เลือก event 5 ตัว: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` → Add endpoint → Signing secret → Reveal → Kelvin คัดลอก (whsec_…)
+    > 5. GitHub Secrets → New repository secret ชื่อ `DINO_STRIPE_WEBHOOK_SECRET` → Kelvin วางเอง
+    > 6. รายงานกลับในแชท `#dino-stripe เสร็จ (โหมดทดสอบ)` พร้อมภาพหน้าจอรายการ secrets (เห็นแค่ชื่อ) และหน้า webhook (เห็น URL + events)
+    > หลังแชทเปิดร้านแบบทดสอบและ Kelvin ลองซื้อด้วยบัตรทดสอบผ่าน → ทำข้อ 2–5 ซ้ำในโหมดจริง (Live) แล้วแทนค่า secret เดิม
+  - **หลัง `#dino-stripe`:** แชท run `dino-api.yml` (deploy) ให้ workflow ใส่ secret ให้ Worker → migration เปิด `shop_open` = 1 → Kelvin ลองซื้อ 60 เพชรด้วยบัตรทดสอบ `4242 4242 4242 4242` (Kelvin กรอกเอง) → ดู 💎 เพิ่ม + แถว `purchases` paid → ลองคืนเงินใน Stripe → เพชรหายคืน
+  - **เกณฑ์ผ่าน P5 ที่ต้องทดสอบจริง (`#dino-p5`):** เปิด rrevx.com/dino/ → กดยินยอมใหม่ → 💎 เปิดร้าน เห็นของแลกเพชร + "ยังไม่เปิดขายเพชร" · ทำภารกิจครบ 3 → รับโบนัสได้ไข่ + เพชร 10 · กด "📲 ติดตั้งเป็นแอป" ติดตั้งแล้วเปิดจากหน้าจอหลักได้ (ไอคอนไดโนเสาร์) · กด 📊 ดูหน้าตัวเลข · เกณฑ์ตัวเลข (D7 ≥ 15%, ไม่มีข้อผิดพลาด ≥ 99.5%, มีรายได้จริง, ค่าเซิร์ฟเวอร์ในงบ) วัดได้หลังมีผู้เล่นจริง (soft launch)
+  - **เช็กลิสต์ soft launch ห้าแยกลาดพร้าว (`#dino-launch`, ยังไม่เริ่ม):** (1) `#dino-p2`–`#dino-p5` ผ่าน (2) ทนายตรวจ `privacy.html` (3) Kelvin ตอบ Q14 ถ้าจะขายเพชรตอนเปิด (4) เดินดูโซนจริงรอบห้าแยกลาดพร้าว ปิดจุดอันตรายด้วยรายงาน (5) Kelvin สั่งแชท FB โพสต์ชวน (ต้องมี "อยู่ระหว่างทดสอบ") — แชทนี้ไม่โพสต์ (6) ดูหน้าตัวเลขทุกวันช่วง 2 สัปดาห์แรก
+- **P6 สังคม (Kelvin 24 ต.ค. "ราคานี้ใช้ได้ ทำ P6 ต่อได้เลย") — เทสต์ 81/81** (สเปก DT-60…66)
+  - **เพื่อน 👥:** ชื่อในเกมสุ่มจากคำที่กำหนด · รหัสเพื่อน 8 ตัว · ของขวัญวันละกล่องต่อเพื่อน · แลกไข่เมื่อยืนด้วยกัน (Durable Object `Trade` ไม่มีไข่ซ้ำ/หาย) · อายุต่ำกว่า 10 ใช้ส่วนเพื่อนไม่ได้ · ไม่มีแชท
+  - **ทีม + สถานีวิจัย:** 🧭 ภาคสนาม · 🧪 ห้องแล็บ · 🏛 พิพิธภัณฑ์ เลือกครั้งเดียว · ประจำการที่สถานี (ทุก 30 นาที) ทีมที่มามากสุดใน 24 ชม. ถือสถานี ได้เพชร 2 · ไม่มีการต่อสู้
+  - **รอยแยกใหญ่:** ไดโนเสาร์ยักษ์ที่สถานี 08:00–20:00 · 2–10 คนแตะตามจังหวะร่วมกันผ่าน WebSocket (Durable Object `Raid`) · ฟรีวันละครั้ง แล้วใช้บัตร 30 เพชร · สำเร็จ = ทุกคนได้ตัวนั้น + เพชร 10 · วัดในเทสต์ 10 เครื่องถึงกัน ≤ 6 ms
+  - **อีเวนต์ตามยุค:** แถบ 📜 บนหน้าเกม บทเรื่องรายเดือน (ตุลาคม 2569 = บทที่ 1 ไทรแอสซิก) · รอยแยก 35% เป็นยุคของเดือน
+  - **ร้าน:** ราคาอนุมัติแล้ว (A18) · `shop_open` = `admin` ขายเฉพาะบัญชี Kelvin จนกว่าลองซื้อผ่านหลัง `#dino-stripe` · migration 0007
+  - **แผงรายการไม่บังแผนที่ (Kelvin ส่งภาพ 24 ต.ค. "รายการบังหน้าแผนที่"):** มือถือแผงสูงไม่เกิน 42% เลื่อนในแผง กดแถบบนแผงเพื่อย่อ · จอกว้าง (มือถือพับกาง/แท็บเล็ต) แผงอยู่ข้างแผนที่
+  - ความยินยอมฉบับ `2026-10-24.3` (`privacy.html` เพิ่มชื่อในเกม เพื่อน ทีม) → ทุกคนกดยินยอมใหม่ 1 ครั้ง
+  - **เกณฑ์ผ่าน P6 ที่ต้องทดสอบจริง (`#dino-p6`):** Kelvin + อีก 1 เครื่อง (คนในบ้าน) · เพิ่มเพื่อนด้วยรหัส → ส่งของขวัญให้กัน → เลือกทีม → ประจำการที่สถานี 🏛 → ถ้ามีรอยแยกใหญ่ (กลางวัน) เข้าร่วมทั้งสองเครื่องแล้วแตะตามจังหวะจนสงบ → ยืนด้วยกันแลกไข่ 1 ใบ · บอกว่าแถบความสงบขึ้นพร้อมกันไหม (หน่วงในเน็ตมือถือจริง)
+  - **Q16 soft open ทั้งกรุงเทพ:** ตอบในแชท 24 ต.ค. = ทำได้ทางเทคนิค (เกมไม่ล็อกพื้นที่) รอเงื่อนไขใน QUESTIONS Q16
+- **P6 deploy แล้ว 24 ต.ค. 2569:** run 40064123041 ผ่าน (migration 0007 + DO v3) · ตรวจจริง: `/v1/health` = p6 · `/v1/event` 200 (บทที่ 1 ไทรแอสซิก) · หน้าเว็บ dino.js `8e122409`
+- **P7 + ทุกอย่าง 3D deploy แล้ว 24 ต.ค. 2569:** run 40069596238 ผ่าน (migration 0008 avatar + 0009 อำพัน/เปิดขาย) · ตรวจจริง `/v1/health` = p7 · run แรก 40067720786 ไม่ผ่านเพราะมินิเกมสงบสัตว์สะดุดตอนสร้างเวที 3 มิติบนเครื่อง CI ที่ช้า → แก้แล้ว (สร้างเวทีระหว่างเชื่อมต่อ + หยุดวาด 3 มิติบนแผนที่เมื่อเปิดหน้าต่าง)
+- **P7 โลก 3 มิติขนาดจริง (Kelvin 24 ต.ค. สั่ง 5 ข้อระหว่าง P6) — สเปก DT-67…71**
+  - **ตัวละคร 👤:** ชาย/หญิง ทรงผม สีผิว เสื้อ ท่อนล่าง รองเท้า ไวเซอร์ VR/แว่น สีนีออน · เดินบนแผนที่ (ซูม ≥ 16 ขยายตามซูม ไม่เล็กกว่าคนจริง — ดู "หลัง P8") · ปุ่ม 🧍 = มุมมองตัวละคร · migration 0008 (`players.avatar`) · แนวภาพ "โลกเสมือนไซไฟ" ออกแบบเอง ไม่ใช้ชื่อ/โลโก้/ตัวละครของหนัง (ลิขสิทธิ์)
+  - **ไดโนเสาร์ 3 มิติขนาดจริง:** ยาวเท่า `length_m` ยืนที่รอยแยก · อารมณ์ ดุร้าย → (เดินเข้าใกล้/แตะพลาด) อาละวาด → (แตะตรง) เริ่มสงบ → (สำเร็จ) เชื่อง หัวใจลอย · ไม่สำเร็จ = วิ่งหนี · สมุด → 🦖 ดูตัว 3D ลูบหัวได้ → 🐾 เลือกเป็นคู่หูเดินข้าง · ปุ่ม 🧊 3D ปิดได้ (ประหยัดแบต)
+  - **🧭 นำทางเดินเท้า:** Google Maps / Apple Maps (ลิงก์ ไม่ใช้ API) ที่รอยแยก ร่องรอย สถานี
+  - **ลิงก์จากแอปแชท (ภาพจาก Kelvin: Messenger บน iPhone ขึ้นหน้า Google ของ supabase.co):** Android เด้งไป Chrome เอง (แบบ AaiixZ) · iPhone ขึ้นปุ่มเปิดใน Chrome/Safari + คัดลอกลิงก์ (iOS ไม่ให้เว็บบังคับเปิดแอปอื่น) · ในเบราว์เซอร์จริงใช้ปุ่ม Google ของ `/gsignin.js` (ขึ้น rrevx.com) · หมายเหตุ: อีเมลในภาพพิมพ์ `gmail.con` (ผิด) Google จึงขึ้น "ไม่พบบัญชีนี้"
+  - **หน้าตา:** ปุ่มนูนแบบ AaiixZ + สีไซไฟ (แผงกรมท่า ขอบนีออนฟ้า/ชมพู) · แผนที่ยังสว่าง
+  - **ทุกอย่างเป็น 3 มิติ (Kelvin 24 ต.ค. "ทุกอย่างในเกมเป็น 3D ทั้งหมด") — DT-72:** ภาพทุกชิ้นเป็นภาพเรนเดอร์ 3 มิติ (ไดโนเสาร์ ไข่ กระดูก รอยเท้า ศิลา ไอเทม อำพัน) · บนแผนที่มีวงรอยแยก ศิลาร่องรอย เสาสถานี รอยเท้า กระดูก เป็น 3 มิติขนาดจริง · เปิดหน้าต่างใดก็ตาม = แผนที่หยุดวาด 3 มิติ
+  - **ไอโฟนเรียก GPS ไม่ได้ (Kelvin ส่งภาพ 24 ต.ค.) — DT-73:** ใช้วิธีของ /ride: หน้าต่างวิธีเปิดตำแหน่งทีละขั้น + ปุ่มลองใหม่ (ขอจากการแตะ) + ลองแบบเครือข่ายเมื่อความแม่นสูงหมดเวลา · ถ้ายังไม่ได้ ให้ Kelvin เช็ก ตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่ง → Safari Websites = ขณะใช้งานแอป และใน Safari แตะ aA → การตั้งค่าเว็บไซต์ → ตำแหน่ง → อนุญาต
+  - **โลโก้ใหม่จากอีกแชท (c2e7e79):** รวมกับหน้าตาใหม่แล้ว (mark.svg ที่หัวเกม)
+  - `privacy.html` เพิ่มเรื่องตัวละคร/คู่หู และลิงก์นำทาง (ไม่ใช่การเก็บข้อมูลใหม่ที่เป็นข้อมูลส่วนบุคคล → ไม่เปลี่ยนฉบับความยินยอม ยังเป็น `2026-10-24.3`)
+  - **ยังไม่ได้ทดสอบจริง:** ความลื่นของ 3 มิติบนมือถือจริง (ทดสอบแค่ Chromium + SwiftShader) · แบตเตอรี่ · ปุ่มเปิด Chrome/Safari ในแอป Messenger/LINE จริง · Apple Maps บน Android (เปิดเป็นเว็บ)
+  - **เกณฑ์ผ่าน P7 ที่ต้องทดสอบจริง (`#dino-p7`):** เปิดลิงก์จาก Messenger/LINE ในมือถือ → ไป Chrome/Safari แล้วเข้าสู่ระบบ (หน้า Google ขึ้น rrevx.com) · 👤 แต่งตัวละคร บันทึก → กด 🧍 เห็นตัวละครเดินตามจริง · ที่รอยแยก ซูมเข้าเห็นไดโนเสาร์ขนาดจริง → สงบ: พลาดแล้วอาละวาด ตรงแล้วเริ่มสงบ สำเร็จแล้วเชื่อง · สมุด 🦖 ลูบหัว → 🐾 คู่หู · 🧭 เปิด Google/Apple Maps แบบเดินเท้า · บอกว่าเครื่องร้อน/กระตุกไหม (รุ่นมือถือ)
+- **P8 ระบบจาก AaiixZ (Kelvin 24 ต.ค. "ดูระบบ aaiixz แล้วดึง feature ต่าง ๆ มาใช้") — สเปก DT-80…87 · migration 0010 · ความยินยอมฉบับ `2026-10-24.4`**
+  - สำรวจ AaiixZ ทั้งระบบแล้ว เลือกชุดแรก: **เลเวล 1–100 + ฉายา** (XP จากสงบ/ขุด/ฟัก/สแกน/เดิน/ภารกิจ/สถานี/รอยแยกใหญ่ · เลเวลอัปได้ไอเทม ทุก 5 เลเวลได้ไข่ ทุก 10 เลเวลได้ 🔶 20) · **เช็กอิน 7 วัน** · **ลิงก์ชวนเพื่อน** (แชร์/LINE/คัดลอก · รางวัลเมื่อเพื่อนถึงเลเวล 3 กันบัญชีปลอม · สูงสุด 30 คน) · **ภาพอวดไดโนเสาร์ 3 มิติ** (ไม่มีรางวัล) · **แหล่งที่มา** (utm/ลิงก์เพื่อน → หน้าตัวเลข) · **สอนเล่น 5 ขั้น** (การ์ดโค้ช ไฮไลต์ปุ่ม ข้ามได้) · **แจ้งปัญหา/ไอเดีย** (แนบข้อมูลเครื่อง ไม่มีพิกัด · แอดมินเปลี่ยนสถานะในหน้าตัวเลข) · **อัปเดตเองเมื่อมีเวอร์ชันใหม่**
+  - ไม่ลอกจาก AaiixZ: ข้อความชวนไปซื้อบนเว็บในแอป Play (ผิดนโยบาย) · รางวัลจากดูคลิป · ภาพแชร์มีรางวัล
+  - ค่ารางวัลทั้งหมดเป็นค่าเริ่มต้นที่แชทตั้ง (XP, รางวัลเช็กอิน, รางวัลชวนเพื่อน) — Kelvin ปรับได้ บอกแชท
+  - ชุดต่อไป (P9 เสนอ): ชมรมสำรวจ + ลีกรายสัปดาห์ · อากาศจริงรอบตัว (MET Norway) · เหรียญสะสมต่อสายพันธุ์ · ภาษาอังกฤษ
+  - **เกณฑ์ผ่าน P8 ที่ต้องทดสอบจริง (`#dino-p8`):** ส่งลิงก์ชวนจากปุ่ม LINE ให้อีกเครื่อง → อีกเครื่องเปิด เข้าสู่ระบบ → เป็นเพื่อนกันทันที · เช็กอินวันนี้ · ทำตามการ์ดสอนเล่นจนจบ (ได้ของขวัญ) · ส่ง 💬 แจ้งปัญหา 1 ข้อ แล้วเปิด 📊 ตัวเลข เห็นข้อความ · 📷 ภาพอวดแชร์ลง LINE ได้
+- **P8 deploy แล้ว 24 ต.ค. 2569:** run 40070717990 (เทสต์ 93/93 ใน CI → migration 0010 → Worker p8) · ขั้นตรวจท้ายแดงเพราะยังเช็ก `"version":"p7"` (แก้เป็น p8 + เช็ก `/v1/progress` 401 แล้ว) · ตรวจจริงผ่าน `net.http_get`: `/v1/health` = p8 db/cell ok · `/v1/progress` ไม่ล็อกอิน 401 · หน้าเว็บ dino.js `d75e5504`
+- **หลัง P8 (Kelvin 24 ต.ค. ส่งภาพแท็บเล็ต):**
+  - "เก็บแถบรายการได้เพื่อดูแผนที่เต็มจอ" → จอกว้าง ≥ 760 px แถบหัวแผงข้าง = "▶ ซ่อนรายการ ดูแผนที่เต็มจอ" · ซ่อนแล้วแผนที่เต็มจอ เหลือปุ่มลอยมุมขวาบน "◀ รายการ · รอยแยก n · …" · จำไว้ในเครื่อง (`dt_sheet_min` ตัวเดียวกับมือถือ)
+  - "ปรับขนาดตัวละครตามการย่อขยายแผนที่" → ตัวละคร (และคู่หู) ขยายตามซูม: ซูม 19 สูง ~56 px บนจอ ซูมเข้า/ออกทีละขั้น ×/÷ 1.32 ไม่ต่ำกว่า 26 px และไม่เล็กกว่าขนาดจริง · เห็นตัวละครแทนจุดตำแหน่งตั้งแต่ซูม 16 (เดิม 18.6/19.5) · ซูม < 18 วาด 15 fps ประหยัดแบต · ไดโนเสาร์ที่รอยแยกยังขนาดจริงเหมือนเดิม (`DinoAvatar.px` / `ent.px` ใน `world3d.js`)
+  - แก้บั๊ก: เปลี่ยนชุดตัวละครแล้วตัวเดิมค้างบนแผนที่เป็นตัวซ้อน · เทสต์สงบสัตว์ใน CI ล้มบางรอบเมื่อสุ่มได้สายพันธุ์หัวใจช้า (ช่วงทดสอบสั้น 2.5 วิ มีจังหวะเดียว แตะพลาดครั้งเดียวก็ไม่ผ่าน) → เทสต์กด "ลองอีกครั้ง" เหมือนผู้เล่น
+- **P9 เปิดทดสอบ + ภาพ/เสียงระดับสตูดิโอ (Kelvin 24 ต.ค. "Close beta เปิดทั่วประเทศ open beta เปิดทั่ว asia" + "เพิ่มรายละเอียดไดโนเสาร์และตัวละคร ฝีมือสตูดิโอ" + "ดนตรีหลายเหตุการณ์" + "หัวใจฟรุ้งฟริ้ง") — สเปก DT-90…96 · แผนเต็ม `docs/dino/BETA.md` · migration 0011 · Worker p9**
+  - **Closed beta ทั่วประเทศไทย:** หลัง deploy เกมเป็นโหมดปิดทันที (ประเทศ TH, 1,000 ที่นั่ง, ชวนเพื่อนได้คนละ 5) · **ทุกคนที่เคยเล่นได้สิทธิ์อัตโนมัติ** · คนใหม่เห็นการ์ด 🎟: ใส่รหัสเชิญ / มาจากลิงก์ของผู้ทดสอบ / เข้าคิว · Kelvin ทำรหัสเชิญ + รับจากคิว + เปลี่ยนโหมด/ประเทศ/ที่นั่ง ได้ที่ 📊 ตัวเลข (ไม่ต้อง deploy) · คำสั่ง Cowork `#dino-beta-codes` ใน `BETA.md` ข้อ 5
+  - **Open beta เอเชีย ยังไม่สร้าง** — ต้องมีภาษาอังกฤษ แผนที่/โซน/ร่องรอยรายประเทศ เวลาท้องถิ่น บัญชีผู้เล่นแยก ภาษี และกฎหมายรายประเทศ (เวียดนามต้องตั้งบริษัท · อินโดนีเซียต้องจด PSE + IGRS · เกาหลีต้องมีเรต GRAC · ญี่ปุ่นกฎเงินเติมล่วงหน้า) → `BETA.md` ข้อ 2–4 · คำถาม Q17–Q22
+  - **ภาพ:** `toon.js` สไตล์กลาง (ขอบสว่าง + เส้นขอบหมึก) ทุกโมเดล · ไดโนเสาร์/ตัวละครละเอียดขึ้น + ท่าทางตัวละคร · หัวใจฟรุ้งฟริ้งตอนเชื่อง/ลูบหัว
+  - **ตัวละคร 👤 รอบ 2 (Kelvin 24 ต.ค. "ปรับตัวละคร ให้มีรายละเอียดลึกและคมชัดขึ้น"):** `avatar.js` + `Toon.grad('deep')` · ผิวโค้งเนียน (จำนวนเหลี่ยม ×1.7) · เงา 4 ขั้น อมม่วงที่ผ้า/ผม อมแดงที่ผิว + AO ใต้ชิ้นส่วน · หน้า: ภาพ 512 px ต่อสีหน้า (เดิม 256) ม่านตามีลายรัศมี/วงขอบ ประกาย 3 จุด ขนตาเป็นแผ่น ชั้นตา คิ้วเรียว ขีดแก้ม · normal หน้าแบบอนิเมะ (ไม่มีแถบเงาดำกลางหน้า) จมูกเล็ก คอสั้นลง 2 ซม. + เงาใต้คาง · ผมสั้น/หน้าม้าเป็นปอยคม + ประกายผมเป็นวง · มือแยก 4 นิ้ว · รองเท้า: เชือกไขว้ ตาไก่ ลิ้น หัวยาง เส้นนีออนรอบพื้น · ซิปมีฟัน หูเข็มขัด กระเป๋าหลัง/ข้างขา รอยยับข้อพับ อินทรธนู ปากกระเป๋าฮู้ด · เงาใต้เท้าไล่สี · หน้าต่างแต่งตัว: ความละเอียดจอถึง 3x + **ซูมดูหน้าใกล้** (แตะสองครั้ง / ถ่างนิ้ว / ล้อเมาส์) · ภาพเทียบก่อน/หลัง `docs/dino/preview/compare-avatar-v2.jpg` · จุดยอด ~8k → ~25k ต่อตัว (มีตัวละครบนแผนที่ตัวเดียว) สร้างตัวใหม่ ~60 ms ตอนเปลี่ยนชุด · **ยังไม่ได้ทดสอบบนมือถือจริง** (ความลื่น/แบต ตอนเดินบนแผนที่) · ตัวเลือกชุด/ค่าที่บันทึกไม่เปลี่ยน (เซิร์ฟเวอร์ไม่ต้อง deploy)
+  - **คู่หู 🐾 HQ (Kelvin 24 ต.ค. "ปรับคู่หูไดโนเสาร์ให้ละเอียดคมชัดแบบเดียวกัน"):** `dino3d.js` เฉพาะตัวที่ `face: 'buddy'` (เดินข้างตัวละคร + เวทีลูบหัวตอนเป็นคู่หู) · รูปทรงละเอียด ×1.8 (ผิว/ขอบ/เส้นขอบโค้งเนียน) · เงาสีน้ำ 4 ขั้น `Toon.grad('soft4')` อมม่วงอ่อน + AO ใต้ชิ้นส่วน · เงาใต้ตัวไล่สีจาง · ตา ref-02 เพิ่มประกายจิ๋ว + แสงสะท้อนล่างเป็นเสี้ยวอมม่วง · ขีดแก้ม 3 เส้นบนแก้มชมพู · **ลุค ref-05/หน้า ref-02 สี รูปร่างตามสายพันธุ์ไม่เปลี่ยน** · ไอคอน (`Props3D.snap`) ได้ขีดแก้ม/ประกายด้วยแต่รูปทรงชุดเดิม (`hq: false` ประหยัดหน่วยความจำ) · ตัวที่รอยแยกยังชุดเดิม · เวทีลูบหัว (สมุด 🦖) แตะสองครั้ง/ถ่างนิ้ว/ล้อเมาส์ = ซูมดูหน้า (แตะครั้งเดียวยังลูบหัว) + ความละเอียดจอถึง 3x ทั้งเวทีลูบหัวและเวทีสงบสัตว์ · จุดยอดคู่หู ~10k → ~27–33k · ภาพเทียบ `docs/dino/preview/compare-buddy-hq.jpg`
+  - **ไดโนเสาร์ที่รอยแยก HQ (Kelvin 24 ต.ค. "ปรับไดโนเสาร์ที่รอยแยกให้ละเอียดคมชัดแบบเดียวกัน"):** `Dino3D.build(id, len, { hq: 1.5 })` ใน `w3Rifts` (ไม่เกิน 8 ตัวพร้อมกัน → ×1.5 แทน ×1.8) · เวทีเล็กทุกอัน (สงบสัตว์ + ลูบหัวในสมุด ทุกตัวไม่ใช่แค่คู่หู) `hq: true` ×1.8 · ได้ชุดเดียวกับคู่หู: ผิวเนียน เงาสีน้ำ 4 ขั้นอมม่วง AO เงาใต้ตัวไล่สี + ประกายจิ๋วในตา ม่านตาสี + ขีดแก้มตอนเริ่มสงบ/เชื่อง · ลุค ref-05 สี รูปร่าง อารมณ์ ไม่เปลี่ยน · `?dinostyle=v1` ไม่ได้วัสดุ HQ (ได้แค่รูปทรงละเอียด) · จุดยอดต่อตัว ~9–11k → ~20–24k (รอยแยก) · ภาพเทียบ `docs/dino/preview/compare-rift-hq.jpg` · **ยังไม่ได้ทดสอบบนมือถือจริงตอนมีหลายรอยแยกใกล้กัน**
+  - **ตัวละครเพื่อน/คนแถวนี้บนแผนที่ (DT-98/99) ใช้แบบเบา** `build(cfg, seed, { lite: true })` (รูปทรง ×1 ภาพหน้า 256 px ~11k จุดยอด/ตัว เทียบตัวเรา ~25k) — มีได้ถึง 50 ตัวพร้อมกัน · **ยังไม่ได้ทดสอบบนมือถือจริงตอนมีหลายตัว**
+  - **ดนตรี:** `music.js` สังเคราะห์ในเบราว์เซอร์ (ไม่มีไฟล์/ลิขสิทธิ์) สำรวจ → เข้าใกล้ → เจอตัว (ระทึก) → สงบลง → เชื่อง (เพลงความรัก) · ปุ่ม 🎵 · หน้าฟังทุกช่วง https://claude.ai/artifact/124Wu67kMm7tz71Npt6zJD · **Kelvin 24 ต.ค. ฟังแล้ว "ใช้ได้ ทำต่อเลย"** (A23: ไม่จ้างนักแต่งเพลง)
+  - **Heatmap ผู้เล่น (Kelvin 24 ต.ค.):** 📊 ตัวเลข → "ผู้เล่นเล่นอยู่ที่ไหน" แผนที่ความหนาแน่น (ทั้งหมด/ผู้เล่นใหม่ · 7/30/90 วัน) + 15 พื้นที่แรก · นับรวมต่อพื้นที่ ~5 ตร.กม. ต่อวัน ไม่ผูกบัญชี · พื้นที่ < 3 คนไม่แสดงแยก · เริ่มนับหลัง deploy P9 (ข้อมูลก่อนหน้าไม่มี เพราะเกมเก็บแค่ตำแหน่งล่าสุดจุดเดียว)
+  - **แนวภาพจากภาพตัวอย่าง 5 ภาพของ Kelvin (`ART-STYLE.md`, tracker dino-32) รอบ 1:** สไตล์ v2 อยู่หลังสวิตช์ (`Dino3D.style('v2')` หรือ `?dinostyle=v2` ท้ายลิงก์เกม) เกมจริงยัง v1 · v2 = เงานุ่มแบบสีน้ำ ตาโตม่านตาสีประกาย 2 จุด แก้มชมพู ท้องครีม หนามมน จุดเป็นกลุ่ม หางงอน หัวตัวโชว์ +20% ท่านั่งตอนเชื่องนิ่ง · ชุดสี A–E เฉพาะ 5 ตัวเทียบ (ทีเร็กซ์ A · คอมพ์โซนาทัส B · ภูเวียงโกซอรัส C · ไทรเซอราทอปส์ D · วายุแรปเตอร์ E) · หน้าเทียบ https://claude.ai/artifact/3dmXmizVtsqmdbhyroxfuC (ไม่ใส่ภาพตัวอย่าง เพราะเป็นภาพสต็อกมีลิขสิทธิ์) · **รอ Kelvin `#dino-art`** → ถ้าเลือก v2: จัดสีทั้ง 35 ตัวเป็นชุด A–E + ให้คู่หู/ไอคอนสมุดใช้หัวตัวโชว์ (`build(id, len, { show: true })` ใน `w3Buddy` และ `Props3D.snap`) แล้วส่งหน้าเทียบอีกรอบ
+  - **Kelvin ตอบ `#dino-art` 24 ต.ค.: ใช้ลุค ref-05 เป็นหลัก หน้า ref-02 ใช้กับคู่หู** → เลือก v2 · ทำต่อ: จัดสีทั้ง 35 ตัวเป็นพาสเทลชุด A–E · คู่หู ไอคอนไดโนเสาร์ และสติกเกอร์ (ยังไม่มีในเกม) ใช้หน้า ref-02 (ตาดำล้วน ประกาย 2 จุด ปาก ω แก้มชมพูชัด ไม่มีฟัน — เปลี่ยนเฉพาะหน้า · Kelvin สั่งเพิ่มไอคอน 24 ต.ค.) · ไม่รวมโลโก้/ไอคอนแอป · เปิด v2 เป็นค่าเริ่มต้น · ส่งหน้าเทียบรอบสุดท้าย (`ART-STYLE.md` ข้อ 4.7, QUESTIONS A24)
+  - **v2 เปิดเป็นค่าเริ่มต้นแล้ว (24 ต.ค., Kelvin "#dino-art ใช้ v2 กับทุกตัว"):** `Dino3D` ค่าเริ่มต้น v2 (`?dinostyle=v1` ไว้เทียบ) · สี 35 ตัวอยู่ใน `art.js` (`cfg.pal` = A–E; สีเดิม v1 เก็บในตาราง `V1C` ของ dino3d.js) · ชุด A: ภูเวียงเวเนเตอร์ ภูเวียงโกซอรัส โอวิแรปเตอร์ พาราซอโรโลฟัส ไดโลโฟซอรัส อัลโลซอรัส แบรคิโอซอรัส · B: มินิโมเคอร์เซอร์ คอมพ์โซนาทัส สยามโมดอน ดิพลอโดคัส ราชสีมาซอรัส กินรีไมมัส · C (หายาก, อ่อนลง): อีสานโนซอรัส ทีเร็กซ์ สยามโมไทรันนัส นาคาไททัน คาร์โนทอรัส สยามแรปเตอร์ · D: ไทรเซอราทอปส์ ซิตตาโคซอรัส โปรโตเซอราทอปส์ อิกัวโนดอน แองคิโลซอรัส สเตโกซอรัส สิรินธรนา เวโลซิแรปเตอร์ · E: วายุแรปเตอร์ อุรคาซอรัส แพคีเซฟาโลซอรัส สยามโมซอรัส สไปโนซอรัส เทอราโนดอน ไมโครแรปเตอร์ อาร์คีออปเทอริกซ์ · หน้า ref-02 = `build(id, len, {show:true, face:'buddy'})` ใน `w3Buddy`, `openPet` (เฉพาะตัวที่เป็นคู่หู) และ `Props3D.snap` (ไอคอน) · ภาพสำรอง SVG (`DinoArt.sprite`) ใช้หน้า ref-02 · ไม่มีหนามแหลมบนหลังที่สายพันธุ์จริงไม่มี (ART-STYLE 4.5) · ขนนกกับกลุ่มซีลูโรซอร์ · แผ่นรวม 35 ตัว https://claude.ai/artifact/AaKTq8NkuVtxCL1Q8q5JTA · เทสต์ UI ภาพ/สมุด/การ์ดผ่าน · ยังไม่ได้ดูบนมือถือจริง
+  - **Worker p9 ขึ้นจริงแล้ว (24 ต.ค., run 40079411305 ผ่านทั้งเทสต์และ deploy):** `/v1/health` = p9 · `/v1/beta/join`, `/v1/admin/heat` ไม่ล็อกอิน = 401 · Closed beta (TH, 1000 ที่, เพื่อน 5) + heatmap ทำงานบนเซิร์ฟเวอร์จริง
+  - **เห็นตัวละครคนอื่นบนแผนที่ DT-98/99 (Kelvin 24 ต.ค. "มองเห็นตัวละครที่เป็นเพื่อนกันด้วย" + "คนที่ไม่ได้เป็นเพื่อนกันด้วยในรัศมี 1 km"):** หน้าเพื่อน → กล่อง "🗺️ เห็นกันบนแผนที่" สวิตช์ 2 ตัว ปิดไว้ก่อนทุกคน เปิดแล้วถึงเห็นคนอื่นที่เปิดไว้ · เพื่อน: ตัวละคร 3 มิติชุดที่เพื่อนแต่ง + ป้าย 🧑 ชื่อในเกม ตรงที่อยู่ (ไม่เกิน 10 กม.) อายุ 10–19 ต้องติ๊กผู้ปกครองอนุญาต · คนแถวนี้ (ไม่ใช่เพื่อน): **เฉพาะ 20+** รัศมี 1 กม. ป้าย 👤 ไม่มีชื่อ ตำแหน่งปัดตาราง ~110 ม. + เลื่อน 30–100 ม. เปลี่ยนทุกชั่วโมง · เซิร์ฟเวอร์: `src/nearby.ts`, `POST /v1/me/share`, `GET /v1/nearby` (หน้าเรียกทุก 20 วิ), D1 `live_pos` ตำแหน่งล่าสุดจุดเดียว (เขียนจาก Player DO ไม่ถี่กว่า 30 วิ, ปิดทั้งสองสวิตช์/ลบข้อมูลเกม = ลบ, เก่ากว่า 1 วันลบ) · migration **0013** · **deploy แล้ว 24 ต.ค. (run 40082218059, Worker p9b, `/v1/nearby` ไม่ล็อกอิน = 401)** · นโยบายเพิ่มแถว (ไม่เปลี่ยนเลขฉบับความยินยอม เพราะสวิตช์คือการยินยอมแยก) · กติกาความปลอดภัย Kelvin "ใช้ได้" (QUESTIONS A25) · เทสต์ API + UI ผ่าน · ยังไม่ทดสอบกับ 2 เครื่องจริง
+  - **ภาษาอังกฤษ DT-100 (เตรียม open beta เอเชีย, Kelvin "ทำต่อเลย" 24 ต.ค.):** ปุ่ม 🌐 English (หน้าเข้าสู่ระบบ + การ์ดผู้เล่น) · `site/dino/i18n.js` + `lang-en.js` (966 ข้อความ · กติกาแปล + อภิธานศัพท์ `docs/dino/GLOSSARY-EN.md`) · ไม่แก้ข้อความใน dino.js — **เพิ่มข้อความไทยใหม่เมื่อไหร่ ต้องเพิ่มคำแปลใน lang-en.js** (`node workers/dino-api/scripts/i18n.mjs missing` บอกว่าขาดอะไร เทสต์ DT-100 ล้มถ้าขาด) · ชื่อสถานที่จริงไม่แปล (`DT_I18N.keep`) · ทดสอบ UI: หน้าแผนที่ เพื่อน สมุด กระเป๋า ภารกิจ ร้าน ตัวละคร ไม่มีไทยเหลือ · ยังไม่แปล privacy.html (ต้องให้ทนายดูฉบับอังกฤษด้วย) · ยังไม่มีใครเจ้าของภาษาอังกฤษตรวจ
+  - **เปิดทั่วไทยและลาว DT-101 (Kelvin 24 ต.ค. "เปิดให้ไดโนเสาร์ปรากฏทั่วไทยและลาว"):** migration **0014** (open, TH,LA, `shop_countries = TH`) · Worker p9c · ทุกคนในไทย/ลาวเล่นได้ทันที · การ์ดทดสอบแบบปิดบอกบัญชีที่เข้าอยู่ (Kelvin เจอคิวที่ภูเก็ตเพราะเข้าคนละบัญชีกับบัญชีแอดมิน) · ขายอำพันเฉพาะในไทย (Q20) · ภาษาลาว/กฎหมายลาว = Q24 · ปิดกลับเป็นแบบปิดได้ในหน้า 📊 ตัวเลข
+  - **ภาษาลาว DT-102 + เทสต์ UI ไม่สะดุดบน CI:** 🌐 เป็นตัวเลือก ไทย/English/ລາວ · `site/dino/lang-lo.js` (กติกาแปล `docs/dino/GLOSSARY-LO.md`) · เพิ่มข้อความไทยใหม่ = ต้องเพิ่มทั้ง lang-en.js และ lang-lo.js (`i18n.mjs missing` บอกแยกภาษา) · เครือข่ายในลาว + ยังไม่เคยเลือก = ลาวเอง · แปลโดย AI ต้องให้คนลาวตรวจ (tracker) · เทสต์ UI: การรอครั้งแรกหลังเปิดหน้า 40 วิ (`BOOT`) — CI เคยหมดเวลาที่ 20 วิ ครั้งละ 1 เทสต์ (DT-21/28/64)
+  - **Heatmap ไม่ขึ้น (Kelvin แคปจอ 24 ต.ค. 19:53):** (1) แผนที่พื้นว่าง — หน้าตัวเลขไม่ได้ลงทะเบียน `pmtiles://` (แผนที่ maps.rrevx.com เป็น PMTiles) → แก้ใน stats.js ใช้ไฟล์เดียวกับเกม/Ride · (2) ผู้เล่นยังน้อย ทุกพื้นที่ < 3 → ซ่อนหมด → เพิ่มรวมอีกขั้นเป็นพื้นที่ราวจังหวัด (H3 r3 ~12,000 ตร.กม.) ก่อนซ่อน (ยังคงกติกา ≥ 3) · Worker p9d
+  - **P10 ชุดแรก (Kelvin "ทำต่อเลย" 24 ต.ค. — ทำตามข้อเสนอ dino-31 ส่วนที่ไม่ต้องตัดสินเรื่องเงิน/ความเป็นส่วนตัว):** DT-103 เหรียญรายสายพันธุ์ในสมุด (migration 0015, `src/medals.ts`, รางวัล = Q25) · DT-104 อากาศจริง MET Norway (migration 0016, `src/weather.ts`, ไม่ส่งตำแหน่งผู้เล่น) · Worker p10a · ทดสอบ: เทสต์ hook `/v1/test/captures`, `/v1/test/weather` (TEST_HOOKS เท่านั้น) · เทสต์ใช้ `WEATHER=0` (ไม่ถาม MET) · ยังเหลือจาก P10: ชมรมสำรวจ + ลีกรายสัปดาห์ (ต้องคิดเรื่องเด็ก/ความปลอดภัย)
+  - **P10 ชุดสอง: ชมรม + ลีก DT-105/106** (`src/clubs.ts`, migration 0017, Player DO `week()` เขียน `weekly` ไม่เกินนาทีละครั้ง, เทสต์ใช้ `WEEK_FLUSH_MS=0` + hook `/v1/test/weekly`) · Worker p10b · รางวัล = Q26 · ไม่มีแชท/ข้อความอิสระ ไม่มีตำแหน่ง · ต่ำกว่า 10 ปีไม่มีชมรม/ลีก · **P10 ครบตามข้อเสนอ dino-31 แล้ว** (ภาษาอังกฤษ = DT-100)
+  - **ปุ่มสติกเกอร์ LINE ในร้าน (Kelvin 24 ต.ค. "เพิ่มปุ่มขาย sticker LINE" ผ่านแชทเก็บแนวภาพ):** การ์ด 3 ชุดท้ายร้านค้า ลิงก์ `https://store.line.me/stickershop/product/<ID>/th|en` (ไม่ได้ขายในเกม ไม่ใช้อำพัน) · **ซ่อนทุกชุด** (`STICKERS[].on = false` ใน dino.js) จนกว่าชุดนั้น LINE อนุมัติ + Kelvin กด Release · แอดมินดูตัวอย่าง `?stickerpreview=1` · ซ่อนในแอป Play (`data-noapp`) · ภาพ `site/dino/img/stickers/set1–3.png` (ย่อจาก docs/dino/stickers/line-set-0N/main.png) · **ตอนเปิดขาย:** ตรวจว่า ID ใน Creators Market = product ID ของหน้าร้าน (`net.http_get` ลิงก์จริงต้อง 200) แล้วเปลี่ยน `on: true` ทีละชุด → push (หน้าเว็บอย่างเดียว ไม่ต้อง deploy เซิร์ฟเวอร์)
+  - **ใช้ง่ายขึ้น (Kelvin 24 ต.ค. ภาพหน้าจอ 3 ข้อ):** (1) "แตะหน้าจอหลัก ปิด popup" = แตะฉากหลังนอกหน้าต่าง → ปิด (กดลง+ปล่อยนอกกรอบ) ยกเว้นยินยอม/สงบสัตว์/ขุด/รอยแยกยักษ์ (2) "แตะหน้าจอแผนที่ซ่อนรายการ" = แตะที่ว่างบนแผนที่ (ไม่ใช่หมุด ไม่นับการลาก) → ย่อแผง ไม่จำค่า (3) "ออกจากระบบ / ลบข้อมูลเกม" ย้ายจากการ์ดผู้เล่นไปล่างสุดของแผง (`#dt-foot`) · หน้าเว็บอย่างเดียว · เทสต์ UI 2 ข้อใหม่
+  - **📡 แถบ "ไม่มีสัญญาณอินเทอร์เน็ต":** เครื่องบอกออฟไลน์ หรือเรียกเซิร์ฟเวอร์ไม่ถึงติดกัน 2 ครั้ง = แถบบนจอ · เน็ตกลับ = ซ่อน + ส่งตำแหน่งล่าสุด/โหลดรายการใหม่ทันที · เซิร์ฟเวอร์ตอบผิดพลาด (4xx/5xx) ไม่นับว่าเน็ตหลุด · หน้าเว็บอย่างเดียว · เทสต์ "UI 📡 no internet" (ทดสอบในเครื่อง — CI ไม่รันช่วงนาที Actions หมด)
+  - **⚠️ GitHub Actions ไม่ได้เครื่องรัน (25 ต.ค. ~05:10 เวลาไทย):** run 40137378524 (dino-metrics) จบใน 2–3 วิ `runner_id 0` ไม่มี log ทั้ง 2 รอบ = อาการเดียวกับนาที Actions/billing ของบัญชีหมด (ดู bisedd CLAUDE.md) · ระหว่างนี้: **เซิร์ฟเวอร์เกม (Worker) deploy ไม่ได้ และ CI ไม่รัน** · หน้าเว็บยังขึ้นเองผ่าน Cloudflare Pages · ลดการใช้นาที: run ทดสอบ (ไม่ deploy) ใหม่ยกเลิกรอบเก่า (`cancel-in-progress`) · deploy ไม่ถูกยกเลิก · รายงานข้อผิดพลาดหน้าเว็บ (ขั้นใหม่ใน dino-metrics) ยังไม่ได้รันจริง
+    - **คำสั่ง Cowork `#gh-actions-billing`:** เปิด Chrome → https://github.com/settings/billing (Kelvin ล็อกอินเอง ห้ามพิมพ์รหัส/2FA แทน) → ถ่ายภาพ "Actions" (นาทีที่ใช้ / โควตา / งบ Spending limit) และข้อความแจ้งเตือนสีแดง/เหลืองถ้ามี → **ห้ามเพิ่มงบ ห้ามใส่บัตร ห้ามเปลี่ยนแพ็กเกจ** ให้หยุดถาม Kelvin · เปิด https://github.com/wanchalerml/rrevx/actions/runs/40137378524 → ถ่ายภาพข้อความบนหน้า (ถ้ามีบอกเหตุผล) → รายงาน `#gh-actions-billing` + ภาพ · Kelvin ตัดสินเอง: เพิ่มงบ / รอรอบเดือนใหม่ / ทำ repo เป็น public (ไม่แนะนำ มีเอกสารภายใน)
+  - **โดเมนเกม (Kelvin 24 ต.ค. "www.dinotrak.com และ www.dinotrak.app ใช้งานได้แล้ว"):** ตรวจซ้ำ `net.http_get`: dinotrak.com, www.dinotrak.com, dinotrak.app, www.dinotrak.app → https://rrevx.com/dino/ (200) · ส่ง `?ref=…&utm_…` ต่อครบ · **path ไม่ถูกส่งต่อ** (`www.dinotrak.app/privacy.html` → หน้าเกม ไม่ใช่หน้าความเป็นส่วนตัว) · ลิงก์ชวนเพื่อนในเกม = `https://dinotrak.com/?ref=<รหัส>` และภาพแชร์เขียน "dinotrak.com" แล้ว · ถ้าจะให้ path ตามไปด้วย = Cowork `#dino-domain-path` (ด้านล่าง) ไม่เร่ง
+    - **คำสั่ง Cowork `#dino-domain-path` (ไม่บังคับ):** เปิด Chrome → dash.cloudflare.com (Kelvin ล็อกอินเอง ห้ามพิมพ์รหัส/2FA แทน) → โดเมน dinotrak.com → Rules → Redirect Rules → แก้กฎที่ส่งไป rrevx.com/dino/ → Type: Dynamic · URL: `concat("https://rrevx.com/dino", http.request.uri.path)` · Preserve query string: เปิด · Status 302 → ถ่ายภาพก่อนกด Save แล้วถาม Kelvin ก่อนกด → ทำซ้ำกับ dinotrak.app → ทดสอบเปิด https://www.dinotrak.app/privacy.html ต้องขึ้นหน้าความเป็นส่วนตัว → รายงาน `#dino-domain-path` + ภาพหน้าจอ · เมนูไม่ตรงอย่าเดา ให้ถาม · ห้ามเปลี่ยน DNS/ลบกฎอื่น
+  - **ปุ่มย้อนกลับของมือถือ = ปิดหน้าต่าง (ต่อจาก "ปิด popup"):** เปิดหน้าต่าง → `history.pushState({dtDlg:1})` ช่องเดียว · กด ◁ = ปิดหน้าต่างบนสุด (ซ้อน 2 ชั้น = กด 2 ครั้ง) ไม่ออกจากเกม · ปิดด้วย ✕/แตะนอกกรอบ = `history.back()` ถอยช่องนั้นออก · หน้าต่างยินยอมไม่ปิด · ไม่มีหน้าต่างเปิด = ย้อนตามปกติ · เทสต์ "UI phone back button" · ยังไม่ได้ลองบน Android จริง (ปัดย้อนของ Samsung/iPhone Safari)
+  - **แก้ heatmap ขึ้นผิดที่ (Kelvin 24 ต.ค. ภาพหน้าจอ "Heatmap ขึ้นผิดที่"):** สาเหตุ = ผู้เล่นยังน้อย พื้นที่ถูกรวมขึ้นไประดับจังหวัด (H3 r3 ~12,000 ตร.กม.) แล้วหน้าเว็บวาดเป็นจุดที่กลางหกเหลี่ยม (ตกแถวบ้านหัวคลอง ทั้งที่เล่นในกรุงเทพ) · แก้: `/v1/admin/heat` ส่ง `ring` (ขอบพื้นที่ GeoJSON) · `stats.js` วาดพื้นที่ r5/r3 เป็นหกเหลี่ยมเส้นประทั้งก้อน + popup "ไม่รู้ว่าอยู่ตรงไหนในพื้นที่นี้" · จุดความร้อนเฉพาะ r7 (~5 ตร.กม.) · ไม่ส่งตำแหน่งละเอียดขึ้น (ยังรวม k ≥ 3 เหมือนเดิม) · Worker p10c
+  - **🔋 ประหยัดแบต DT-107 (Kelvin "ทำต่อเลย" 24 ต.ค. · dino-27):** ปุ่มในเมนูผู้เล่น ข้าง 🧊 3D · ปิด 3 มิติ + แผนที่ 1x (`map.setPixelRatio`) + หยุด animation บนแผนที่ (`body.dt-saver`) + อัปเดตรายการรอบเว้นรอบ (`saverSkip`) · `localStorage dino_saver` · แบต ≤ 20% เปิดเอง (Battery API, Chrome Android) · หน้าเว็บอย่างเดียว ไม่ต้อง deploy เซิร์ฟเวอร์ · เทสต์ "DT-107 UI" (จอ 2x, จำลอง Battery API) · **ยังไม่ได้วัดแบตบนมือถือจริงว่าประหยัดได้เท่าไร**
+  - **หน้านโยบายความเป็นส่วนตัว อังกฤษ/ลาว:** privacy.html ใช้ i18n.js ตัวเดียวกับเกม (ตัวเลือก ไทย/English/ລາວ มุมขวาบน · ภาษาที่เลือกในเกมใช้ต่อ) · ขึ้นข้อความ "คำแปลนี้ทำเพื่อความสะดวก (แปลด้วย AI ยังไม่ผ่านการตรวจ) หากมีความแตกต่าง ให้ถือฉบับภาษาไทยเป็นหลัก" · แก้ข้อความในหน้านโยบายเมื่อไหร่ ต้องเพิ่มคำแปลด้วย (`i18n.mjs missing`) · ทนายต้องตรวจฉบับแปลด้วยก่อนเปิดนอกไทย/ลาวแบบจริงจัง
+  - **เกณฑ์ผ่าน P9 (`#dino-p9`):** เปิดเกมด้วยบัญชีที่เคยเล่น = เข้าได้เลย · ให้คนที่ไม่เคยเล่นเปิด → เห็นการ์ด 🎟 → ใส่รหัสเชิญจากหน้าตัวเลข → เข้าเกมได้ · ลองลิงก์ชวน 1 คน · ฟังดนตรีตอนเดินเข้าหารอยแยกจนสงบสัตว์ได้ (บอกว่าเปลี่ยนอารมณ์ตามเหตุการณ์ไหม) · ดูไดโนเสาร์/ตัวละครบนมือถือจริงว่าลื่นไหม แบตร้อนไหม
+- **Kelvin `#dino-map-direct` 23 ต.ค.:** แผนที่ใช้ `maps.rrevx.com/style.json` ตรงแบบ Ride (ไม่ใช้คีย์ Maps API) · คำถามที่ยังเปิด (กลุ่มเป้าหมาย แนวภาพ ศิลป์ ที่ปรึกษาสายพันธุ์) ใน `docs/dino/QUESTIONS.md`
+- ~~ก่อน P4: แก้นโยบายความเป็นส่วนตัว + ถามช่วงอายุ~~ ทำแล้วใน P4 (DT-40, หน้า `site/dino/privacy.html` แยกจากนโยบาย rrevx)
+
+## 5) วิธีทำงาน
+- **ตอบ Kelvin เป็นภาษาไทยทุกครั้ง (Kelvin สั่ง 24 ต.ค. "บันทึก แปลไทยทุกครั้ง")** รวมข้อความสั้นระหว่างทำงาน/รอผล · commit message และโค้ดใช้อังกฤษได้ตามเดิม
+- ทำทีละเฟสตาม `docs/dino/ROADMAP.md` จบแต่ละเฟสสรุปผลเทียบเกณฑ์ผ่าน แล้วหยุดรอ Kelvin ตรวจ
+- เซิร์ฟเวอร์ตัดสินผลการเกิด การจับ ระยะทาง ไอเทมทั้งหมด ห้ามเชื่อ client · ข้อมูลตำแหน่งเก็บตาม `docs/dino/RISKS.md` ข้อ 3
+- push เข้า main ตามกติกา rrevx (วันละไม่เกิน 20, `bust-cache.py` ก่อน commit, `[CF-Pages-Skip]` เมื่อแก้แค่เอกสาร)
+
+## 6) ชื่อ โดเมน + คำสั่ง Cowork ค้นเครื่องหมายการค้า (23 ต.ค. 2569)
+- **ชื่อ:** Kelvin เลือก **DinoTrak** (`#dinotrak`) · เหตุผล: "Dinosaur Play" เป็นคำบรรยายทั่วไป จดเครื่องหมายยาก และ dinosaurplay.com มีคนจดแล้ว · "Trak" สื่อการตามรอยเท้า (กลไกหลัก)
+- **โดเมน DinoTrak** (DNS ผ่าน `net.http_get` + RDAP): **ว่าง (RDAP 404):** `dinotrak.app`, `.io`, `.game` · **น่าจะว่าง (ไม่มีใน DNS):** `dinotrak.com` (RDAP .com ของ Verisign ต่อจาก Supabase ไม่ได้), `.net`, `.co`, `.gg`, `.co.th`, `.in.th`, `dinotrakgame.com`, `dino-trak.com` · `dinotrek.com` **จดแล้ว** · ยังไม่ได้เช็กราคา/พรีเมียม · ซื้อหลังผล `#dino-tm` (เสนอ dinotrak.com + .app)
+- **โดเมนชื่อเดิม:** `dinosaurplay.com` จดแล้ว (NS ispapi.net ไม่มีเว็บ) · `dinoplay.com`, `playdinosaur.com` ขายที่ HugeDomains · `dinosaurplay.app/.io/.game` ว่าง
+- **คำสั่ง Cowork (ส่งให้ Kelvin 23 ต.ค. รอผล `#dino-tm`):**
+
+```
+งาน: ค้นเครื่องหมายการค้า "DinoTrak" (และชื่อเดิม "Dinosaur Play") ก่อนใช้เป็นชื่อเกม (เปิดใน Chrome)
+ผลที่ต้องได้: ตารางเครื่องหมายที่ชื่อเหมือนหรือคล้าย + ภาพหน้าจอ → รายงานกลับด้วย #dino-tm
+
+กติกา:
+- ใช้เว็บทางการตามลิงก์ด้านล่างเท่านั้น · ห้ามดาวน์โหลดไฟล์จากเว็บอื่น
+- ห้ามสมัครสมาชิก ห้ามพิมพ์รหัสผ่าน/2FA/บัตรแทน Kelvin (ถ้าเว็บบังคับล็อกอิน หยุดให้ Kelvin ล็อกอินเอง)
+- ห้ามยื่นคำขอจดเครื่องหมาย ห้ามจ่ายเงิน ห้ามซื้อโดเมน ห้ามกดยืนยันอะไรที่ผูกพัน
+- ห้ามโพสต์หรือส่งข้อความหาใคร
+- เมนูหรือหน้าเว็บไม่ตรงกับคำสั่ง อย่าเดา ให้ถ่ายภาพหน้าจอแล้วถาม Kelvin
+- ไม่ต้องตัดสินว่าใช้ชื่อได้หรือไม่ ให้รวบรวมข้อมูลแล้วหยุด (ทนายเป็นคนตัดสิน)
+
+คำที่ต้องค้นในทุกเว็บ (ค้นทีละคำ):
+1) DINOTRAK   2) DINO TRAK   3) DINOTRACK   4) DINOTREK   5) DINOSAUR PLAY   6) DINOPLAY
+7) ไดโนแทร็ก และ ไดโนเสาร์ เพลย์ (เฉพาะเว็บไทย)
+
+จำพวกสินค้า/บริการที่สำคัญ (Nice class): 9 = ซอฟต์แวร์เกม/แอปที่ดาวน์โหลดได้ · 41 = บริการเกมออนไลน์/บันเทิง · 28 = ของเล่น/เกม (ถ้าทำสินค้าภายหลัง)
+→ ถ้าเว็บให้กรองจำพวกได้ ค้นแบบไม่กรองก่อน แล้วจดเฉพาะผลที่อยู่จำพวก 9, 41 หรือ 28
+
+ขั้นตอน
+1. กรมทรัพย์สินทางปัญญา (ไทย)
+   เปิด https://www.ipthailand.go.th → หาเมนู "ค้นหาข้อมูลเครื่องหมายการค้า" (ระบบสืบค้นเครื่องหมายการค้า)
+   ค้นทุกคำ (1–7) · ถ่ายภาพหน้าจอผลของแต่ละคำ
+
+2. USPTO (สหรัฐฯ)
+   เปิด https://tmsearch.uspto.gov
+   ค้นคำที่ 1–6 · ดูทั้งสถานะ LIVE และ DEAD · ถ่ายภาพหน้าจอผลของแต่ละคำ
+
+3. EUIPO (สหภาพยุโรป)
+   เปิด https://euipo.europa.eu/eSearch/ (ถ้าเปิดไม่ได้ ใช้ TMview: https://www.tmdn.org/tmview/)
+   ค้นคำที่ 1–6 · ถ่ายภาพหน้าจอผลของแต่ละคำ
+
+4. (เสริม ถ้ามีเวลา) WIPO Global Brand Database
+   เปิด https://branddb.wipo.int · ค้นคำที่ 1, 3 และ 5 · ถ่ายภาพหน้าจอ
+
+5. ชื่อแอป/เกมที่มีอยู่แล้ว (ไม่ต้องล็อกอิน)
+   - Google Play: https://play.google.com/store/search?q=dinotrak&c=apps และ https://play.google.com/store/search?q=dinosaur%20play&c=apps
+   - App Store: ค้น Google ด้วยคำว่า site:apps.apple.com "DinoTrak" และ site:apps.apple.com "Dinosaur Play"
+   - Roblox: https://www.roblox.com/discover/?Keyword=dinotrak และ https://www.roblox.com/discover/?Keyword=dinosaur%20play
+   จด 5 อันดับแรกที่ชื่อคล้าย (ชื่อแอป ผู้พัฒนา จำนวนดาวน์โหลดถ้ามี) · ถ่ายภาพหน้าจอ
+
+6. (เสริม) ยืนยันว่า dinotrak.com ว่างจริง (ห้ามกดซื้อ)
+   เปิด https://lookup.icann.org → พิมพ์ dinotrak.com → ถ่ายภาพหน้าจอ (ขึ้นว่าไม่พบ = ยังไม่มีใครจด)
+   ทำซ้ำกับ dinotrak.app
+
+รายงานกลับ (#dino-tm) เป็นตารางนี้ + ภาพหน้าจอทั้งหมด:
+| เว็บ | คำที่ค้น | ชื่อเครื่องหมายที่เจอ | เจ้าของ | ประเทศ | เลขคำขอ/ทะเบียน | สถานะ (จดแล้ว/รอ/ตาย) | จำพวก | วันที่ยื่น |
+ถ้าค้นคำไหนแล้วไม่เจอเลย ให้เขียน "ไม่พบ" พร้อมภาพหน้าจอหน้าผลลัพธ์
+```
+
+## 6b) ผลค้นชื่อรอบแรกจาก Cowork (#dino-tm บางส่วน · 23 ต.ค. 2569 · ข้อมูลจาก Cowork ยังไม่ได้ตรวจซ้ำ)
+**เครื่องหมายการค้า (WIPO Global Brand Database):** DINOTRAK = 1 รายการ Oy Tampella (ฟินแลนด์) ยื่นแคนาดา จำพวก 7 **สิ้นสุด 1996** · DINOTRACK = 3 รายการ Kun Chyang (ไต้หวัน) USA/EU จำพวก 17, 25, 28 **สิ้นสุด/หมดอายุ 2006** · "dinosaur play" ตรงตัว = ไม่พบ · ยังไม่ได้ค้น dinotrek / dinoplay ใน WIPO
+**USPTO รอบแรก:** ค้น DINOSAUR PLAY ได้ 15,365 รายการ (ระบบแยกคำ ใส่เครื่องหมายคำพูดไม่ช่วย) 50 รายการแรกไม่มีตรงตัว · ที่เกี่ยว: DINOSAUR ADVENTURE จำพวก 41 LIVE (90560062) · DINOSAUR PATROL 38/41 DEAD · DINOSAUR จำพวก 9 DEAD (Multimedia Games) · **ยังต้องค้นใหม่ครบ 6 คำ กรองจำพวก 9/41/28 เฉพาะ LIVE**
+**ชื่อที่ใช้อยู่จริง (ไม่ใช่ทะเบียน):** `DINOTRACK` แอป GPS ติดตามรถ Google Play (Track.pe เปรู, `pe.track.dinotrack`, 100+ ดาวน์โหลด, อัปเดต 22 ก.ค. 2026) + Dinotrack GPS ของ Telemática Vehicular · ของเล่นรางรถไดโนเสาร์ "DinoTrack" · **DinoTracker** = แอป AR ของ Jurassic World (Universal/Trigger XR) และแอป AI รอยเท้าไดโนเสาร์ของ Helmholtz-Zentrum (เม.ย. 2026) · DINOTREK = งานแสดงไดโนเสาร์สวนสัตว์สหรัฐฯ + เกม VR บน Steam · DINOPLAY = โซนเด็ก Jurassic World (Universal Studios Hollywood) · DINOSAUR PLAY = ละครเด็ก/นิทรรศการ Mind Museum ฟิลิปปินส์ · Roblox: "dinosaur play" (ผู้เล่น 0), "Life Dinosaur Play Game" · ไม่มีเกม/แอปชื่อ dinotrak ตรงตัวบน Google Play และ Roblox · App Store ค้นผ่าน Google ไม่พบ (หน้า iTunes ไม่โหลด ยังไม่ชัด)
+**โดเมน (Cowork ยืนยันซ้ำ):** dinotrak.app ว่าง (RDAP 404) · dinotrak.com/.net Verisign RDAP not found = น่าจะว่าง (ยืนยันที่ registrar ก่อนซื้อ) · dinotrak.co เช็กไม่ได้ (บล็อกบอท) · dinosaurplay.com จดที่ GoDaddy 15 ก.ย. 2022 หมดอายุ 15 ก.ย. 2027 · dinotracker.com = เว็บเกม AR Jurassic World Dominion
+**ค้างจาก Cowork:** กรมทรัพย์สินฯ ยังไม่ได้ค้น (ป๊อปอัปประกาศ ThaiD ปิดไม่ได้ทั้ง Esc และปุ่มปิด; เว็บไม่มีเมนู "ค้นหาข้อมูลเครื่องหมายการค้า" มีแต่ช่อง "ค้นหาข้อมูลทรัพย์สินทางปัญญา") · USPTO ค้นใหม่ครบ 6 คำ · EUIPO/TMview ยังไม่เริ่ม · WIPO เพิ่ม dinotrek, dinoplay · App Store ค้นในแอปจริง · Google ไทย "ไดโนแทร็ก" (เครื่องมือค้นของ Cowork เป็นแบบสหรัฐฯ ไม่ครอบคลุมเว็บไทย) · ตาราง #dino-tm ยังไม่ส่ง
+**เทคนิค WIPO (จาก Cowork):** ลิงก์ค้นตรงไม่ติด ต้องกรอกช่อง Brand name ในฟอร์ม · วลีหลายคำต้องเลือก "Match exact expression" · เบราว์เซอร์ในแอปแคบเกินฟอร์มไม่ขึ้น ใช้ Claude in Chrome · USPTO ค้น exact phrase ด้วยเครื่องหมายคำพูดไม่ได้ · rdap.nic.co บล็อกบอท · อ่าน RDAP .com ใน Chrome ถูกปฏิเสธสิทธิ์
+**สรุปความเสี่ยงเบื้องต้น (แชท dino อ่านจากข้อมูล Cowork · ไม่ใช่ความเห็นทางกฎหมาย ทนายตัดสิน):**
+- เครื่องหมาย DINOTRAK/DINOTRACK ที่เคยจดทั้งหมด **ตายแล้ว** (1996, 2006) และคนละจำพวก → ไม่พบทะเบียนที่ยังมีผลขวางชื่อ (เท่าที่ค้น WIPO; ไทย/EU/USPTO ยังไม่ครบ)
+- จุดที่ต้องให้ทนายดู 3 จุด: (1) **DinoTracker** ของ Universal/Jurassic World = แอป AR ไดโนเสาร์ ประเภทเดียวกับเกมเรา เจ้าของแบรนด์ใหญ่ ชื่อห่างแค่ตัวอักษร "er" → เสี่ยงข้อหาทำให้สับสนมากที่สุด (2) **DINOTRACK** แอป GPS บน Google Play (จำพวก 9/42) ชื่อออกเสียงเหมือนกัน แม้ธุรกิจต่างกันแต่เกมเราก็ใช้ GPS ตามรอย (3) ของเล่น **DinoTrack** จำพวก 28 ถ้าทำสินค้าภายหลัง
+- ชื่อเดิม Dinosaur Play / DinoPlay ชนกับ Universal (โซน Dino Play) โดยตรง → เปลี่ยนมา DinoTrak ถูกทางแล้ว
+- ข้อเสนอ: ใช้ DinoTrak ต่อ **แต่** (ก) ยื่นจดในไทยเร็ว จำพวก 9 + 41 พร้อมโลโก้ (เครื่องหมายรูป+คำแข็งแรงกว่าคำล้วน) (ข) จองโดเมน dinotrak.com + .app ตอนนี้ ค่าปีละราวหลักร้อยบาท ไม่ผูกพันการใช้ชื่อ กันคนอื่นจด → **รอ Kelvin `#dino-domain-buy`** (Kelvin ซื้อเอง แชท/Cowork ห้ามจ่าย) (ค) เตรียมชื่อสำรอง 1–2 ชื่อไว้เผื่อทนายไม่ให้ผ่าน
+- **คำตอบคำถามของ Cowork:** ข้าม DIP ไปทำ USPTO (6 คำ กรอง 9/41/28 LIVE) → EUIPO/TMview → WIPO (dinotrek, dinoplay) ก่อน · DIP ให้ลองแท็บใหม่/หน้าต่างไม่ระบุตัวตนแล้วเข้าหน้าค้นหาอีกครั้ง ถ้าป๊อปอัป ThaiD ยังขึ้น Kelvin ปิดเองหรือค้นเองในหน้านั้น (ห้าม Cowork ล็อกอิน ThaiD)
+
+## 6c) คำสั่ง Cowork: จองโดเมน dinotrak.com + dinotrak.app (Kelvin อนุมัติ `#dino-domain-buy` 23 ต.ค. 23:55)
+
+```
+งาน: จองโดเมน dinotrak.com และ dinotrak.app ใน Cloudflare Registrar (บัญชี Cloudflare เดียวกับ rrevx.com) — เปิดใน Chrome
+กติกา: ห้ามพิมพ์รหัสผ่าน/2FA/บัตรแทน Kelvin (หน้าล็อกอินหรือหน้าจ่ายเงิน = หยุดให้ Kelvin ทำเอง) · ห้ามกดยืนยันการซื้อ · ห้ามเปิด auto-renew/ปิดอะไรนอกจากที่สั่ง · เมนูไม่ตรง ถ่ายภาพหน้าจอแล้วถาม
+
+1. เปิด https://dash.cloudflare.com → ถ้ายังไม่ล็อกอิน หยุดให้ Kelvin ล็อกอินเอง
+2. เมนูซ้าย Domain Registration → Register Domains
+3. ค้น dinotrak.com → ถ่ายภาพหน้าจอผล (ว่าง/ราคา/เป็น premium หรือไม่) · ค้น dinotrak.app → ถ่ายภาพหน้าจอ
+   - .com ปกติราวปีละ 10–11 USD · .app ราวปีละ 14–15 USD (Cloudflare ขายราคาทุน) · ถ้าราคาสูงผิดปกติ (premium) ให้หยุดถาม ไม่ต้องใส่ตะกร้า
+4. ใส่ทั้งสองโดเมนในตะกร้า เลือก 1 ปี · ตรวจว่า WHOIS redaction เปิด (ค่าเริ่มต้น) · ถ่ายภาพหน้าจอตะกร้าพร้อมราคารวม
+5. หยุดที่หน้าชำระเงิน → Kelvin กดจ่ายเอง
+6. หลังจ่าย: ถ่ายภาพหน้าจอรายการโดเมนที่ได้ · ยังไม่ต้องตั้ง DNS (เกมยังอยู่ที่ rrevx.com/dino/)
+7. รายงานกลับ #dino-domain-done พร้อมภาพหน้าจอและราคาที่จ่ายจริง
+ถ้า Cloudflare Registrar ไม่มี .app หรือหน้าไม่ตรง → ถ่ายภาพหน้าจอแล้วถาม (ทางเลือกสำรอง: Google Domains ปิดแล้ว ใช้ Porkbun/Namecheap ได้ แต่ต้อง Kelvin ตัดสินใจก่อน)
+```
+
+## 6d) คำสั่ง Cowork: ให้ dinotrak.com พาไปหน้าเกม (Kelvin ซื้อโดเมนใน Cloudflare แล้ว 24 ต.ค. 2569 · ตอนนี้เปิดแล้วขึ้น DNS_PROBE_FINISHED_NXDOMAIN เพราะยังไม่มีระเบียน DNS)
+
+**✅ เสร็จแล้ว 24 ต.ค. (`#dino-domain-ok`, Cowork ตั้งให้):** ตรวจด้วย `net.http_get` จาก Supabase: `https://dinotrak.com/` → `https://rrevx.com/dino/` · `https://www.dinotrak.com/?ref=test` → `https://rrevx.com/dino/?ref=test` (ส่ง query ต่อ) · `http://dinotrak.com/x` → ถึงหน้าเกม · `https://dinotrak.app/` → `https://rrevx.com/dino/` (dinotrak.app ใช้ NS Cloudflare เดียวกัน) · ทุกทางได้หน้าเกม 200 · ยังไม่ได้ยืนยันว่าเป็น 302 (pg_net ตามลิงก์ให้เอง ไม่เห็นรหัสสถานะกลางทาง) — ถ้าจะย้ายเกมไป dinotrak.app เต็มตัว (dino-26) ต้องลบ Redirect Rule ของ .app ก่อน
+
+ขั้นนี้ = ทางลัด: dinotrak.com → ส่งต่อ (302) ไป https://rrevx.com/dino/ · ย้ายเกมไปอยู่บน dinotrak.com เต็มตัว (Q13) ทำทีหลัง เพราะต้องเพิ่มโดเมนใน Google OAuth + Supabase Auth + CORS ของเซิร์ฟเวอร์เกม/แผนที่ และผู้เล่นต้องล็อกอินใหม่
+
+```
+งาน: ตั้ง dinotrak.com (และ www) ให้ส่งต่อไป https://rrevx.com/dino/ — เปิดใน Chrome (Claude in Chrome)
+กติกา: ห้ามพิมพ์รหัสผ่าน/2FA แทน Kelvin (หน้าล็อกอิน = หยุดให้ Kelvin ทำเอง) · ห้ามจ่ายเงิน ห้ามเปลี่ยน nameserver / SSL / Workers / โดเมนอื่น · เมนูไม่ตรง ถ่ายภาพหน้าจอแล้วถาม อย่าเดา
+
+1. เปิด https://dash.cloudflare.com → ถ้ายังไม่ล็อกอิน หยุดให้ Kelvin ล็อกอินเอง → เลือกโดเมน dinotrak.com
+2. DNS → Records → Add record: Type = A · Name = @ · IPv4 address = 192.0.2.1 · Proxy status = Proxied (เมฆสีส้ม) → Save
+   (192.0.2.1 เป็นที่อยู่ว่าง Cloudflare ส่งต่อให้เองก่อนถึงเซิร์ฟเวอร์ — วิธีมาตรฐานของ Cloudflare สำหรับโดเมนที่ใช้ส่งต่ออย่างเดียว)
+3. Add record: Type = CNAME · Name = www · Target = dinotrak.com · Proxied → Save · ถ่ายภาพหน้าจอรายการ DNS
+4. Rules → Redirect Rules (หรือ Rules → Overview → Create rule → Redirect Rule) → Create rule
+   - Rule name: to-game
+   - If incoming requests match: All incoming requests
+   - Then: Type = Static · URL = https://rrevx.com/dino/ · Status code = 302 · ติ๊ก Preserve query string
+   - Deploy → ถ่ายภาพหน้าจอ
+5. ถ้าซื้อ dinotrak.app ด้วย: ทำข้อ 2–4 ซ้ำกับ dinotrak.app (Target ของ www = dinotrak.app)
+6. รอ 1–5 นาที เปิด https://dinotrak.com และ https://www.dinotrak.com ในมือถือ → ต้องเด้งไปหน้าเกม rrevx.com/dino/ → ถ่ายภาพหน้าจอ
+7. รายงานกลับ #dino-domain-ok พร้อมภาพหน้าจอ
+```
+
+## 7) คำสั่ง Cowork: ตรวจล็อกอินหน้าเกม (เกณฑ์ผ่าน P0 ข้อสุดท้าย · 23 ต.ค. 2569)
+
+```
+งาน: ตรวจว่าหน้าเกม DinoTrak ล็อกอิน Google แล้วคุยกับเซิร์ฟเวอร์เกมได้ (เปิดใน Chrome ที่ Kelvin ล็อกอิน Google อยู่แล้ว)
+กติกา: ห้ามพิมพ์รหัสผ่าน/2FA แทน Kelvin (ถ้าหน้า Google ขอรหัส หยุดให้ Kelvin ทำเอง) · ห้ามกดอะไรนอกหน้านี้ · ไม่ตรงกับที่บอก ถ่ายภาพหน้าจอแล้วถาม
+
+1. เปิด https://rrevx.com/dino/
+2. ถ้าเห็นปุ่ม "เข้าสู่ระบบด้วย Google" (หรือปุ่ม Google สีขาว) ให้กด แล้วเลือกบัญชี Google ของ Kelvin · ถ้าไม่เห็นปุ่ม = ล็อกอินอยู่แล้ว ข้ามไปข้อ 3
+3. รอจนหน้าแสดงกล่อง "พร้อมเล่น" มี "รหัสผู้เล่น" 8 ตัว และ "เริ่มเล่นเมื่อ" วันที่วันนี้ · บรรทัดล่างต้องเป็น "เซิร์ฟเวอร์เกม: พร้อม"
+4. ถ่ายภาพหน้าจอทั้งหน้า
+5. ถ้าขึ้นสีแดง "เชื่อมต่อเซิร์ฟเวอร์เกมไม่ได้" ให้กด "ลองใหม่" 1 ครั้ง · ยังแดงอยู่ → ถ่ายภาพหน้าจอ แล้วเปิด Chrome › เมนู ⋮ › เครื่องมือเพิ่มเติม › เครื่องมือสำหรับนักพัฒนา › แท็บ Console ถ่ายภาพข้อความสีแดง
+6. รายงานกลับด้วย #dino-login พร้อมภาพหน้าจอ (ไม่ต้องพิมพ์รหัสผู้เล่น)
+```
+
+## รับมอบงาน FB จากแชท FB (Kelvin สั่ง 24 ต.ค. 2569 "ส่งมอบงานของ dinotrak ทั้งหมดให้ dinotrak รับหน้าที่ต่อ")
+- **ผู้รับงานหัวข้อนี้ = แชท dino-post** (Kelvin สั่งแชท "Dinotrak Post" 24 ต.ค. ~22:40 "รับหน้าที่โพสต์ dinotrak ทุก channel … ดึงงานของ dinotrak จากแชท FB มาที่แชทนี้") · สถานะ/แผน 7 วัน/คำสั่ง Cowork = `docs/handover-dino-post.md` · งานค้างข้อ (1) = `dino-post-07`
+- **เพจ** DinoTrak ไดโนแทร็ก - เกมตามรอยไดโนเสาร์ · id `61595853688992` · https://www.facebook.com/profile.php?id=61595853688992 · ผู้ดูแล = โปรไฟล์ Kelvin (Wanchalerm Langkawiket) · หมวด Video Game · bio มี "อยู่ระหว่างทดสอบ ยังไม่เปิดให้บริการจริง" · ไม่มีเว็บไซต์/ปุ่ม Action (POSTING.md ห้ามลิงก์ rrevx.com/dino) · ไม่เชื่อม WhatsApp · ไม่ได้เชิญเพื่อน
+- **รูปโปรไฟล์** = `docs/dino/brand/dinotrak-profile-1080.png` · **ปก** = `DinoTrak-Facebook-cover-1640x924.jpg` (DinoTrak Media) ตำแหน่งกึ่งกลาง — เปลี่ยนแล้ว 24 ต.ค. ~22:xx
+- **Reel ตั้งเวลา อา. 25 ต.ค. 19:30** (Planner, Asia/Bangkok) · คลิป `DinoTrak-Rift-Reels-9x16-15s.mp4` + ปก `DinoTrak-Rift-cover-Reels.jpg` · ข้อความ POSTING.md ส่วน Reels ตรงตัว · `marketing_log` #116 campaign `dino_rift_clip` (post_url ว่าง)
+- **งานค้างที่ส่งมอบ:** (1) หลัง 25 ต.ค. 19:30 ตรวจ Reel ขึ้นจริง → UPDATE `marketing_log` id 116 ใส่ post_url + note (ห้าม DELETE) (2) โพสต์เพจต่อ ๆ ไปตั้งเวลาใน Planner ล่วงหน้า (กติกาโพสต์เพจของ rrevx) และให้ Kelvin สั่งตรงทีละโพสต์ (3) ห้าม boost/โฆษณา · ห้ามตอบคอมเมนต์แทน Kelvin · ทุกโพสต์ต้องบอกว่าเกม Roblox อยู่ระหว่างพัฒนา
+- **เครื่องมือ:** งานบนเพจต้องใช้ Claude in Chrome ในเครื่อง LAPTOP-SSERTCKU ของ Kelvin (ล็อกอิน FB อยู่) — session บนคลาวด์ควบคุม Chrome เครื่องนี้ไม่ได้ ถ้าทำไม่ได้ให้เขียนคำสั่ง Cowork ตามกฎกลาง
+- **วิธีที่ใช้ได้ (จากแชท FB):** สลับตัวตน = เมนูบัญชีขวาบน → "Switch to DinoTrak…" (ทำเสร็จสลับกลับโปรไฟล์ Kelvin) · Reel = "What's on your mind?" → พิมพ์ข้อความ → `file_upload` mp4 ที่ input Photo/video ใน dialog → Next → Next → Reel settings: ปุ่ม Edit ที่ภาพย่อ (คลิกด้วย ref) → input `accept=".png,.jpg,.jpeg"` ใน dialog (ใส่ aria-label ด้วย JS แล้ว find) → Save → Scheduling options → วันที่/เวลา → Schedule for later → Schedule → ตรวจ Planner · ⚠️ hashtag ตัวสุดท้ายโดน autocomplete (`#Roblox`→`#robloxfyp`) → พิมพ์เว้นวรรคต่อท้าย · ⚠️ ปุ่มรูปโปรไฟล์บางปุ่มเปิด "New note" (สาธารณะ) → ปิดทิ้ง ใช้คลิกที่รูป → "Choose profile picture" · ปก = input file ที่อยู่ก่อนปุ่ม "Edit cover photo" (อย่ากด "Upload photo" จะเปิดหน้าต่างเลือกไฟล์ของ Windows)

@@ -1,0 +1,91 @@
+# DinoTrak zones (DT-26/27): where rifts may open and each place's habitat, from OpenStreetMap (Geofabrik Thailand + Laos,
+# the same extracts as the map tiles) → worker/zones/build_zones.py → D1 rrevx-dino (zones/load_d1.py).
+# Also the ancient traces (DT-30): public places from D1 rrevx-places (the places workflow's live load, 27th) + the fossil sites
+# (zones/fossil_sites.json) → D1 rrevx-dino trace_<time> (zones/load_traces.py).
+# Monthly after the map tiles (4th). Nothing is committed and Pages is not rebuilt. A failed run leaves the live zones as
+# they were (the Worker reads config.zones_table, switched only after the row count checks out).
+# Secret: CLOUDFLARE_API_TOKEN (the same one api.yml deploys with). Missing = build + report only.
+name: DinoTrak zones (OSM → D1)
+
+on:
+  schedule:
+    - cron: '23 20 5 * *' # 6th of every month, 03:23 Bangkok
+  workflow_dispatch:
+    inputs:
+      load:
+        description: Load into D1 rrevx-dino (otherwise build + report only)
+        type: boolean
+        default: true
+      zones:
+        description: Rebuild the zones from OpenStreetMap (off = traces only)
+        type: boolean
+        default: true
+
+concurrency: { group: dino-zones, cancel-in-progress: false }
+permissions: { contents: read }
+
+jobs:
+  zones:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+          pip install -q h3==4.1.2
+          npm ci --no-audit --no-fund >/dev/null
+      - name: Download Thailand + Laos (Geofabrik)
+        if: github.event_name == 'schedule' || inputs.zones
+        run: |
+          mkdir -p data
+          for c in thailand laos; do
+            curl -fsSL --retry 3 -o "data/$c.osm.pbf" "https://download.geofabrik.de/asia/$c-latest.osm.pbf"
+            curl -fsSL --retry 3 -o "data/$c.md5" "https://download.geofabrik.de/asia/$c-latest.osm.pbf.md5"
+            (cd data && echo "$(cut -d' ' -f1 $c.md5)  $c.osm.pbf" | md5sum -c -)
+          done
+          osmium merge data/thailand.osm.pbf data/laos.osm.pbf -o data/th-la.osm.pbf --overwrite
+          ls -la data
+      - name: Filter + export (only what build_zones.py reads)
+        if: github.event_name == 'schedule' || inputs.zones
+        run: |
+          osmium tags-filter data/th-la.osm.pbf \
+            w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link \
+            w/railway=rail,light_rail,narrow_gauge w/waterway=river,canal,riverbank \
+            nwr/amenity=school,kindergarten,hospital,grave_yard,prison,fuel,marketplace \
+            nwr/landuse=cemetery,military,reservoir,basin,forest,orchard,farmland,meadow,grass,retail \
+            nwr/military nwr/aeroway=aerodrome nwr/power=plant,substation nwr/access=private \
+            nwr/natural=water,wood,grassland,scrub,heath,peak \
+            nwr/leisure=park,pitch,golf_course,recreation_ground nwr/shop=mall,department_store \
+            -o data/zones.osm.pbf --overwrite
+          osmium export data/zones.osm.pbf -f geojsonseq -o data/zones.geojsonseq --overwrite
+          ls -la data/zones.*
+      - name: Build
+        if: github.event_name == 'schedule' || inputs.zones
+        run: |
+          python3 zones/build_zones.py data/zones.geojsonseq out
+          ls -la out
+          { echo '### DinoTrak zones'; echo '```'; cat out/report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Load into D1 rrevx-dino
+        if: (github.event_name == 'schedule' || inputs.load) && (github.event_name == 'schedule' || inputs.zones) && env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          node scripts/set-d1-ids.mjs
+          python3 zones/load_d1.py out/zones.jsonl --remote --min-rows 5000
+      - name: Ancient traces (rrevx-places → rrevx-dino)
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          node scripts/set-d1-ids.mjs zones/places/wrangler.toml
+          mkdir -p out
+          python3 zones/load_traces.py export out/traces.jsonl | tail -3 | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/set-d1-ids.mjs
+          if [ "${{ github.event_name }}" = schedule ] || [ "${{ inputs.load }}" = true ]; then
+            python3 zones/load_traces.py load out/traces.jsonl --remote --min-rows 20000
+          else echo "not loaded (load = false)"; fi

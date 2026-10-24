@@ -1,0 +1,23 @@
+{
+  "name": "rrevx-dino-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "check": "tsc --noEmit",
+    "test": "node test/run.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261008.1",
+    "@supabase/supabase-js": "2.45.4",
+    "maplibre-gl": "^4.7.1",
+    "playwright-core": "1.56.1",
+    "three": "^0.149.0",
+    "typescript": "^5.6.0",
+    "wrangler": "4.149.0"
+  },
+  "dependencies": {
+    "h3-js": "^4.1.0"
+  }
+}

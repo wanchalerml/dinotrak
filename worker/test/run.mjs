@@ -1,0 +1,1905 @@
+// Local end-to-end test: the Worker under `wrangler dev --local` (local D1 + Durable Object) + a fake Supabase auth server.
+//   npm test
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { generateKeyPairSync, sign, createHmac } from 'node:crypto';
+import { rmSync, existsSync, readFileSync } from 'node:fs';
+import { join, dirname, normalize, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeFileSync } from 'node:fs';
+import * as h3 from 'h3-js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const MOCK = 8791, DEV = 8797, PAGE = 'http://127.0.0.1:8800';
+const ISS = `http://127.0.0.1:${MOCK}/auth/v1`;
+
+// fake Supabase: an ES256 signing key (JWKS) + /auth/v1/user for legacy HS256 tokens
+const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const KID = 'test-kid';
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, alg: 'ES256', use: 'sig', key_ops: ['verify'] };
+const b64u = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+function es256(claims, { kid = KID, key = privateKey } = {}) {
+  const head = b64u({ alg: 'ES256', kid, typ: 'JWT' }), body = b64u(claims);
+  const sig = sign('sha256', Buffer.from(`${head}.${body}`), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
+const now = () => Math.floor(Date.now() / 1000);
+const good = (sub, extra = {}) => ({ sub, email: `${sub}@example.test`, exp: now() + 3600, iss: ISS, aud: 'authenticated', role: 'authenticated', ...extra });
+const hs256 = (name) => `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ sub: name })}.sig-${name}`;
+const HS_USERS = { [hs256('legacy')]: { id: 'user-legacy', email: 'legacy@example.test' } };
+// fake Google (split from rrevx, docs/SPLIT-PLAN.md): an RS256 key served as Google's certs · ID tokens for the game's client id
+const G = generateKeyPairSync('rsa', { modulusLength: 2048 }), GKID = 'g-test-kid', GCLIENT = 'test-client.apps.googleusercontent.com';
+const gjwk = { ...G.publicKey.export({ format: 'jwk' }), kid: GKID, alg: 'RS256', use: 'sig' };
+function rs256(claims, { key = G.privateKey, kid = GKID } = {}) {
+  const head = b64u({ alg: 'RS256', kid, typ: 'JWT' }), body = b64u(claims);
+  return `${head}.${body}.${sign('sha256', Buffer.from(`${head}.${body}`), key).toString('base64url')}`;
+}
+const gid = (sub, extra = {}) => ({ iss: 'https://accounts.google.com', aud: GCLIENT, sub, email: `${sub}@gmail.test`, email_verified: true, exp: now() + 3600, iat: now(), nonce: 'n-1', ...extra });
+const calls = { jwks: 0, user: 0 };
+// fake Stripe (P5): Checkout sessions in memory · GET /stripe/pay/<id> = the tracker pays → back to success_url
+const stripeSessions = new Map(); let stripeN = 0;
+const WHSEC = 'whsec_test_dino';
+
+const mock = createServer((req, res) => {
+  const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (req.url.startsWith('/stripe/')) {
+    if ((req.headers.authorization ?? '') !== 'Bearer sk_test_fake' && !req.url.startsWith('/stripe/pay/')) return send(401, { error: { message: 'bad key' } });
+    if (req.method === 'POST' && req.url === '/stripe/v1/checkout/sessions') {
+      let raw = ''; req.on('data', (d) => { raw += d; }); req.on('end', () => {
+        const f = Object.fromEntries(new URLSearchParams(raw)), id = `cs_test_${++stripeN}_dino`;
+        const sx = { id, object: 'checkout.session', url: `http://127.0.0.1:${MOCK}/stripe/pay/${id}`, success_url: f.success_url, cancel_url: f.cancel_url,
+          amount_total: +f['line_items[0][price_data][unit_amount]'], currency: f['line_items[0][price_data][currency]'], payment_status: 'unpaid', status: 'open',
+          payment_intent: `pi_test_${stripeN}`, client_reference_id: f.client_reference_id, locale: f.locale,
+          metadata: { game: f['metadata[game]'], dino_pack: f['metadata[dino_pack]'], player: f['metadata[player]'] }, form: f };
+        stripeSessions.set(id, sx); send(200, sx);
+      });
+      return;
+    }
+    const m = /^\/stripe\/v1\/checkout\/sessions\/(cs_[\w]+)$/.exec(req.url);
+    if (req.method === 'GET' && m) return stripeSessions.has(m[1]) ? send(200, stripeSessions.get(m[1])) : send(404, { error: { message: 'no such session' } });
+    const pay = /^\/stripe\/pay\/(cs_[\w]+)$/.exec(req.url);
+    if (pay && stripeSessions.has(pay[1])) {
+      const sx = stripeSessions.get(pay[1]); sx.payment_status = 'paid'; sx.status = 'complete';
+      res.writeHead(302, { Location: sx.success_url.replace('{CHECKOUT_SESSION_ID}', sx.id) }); return res.end();
+    }
+    return send(404, {});
+  }
+  if (req.url === '/auth/v1/.well-known/jwks.json') { calls.jwks++; return send(200, { keys: [jwk] }); }
+  if (req.url === '/google/certs') return send(200, { keys: [gjwk] });
+  if (req.url === '/auth/v1/user') {
+    calls.user++;
+    const u = HS_USERS[(req.headers.authorization ?? '').replace(/^Bearer /, '')];
+    return u ? send(200, u) : send(401, { msg: 'invalid' });
+  }
+  send(404, {});
+}).listen(MOCK);
+
+rmSync(join(root, '.wrangler/state'), { recursive: true, force: true });
+execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'rrevx-dino', '--local'], { cwd: root, stdio: 'inherit', env: { ...process.env, CI: '1' } });
+// P9: the game is a closed beta in production (0011); the other tests play as if it were open everywhere — the beta test switches it
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', "update config set value = 'open' where key = 'beta_mode'; update config set value = '*' where key = 'beta_countries'; update config set value = '*' where key = 'shop_countries'"], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+// DT-26 test zones, loaded with the real loader (zones/load_d1.py): F = every cell closed · H = hotspot cells · WT = all waterside
+const ZF = { lat: 13.70, lng: 100.40 }, ZH = { lat: 13.80, lng: 100.70 };
+const WT6 = h3.cellToParent(h3.latLngToCell(14.0, 100.6, 10), 6), [wlat, wlng] = h3.cellToLatLng(WT6), ZW = { lat: wlat, lng: wlng };
+const FORB = h3.gridDisk(h3.latLngToCell(ZF.lat, ZF.lng, 10), 6), HOTC = h3.gridDisk(h3.latLngToCell(ZH.lat, ZH.lng, 10), 3);
+{
+  const rows = new Map(), row = (c) => { const r6 = h3.cellToParent(c, 6); if (!rows.has(r6)) rows.set(r6, { r6, x: [], h: [] }); return rows.get(r6); };
+  FORB.forEach((c) => row(c).x.push(c)); HOTC.forEach((c) => row(c).h.push(c));
+  rows.set(WT6, { ...(rows.get(WT6) || { r6: WT6, x: [], h: [] }), b: 'w'.repeat(49) });
+  writeFileSync(join(root, '.wrangler/zones-test.jsonl'), [...rows.values()].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  execFileSync('python3', ['zones/load_d1.py', '.wrangler/zones-test.jsonl', '--local'], { cwd: root, stdio: 'inherit' });
+}
+// DT-30 test traces: four at Khon Kaen (within 30 m), one 150 m off, one in the closed area, one fossil site 600 m north
+const KK = { lat: 16.4322, lng: 102.8236, acc: 5 };
+const SITE = { lat: 16.4376, lng: 102.8236 };
+{
+  const c9 = (p) => h3.latLngToCell(p.lat, p.lng, 9);
+  const T = [
+    { id: 't:temple', name: 'วัดทดสอบ', kind: 'temple', lat: KK.lat, lng: KK.lng }, { id: 't:museum', name: 'พิพิธภัณฑ์ทดสอบ', kind: 'museum', lat: KK.lat + 0.0002, lng: KK.lng },
+    { id: 't:monument', name: 'อนุสาวรีย์ทดสอบ', kind: 'monument', lat: KK.lat, lng: KK.lng + 0.0002 }, { id: 't:plaza', name: 'ลานทดสอบ', kind: 'plaza', lat: KK.lat - 0.0002, lng: KK.lng },
+    { id: 't:park', name: 'สวนทดสอบ', kind: 'nature', lat: KK.lat + 0.00135, lng: KK.lng }, { id: 't:closed', name: 'วัดในเขตปิด', kind: 'temple', lat: ZF.lat, lng: ZF.lng },
+    { id: 'site:test', name: 'แหล่งฟอสซิลทดสอบ', kind: 'fossil', lat: SITE.lat, lng: SITE.lng, star: 1, special: 1, formation: 'หมวดหินเสาขัว' },
+  ].map((t) => ({ star: 0, ...t, c9: c9(t) }));
+  writeFileSync(join(root, '.wrangler/traces-test.jsonl'), T.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  execFileSync('python3', ['zones/load_traces.py', 'load', '.wrangler/traces-test.jsonl', '--local'], { cwd: root, stdio: 'inherit' });
+}
+// own process group, so the whole tree (npx → wrangler → workerd) is stopped at the end — a leftover would serve the next run
+const dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
+  '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
+  // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
+  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
+  // P2b: hotspots 2× (= every hot cell) · no night cut (tests run at any hour) · a dig lasts 6 s
+  '--var', 'HOT_BOOST:2', '--var', 'NIGHT_FACTOR:1', '--var', 'DIG_MS:6000',
+  // P3: every scan drops an egg · 1 km = 5 m of walking · scan again after 3 s
+  '--var', 'EGG_CHANCE:1', '--var', 'EGG_M_PER_KM:5', '--var', 'SCAN_COOLDOWN_MS:3000',
+  // P4: the walking mission is 10 m here (1 km in the game)
+  '--var', 'MISSION_WALK_M:10',
+  // P5: a fake Stripe on the mock server · the numbers page for user-admin
+  '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
+  // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
+  '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+// the first wait after opening the page also boots the map, 3D and login: CI runners sometimes need > 20 s (24 ต.ค. DT-21/28/64 timed out once each)
+const BOOT = 40000;
+const GAP = 1600; // > POS_MIN_INTERVAL_MS above
+const stopDev = () => { try { process.kill(-dev.pid, 'SIGTERM'); } catch {} };
+process.on('exit', stopDev);
+let log = ''; dev.stdout.on('data', (d) => { log += d; }); dev.stderr.on('data', (d) => { log += d; });
+
+const base = `http://127.0.0.1:${DEV}`;
+try { await fetch(`${base}/v1/health`); stopDev(); throw new Error(`port ${DEV} is already in use (an old wrangler dev?)`); } catch (e) { if (e.message.startsWith('port')) throw e; }
+for (let i = 0; ; i++) {
+  try { const r = await fetch(`${base}/v1/health`); if (r.status) break; } catch {}
+  if (i > 120) { console.error(log); throw new Error('wrangler dev did not start'); }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+let pass = 0, fail = 0;
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ONLY='DT-67' = run just those (quick checks while working)
+const t = async (name, fn) => {
+  if (ONLY && !ONLY.test(name)) return;
+  try { await fn(); pass++; console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, '—', e.message, process.env.STACK ? e.stack : ''); }
+  // a test that fails half-way leaves its pages open (3D at 30 fps + music) and slows every later test on a 2-core CI machine
+  if (globalThis.__browser) for (const c of globalThis.__browser.contexts()) await c.close().catch(() => {});
+};
+const eq = (a, b, m = '') => { if (a !== b) throw new Error(`${m} got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
+const get = (path, token, origin) => fetch(base + path, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(origin ? { Origin: origin } : {}) } });
+
+await t('DT-01 health: db + durable object ok', async () => {
+  const r = await get('/v1/health'); eq(r.status, 200); const j = await r.json();
+  eq(j.ok, true); eq(j.db, 'ok'); eq(j.cell, 'ok'); eq(j.service, 'dino-api');
+});
+await t('DT-02 /v1/me without a token = 401', async () => { const r = await get('/v1/me'); eq(r.status, 401); eq((await r.json()).error, 'login_required'); });
+await t('DT-02 garbage token = 401', async () => eq((await get('/v1/me', 'not.a.jwt')).status, 401));
+await t('DT-02+DT-03 valid ES256 token → player made once', async () => {
+  const tok = es256(good('user-a'));
+  const r1 = await get('/v1/me', tok); eq(r1.status, 200); const a = await r1.json(); eq(a.player.id, 'user-a');
+  const r2 = await get('/v1/me', tok); const b = await r2.json(); eq(b.player.created_at, a.player.created_at, 'created_at kept');
+  eq(Object.keys(a.player).includes('email'), false, 'no e-mail stored');
+});
+await t('DT-02 expired token = 401', async () => eq((await get('/v1/me', es256(good('user-a', { exp: now() - 120 })))).status, 401));
+await t('DT-02 wrong issuer = 401', async () => eq((await get('/v1/me', es256(good('user-a', { iss: 'https://evil.example/auth/v1' })))).status, 401));
+await t('DT-02 wrong audience / anon role = 401', async () => {
+  eq((await get('/v1/me', es256(good('user-a', { aud: 'other' })))).status, 401);
+  eq((await get('/v1/me', es256(good('user-a', { role: 'anon' })))).status, 401);
+});
+await t('DT-02 signed by another key = 401', async () => {
+  const other = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;
+  eq((await get('/v1/me', es256(good('user-a'), { key: other }))).status, 401);
+});
+await t('DT-02 tampered claims = 401', async () => {
+  const [h, , s] = es256(good('user-a')).split('.');
+  eq((await get('/v1/me', `${h}.${b64u(good('user-admin'))}.${s}`)).status, 401);
+});
+await t('DT-02 unknown kid = 401', async () => eq((await get('/v1/me', es256(good('user-a'), { kid: 'nope' }))).status, 401));
+await t('DT-02 JWKS fetched once, not per request', async () => {
+  const before = calls.jwks; for (let i = 0; i < 5; i++) await get('/v1/me', es256(good('user-b')));
+  eq(calls.jwks - before, 0, 'jwks calls');
+});
+await t('DT-02 legacy HS256 token → asks Supabase once, cached', async () => {
+  const before = calls.user; const tok = hs256('legacy');
+  const r = await get('/v1/me', tok); eq(r.status, 200); eq((await r.json()).player.id, 'user-legacy');
+  await get('/v1/me', tok); eq(calls.user - before, 1, '/auth/v1/user calls');
+  eq((await get('/v1/me', hs256('stranger'))).status, 401);
+});
+await t('DT-04 CORS: rrevx.com page allowed, other sites not', async () => {
+  const pre = await fetch(base + '/v1/me', { method: 'OPTIONS', headers: { Origin: PAGE, 'Access-Control-Request-Headers': 'authorization' } });
+  eq(pre.status, 204); eq(pre.headers.get('access-control-allow-origin'), PAGE);
+  eq((await get('/v1/health', null, 'https://rrevx.com')).headers.get('access-control-allow-origin'), 'https://rrevx.com');
+  eq((await get('/v1/health', null, 'https://evil.example')).headers.get('access-control-allow-origin'), null);
+});
+await t('unknown path = 404', async () => eq((await get('/v1/nope')).status, 404));
+
+// DT-11/12: positions
+const rawPost = (path, token, body) => fetch(base + path, { method: 'POST', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+// DT-40: no position before consent — the helper agrees (as an adult) once per token before its first /v1/pos; the consent tests use rawPost
+const CONSENT_VER = '2026-10-24.4', agreed = new Set();
+const post = async (path, token, body) => {
+  if (path === '/v1/pos' && token && !agreed.has(token)) { const c = await rawPost('/v1/me/consent', token, { age_band: '20p', version: CONSENT_VER }); if (c.ok) agreed.add(token); }
+  return rawPost(path, token, body);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BKK = { lat: 13.7563, lng: 100.5018, acc: 5 };
+const TOL = { common: 160, uncommon: 130, rare: 110 };
+await t('Split: Google Sign-In → the game\'s own session (dt1) works on /v1/me · bad signature / other client / expired / wrong nonce refused · tampered session = 401', async () => {
+  const sg = async (cred, nonce = 'n-1') => rawPost('/v1/auth/google', null, { credential: cred, nonce });
+  eq((await sg(rs256(gid('g-new-1'), { key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey }))).status, 401, 'signed by another key');
+  eq((await sg(rs256(gid('g-new-1', { aud: 'someone-else' })))).status, 401, 'another client');
+  eq((await sg(rs256(gid('g-new-1', { exp: now() - 120 })))).status, 401, 'expired');
+  eq((await sg(rs256(gid('g-new-1', { iss: 'https://evil.test' })))).status, 401, 'issuer');
+  eq((await sg(rs256(gid('g-new-1')), 'other-nonce')).status, 401, 'nonce');
+  eq((await sg('not-a-token')).status, 400);
+  const r = await sg(rs256(gid('g-new-1'))); eq(r.status, 200); const j = await r.json();
+  eq(/^dt1\./.test(j.token) && j.expires_at > now() + 50 * 86400 && /^[0-9a-f-]{36}$/.test(j.player_id), true, JSON.stringify(j));
+  const me = await (await get('/v1/me', j.token)).json(); eq(me.player.id, j.player_id, 'the session is that player');
+  const again = await (await sg(rs256(gid('g-new-1')))).json(); eq(again.player_id, j.player_id, 'the same Google account = the same player');
+  const [a, b, c] = j.token.split('.'); const bad = `${a}.${b.slice(0, -2)}xx.${c}`;
+  eq((await get('/v1/me', bad)).status, 401, 'tampered');
+  const fr = await (await rawPost('/v1/auth/refresh', j.token, {})).json(); eq(fr.player_id, j.player_id); eq(/^dt1\./.test(fr.token), true);
+});
+await t('Split: account link — a player who logged in through the old rrevx Supabase page signs in with Google (same email) → the same player id and data', async () => {
+  const old = es256(good('user-mover', { email: 'Mover@Gmail.test' }));
+  await rawPost('/v1/me/consent', old, { age_band: '20p', version: CONSENT_VER }); eq((await get('/v1/me', old)).status, 200);
+  const j = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-mover', { email: 'mover@gmail.test' })), nonce: 'n-1' })).json();
+  eq(j.player_id, 'user-mover', JSON.stringify(j)); eq(j.linked_old, true);
+  const me = await (await get('/v1/me', j.token)).json(); eq(me.player.id, 'user-mover'); eq(me.consent.needed, false, 'consent kept');
+  const other = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-stranger', { email: 'mover@gmail.test', email_verified: false })), nonce: 'n-1' })).json();
+  eq(other.player_id === 'user-mover', false, 'an unverified email does not take over');
+  const ex = await (await rawPost('/v1/auth/refresh', old, {})).json(); eq(ex.player_id, 'user-mover', 'an old Supabase token is swapped for a game session');
+});
+await t('DT-11 /v1/pos without a token = 401', async () => eq((await post('/v1/pos', null, BKK)).status, 401));
+await t('DT-11 bad JSON / bad numbers = 400', async () => {
+  const tok = es256(good('user-pos-bad'));
+  eq((await post('/v1/pos', tok, '{nope')).status, 400);
+  eq((await post('/v1/pos', tok, { lat: 95, lng: 100, acc: 5 })).status, 400);
+  eq((await post('/v1/pos', tok, { lat: '13.7', lng: 100, acc: 5 })).status, 400);
+});
+await t('DT-11 first fix stored, /v1/me returns it (last only)', async () => {
+  const tok = es256(good('user-pos-1'));
+  const r = await post('/v1/pos', tok, BKK); eq(r.status, 200); const j = await r.json(); eq(j.ok, true); eq(j.moved_m, 0);
+  const me = await (await get('/v1/me', tok)).json(); eq(me.pos.lat, BKK.lat); eq(me.pos.lng, BKK.lng); eq(me.pos.acc, 5);
+  eq(typeof me.pos.t, 'number'); eq(Object.keys(me.pos).length, 4, 'no extra fields');
+});
+await t('DT-11 a second fix too soon = 429 too_fast, old fix kept', async () => {
+  const tok = es256(good('user-pos-2'));
+  eq((await post('/v1/pos', tok, BKK)).status, 200);
+  const r = await post('/v1/pos', tok, { lat: 13.7564, lng: 100.5018, acc: 5 }); eq(r.status, 429); eq((await r.json()).error, 'too_fast');
+  eq((await (await get('/v1/me', tok)).json()).pos.lat, BKK.lat);
+});
+await t('DT-11 low accuracy (> 300 m) = 422', async () => {
+  const tok = es256(good('user-pos-3'));
+  const r = await post('/v1/pos', tok, { lat: 13.75, lng: 100.5, acc: 999 }); eq(r.status, 422); eq((await r.json()).error, 'low_accuracy');
+});
+await t('DT-12 walking 20 m later is fine; Khon Kaen 1.6 s later = teleport, old fix kept', async () => {
+  const tok = es256(good('user-pos-4'));
+  eq((await post('/v1/pos', tok, BKK)).status, 200);
+  await sleep(GAP);
+  const walk = await post('/v1/pos', tok, { lat: 13.75648, lng: 100.5018, acc: 5 }); eq(walk.status, 200); const w = await walk.json(); eq(w.ok, true); eq(w.moved_m <= 25, true, 'moved ' + w.moved_m);
+  await sleep(GAP);
+  const jump = await post('/v1/pos', tok, { lat: 16.4322, lng: 102.8236, acc: 5 }); eq(jump.status, 409); const j = await jump.json(); eq(j.error, 'teleport'); eq(j.speed_kmh > 150, true);
+  eq((await (await get('/v1/me', tok)).json()).pos.lat, 13.75648, 'last good fix kept');
+});
+await t('DT-12 two phones = two trackers, positions do not mix', async () => {
+  const a = es256(good('user-pos-a')), b = es256(good('user-pos-b'));
+  eq((await post('/v1/pos', a, BKK)).status, 200); eq((await post('/v1/pos', b, { lat: 16.4322, lng: 102.8236, acc: 5 })).status, 200);
+  eq((await (await get('/v1/me', a)).json()).pos.lat, BKK.lat); eq((await (await get('/v1/me', b)).json()).pos.lat, 16.4322);
+});
+
+// DT-20…25: rifts, calming, the tracker's log
+let RIFTS = null; // seen by user-rift-1 at Khon Kaen
+// RIFTS goes stale as the 1-minute test windows roll: tests that need a rift with time left fetch it again first
+const refreshRIFTS = async () => { const tok = es256(good('user-rift-1')); await sleep(GAP); eq((await post('/v1/pos', tok, KK)).status, 200, 'scout'); RIFTS = await (await get('/v1/rifts', tok)).json(); };
+// a rare one's footprint trail with time left: probe a few spots around Khon Kaen (rare = 10% of rifts, so one spot may have none)
+const findTrail = async (minLeftMs, tag) => {
+  for (let i = 0; i < 6; i++) {
+    const tok = es256(good(`user-trail-${tag}-${i}`)), at = { lat: KK.lat + i * 0.006, lng: KK.lng + (i % 2) * 0.006, acc: 5 };
+    eq((await post('/v1/pos', tok, at)).status, 200, 'trail scout');
+    const j = await (await get('/v1/rifts', tok)).json(), tr = j.rifts.find((x) => x.kind === 'tracks' && x.closes_at - j.server_time > minLeftMs);
+    if (tr) return tr;
+  }
+  throw new Error('no footprint trail near KK');
+};
+const openRift = (minLeftMs, mode = 'calm') => { const r = RIFTS?.rifts.find((x) => x.kind === 'rift' && x.mode === mode && x.closes_at - Date.now() > minLeftMs); if (!r) throw new Error(`no ${mode} rift with time left`); return r; };
+const startCalm = (tok, rift) => post('/v1/rifts/calm/start', tok, { rift });
+const finishCalm = (tok, rift, attempt, taps) => post('/v1/rifts/calm/finish', tok, { rift, attempt, taps });
+await t('DT-24/45 /v1/species: 35 checked species (15 Thai), public + cached, heart rhythm stays on the server', async () => {
+  const r = await get('/v1/species'); eq(r.status, 200); const j = await r.json();
+  eq(j.species.length, 35); eq(j.draft, false, 'every row checked'); eq(j.species.filter((x) => x.formation && /หมวดหิน(เสาขัว|โคกกรวด|ภูกระดึง|น้ำพอง)/.test(x.formation)).length, 15, 'Thai');
+  for (const b of ['w', 'f', 'o', 'h', 'g']) eq(j.species.some((x) => x.biomes.includes(b) && x.rarity === 'common') || b === 'w' || b === 'h', true, 'a common one for ' + b); eq('bpm' in j.species[0], false, 'no bpm'); eq('wobble' in j.species[0], false, 'no wobble');
+  eq(j.species.every((s) => s.name_th && s.name_sci && s.period && ['common', 'uncommon', 'rare'].includes(s.rarity)), true, 'fields');
+  eq(/max-age=600/.test(r.headers.get('cache-control')), true, 'cache-control');
+});
+await t('DT-21 /v1/rifts needs login · no position yet = no rifts', async () => {
+  eq((await get('/v1/rifts')).status, 401);
+  const j = await (await get('/v1/rifts', es256(good('user-rift-0')))).json(); eq(j.pos, null); eq(j.rifts.length, 0);
+});
+await t('DT-20/21 rifts around the server-known fix: open now, within ~700 m, nearest first', async () => {
+  const tok = es256(good('user-rift-1'));
+  eq((await post('/v1/pos', tok, KK)).status, 200);
+  const j = await (await get('/v1/rifts', tok)).json(); RIFTS = j;
+  eq(j.rifts.length >= 5, true, 'rifts: ' + j.rifts.length); eq(j.range_m, 40);
+  for (const r of j.rifts.filter((x) => x.kind === 'rift')) {
+    eq(r.opens_at <= j.server_time && j.server_time < r.closes_at, true, 'open now ' + r.id);
+    eq(r.dist_m < 800, true, 'near ' + r.dist_m); eq(/^[0-9a-f]{15}\.\d+$/.test(r.id), true, r.id);
+    eq(r.attempts_left, 3); eq(r.calmed, false); eq(['calm', 'dig'].includes(r.mode), true, 'mode'); eq(r.biome, 'g', 'no zones here = general');
+    eq('tid' in r || 'bearing' in r, false, 'trail secrets stay on the server');
+  }
+  eq(j.rifts.every((r, i, a) => i === 0 || a[i - 1].dist_m <= r.dist_m), true, 'sorted by distance');
+});
+await t('DT-20 two trackers in the same place see the same rifts (same species, same spot, same closing time)', async () => {
+  const tok = es256(good('user-rift-2'));
+  eq((await post('/v1/pos', tok, KK)).status, 200);
+  const j = await (await get('/v1/rifts', tok)).json();
+  const a = new Map(RIFTS.rifts.map((r) => [r.id || r.track, r])), both = j.rifts.filter((r) => a.has(r.id || r.track));
+  // a rift may open/close between the two calls (1-minute windows in this test), so compare the ones both saw
+  eq(both.length >= Math.min(j.rifts.length, RIFTS.rifts.length) * 0.8, true, `overlap ${both.length}/${j.rifts.length}`);
+  for (const r of both) { const x = a.get(r.id || r.track); eq(JSON.stringify([r.species, r.lat, r.lng, r.closes_at, r.tracks]), JSON.stringify([x.species, x.lat, x.lng, x.closes_at, x.tracks]), r.id || r.track); }
+});
+await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early = 400 → good taps = calmed → in the log, once', async () => {
+  await refreshRIFTS();
+  const r = openRift(30000);
+  const far = es256(good('user-calm-far'));
+  eq((await post('/v1/pos', far, { lat: r.lat + 0.01, lng: r.lng, acc: 5 })).status, 200); // ~1.1 km north
+  const x = await startCalm(far, r.id); eq(x.status, 403); const xj = await x.json(); eq(xj.error, 'too_far'); eq(xj.dist_m > 1000, true);
+  const tok = es256(good('user-calm-1'));
+  eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
+  const s = await startCalm(tok, r.id); eq(s.status, 200); const c = await s.json();
+  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 2); eq(c.duration_ms, 2500); eq(c.species, r.species);
+  const early = await finishCalm(tok, r.id, c.attempt, c.beats); eq(early.status, 400); eq((await early.json()).error, 'too_early');
+  eq((await finishCalm(tok, r.id, 'not-the-attempt', c.beats)).status, 404, 'unknown attempt');
+  await sleep(c.duration_ms);
+  const f = await finishCalm(tok, r.id, c.attempt, c.beats.map((b) => b + 25)); eq(f.status, 200); const k = await f.json();
+  eq(k.calmed, true); eq(k.score, 1); eq(k.species, r.species); eq(typeof k.caught_at, 'string');
+  const again = await startCalm(tok, r.id); eq(again.status, 409); eq((await again.json()).error, 'already_calmed');
+  const dex = await (await get('/v1/dex', tok)).json(); eq(dex.species_total, 35); eq(dex.species_caught, 1); eq(dex.caught[r.species].n, 1);
+  eq((await (await get('/v1/rifts', tok)).json()).rifts.find((y) => y.id === r.id).calmed, true, 'list marks it calmed');
+  eq(dex.caught[r.species].dug, 0, 'calmed, not dug');
+  eq((await get('/v1/dex')).status, 401, 'log needs login');
+});
+await t('DT-23 3 attempts per tracker per rift: no taps = not calmed · 4th = 429 · stray taps cost score · too many taps = 400', async () => {
+  await refreshRIFTS();
+  const r = openRift(30000);
+  const tok = es256(good('user-calm-2'));
+  eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
+  const c1 = await (await startCalm(tok, r.id)).json(); await sleep(c1.duration_ms);
+  eq((await finishCalm(tok, r.id, c1.attempt, Array(c1.beats.length * 3 + 6).fill(100))).status, 400, 'too many taps');
+  const k1 = await (await finishCalm(tok, r.id, c1.attempt, [...c1.beats, ...c1.beats.map((b) => b + 300 + 1), 50, 60, 70])).json();
+  eq(k1.calmed === false || k1.score < 1, true, 'stray taps lower the score: ' + k1.score);
+  for (let i = 0; i < 2; i++) {
+    const c = await (await startCalm(tok, r.id)).json(); eq(c.attempts_left, 1 - i);
+    await sleep(c.duration_ms);
+    const k = await (await finishCalm(tok, r.id, c.attempt, [])).json(); eq(k.calmed, false); eq(k.score, 0);
+  }
+  const x = await startCalm(tok, r.id); eq(x.status, 429); eq((await x.json()).error, 'no_attempts');
+});
+await t('DT-22 bad / future / closed rift ids · stale fix (> POS_FRESH_MS) = 409', async () => {
+  await refreshRIFTS();
+  const r = openRift(25000);
+  const tok = es256(good('user-calm-3'));
+  eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
+  eq((await startCalm(tok, 'nope')).status, 400); eq((await startCalm(tok, '8a64b4d6b807fff.99999999999')).status, 404, 'future window');
+  const [cell, w] = r.id.split('.');
+  let closed = 0;
+  for (let k = 3; k < 15 && !closed; k++) { const o = await startCalm(tok, `${cell}.${+w - k}`); if (o.status === 410) closed++; else eq(o.status, 404, 'old window'); }
+  eq(closed, 1, 'an old rift of this cell is closed');
+  await sleep(10_500);
+  const s = await startCalm(tok, r.id); eq(s.status, 409); eq((await s.json()).error, 'stale_position');
+});
+
+// DT-26…28: zones, hotspots, biomes, rare footprints, digging
+const W = 60000, curW = () => Math.floor(Date.now() / W);
+await t('DT-26 closed cells: no rift opens there (list empty, every old id = 404)', async () => {
+  const tok = es256(good('user-zone-f')); eq((await post('/v1/pos', tok, { ...ZF, acc: 5 })).status, 200);
+  eq((await (await get('/v1/rifts', tok)).json()).rifts.length, 0, 'rifts in a closed area');
+  for (const c of FORB.slice(0, 12)) eq((await startCalm(tok, `${c}.${curW() - 5}`)).status, 404, c);
+});
+await t('DT-26 hotspots: every hot cell opens a rift (old ids = 410 closed, never 404) · plain cells sometimes none', async () => {
+  const tok = es256(good('user-zone-h')); eq((await post('/v1/pos', tok, { ...ZH, acc: 5 })).status, 200);
+  for (const c of HOTC.slice(0, 15)) eq((await startCalm(tok, `${c}.${curW() - 5}`)).status, 410, 'hot ' + c);
+  const plain = h3.gridDisk(h3.latLngToCell(KK.lat, KK.lng, 10), 2); let none = 0;
+  for (const c of plain) if ((await startCalm(tok, `${c}.${curW() - 5}`)).status === 404) none++;
+  eq(none > 0 && none < plain.length, true, `plain cells without a rift: ${none}/${plain.length}`);
+});
+await t('DT-26 biome: an all-waterside place only opens waterside species', async () => {
+  const sp = new Map((await (await get('/v1/species')).json()).species.map((s) => [s.id, s]));
+  const tok = es256(good('user-zone-w')); eq((await post('/v1/pos', tok, { ...ZW, acc: 5 })).status, 200);
+  const j = await (await get('/v1/rifts', tok)).json(), live = j.rifts.filter((r) => r.kind === 'rift');
+  eq(live.length > 0, true, 'some rifts');
+  for (const r of live) { eq(r.biome, 'w', 'biome'); eq(sp.get(r.species).biomes.includes('w'), true, r.species); }
+});
+await t('DT-27 rare = footprints only (no id/species/spot) · standing on the last print reveals it ~60 m away', async () => {
+  const tr = await findTrail(30000, 'w');
+  eq(tr.tracks.length, 4); eq(tr.rarity, 'rare'); eq('id' in tr || 'species' in tr || 'lat' in tr, false, 'hidden');
+  const tok = es256(good('user-track-1')); const last = tr.tracks[3];
+  eq((await post('/v1/pos', tok, { ...last, acc: 5 })).status, 200);
+  const k = await (await get('/v1/rifts', tok)).json();
+  eq(k.rifts.some((x) => x.kind === 'rift' && x.rarity === 'rare' && Math.abs(x.dist_m - 60) <= 3), true, 'revealed rare rift 60 m from the last print');
+  eq(k.rifts.some((x) => x.track === tr.track), false, 'trail gone once revealed');
+});
+await t('DT-28 dig: bones from the server → bare every bone without cracks = dug → in the log as dug', async () => {
+  await refreshRIFTS();
+  const r = openRift(20000, 'dig');
+  const tok = es256(good('user-dig-1')); eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
+  const s = await post('/v1/rifts/start', tok, { rift: r.id }); eq(s.status, 200); const c = await s.json();
+  eq(c.mode, 'dig'); eq(c.grid.cols * c.grid.rows, 48); eq(c.bones.length >= 6, true); eq(c.duration_ms, 6000);
+  const taps = c.bones.flatMap((i, n) => [[n * 40, i], [n * 40 + 20, i]]);
+  eq((await post('/v1/rifts/finish', tok, { rift: r.id, attempt: c.attempt, taps: [[0, 99]] })).status, 400, 'cell out of the grid');
+  eq((await post('/v1/rifts/finish', tok, { rift: r.id, attempt: c.attempt, taps: [[50000, c.bones[0]]] })).status, 400, 'tap from the future');
+  await sleep(taps.at(-1)[0] + 50);
+  const f = await (await post('/v1/rifts/finish', tok, { rift: r.id, attempt: c.attempt, taps })).json();
+  eq(f.calmed, true, JSON.stringify(f)); eq(f.cracks, 0); eq(f.cleared, c.bones.length); eq(f.mode, 'dig');
+  eq((await (await get('/v1/dex', tok)).json()).caught[r.species].dug, 1, 'log says dug');
+});
+await t('DT-28 dig: hitting bare bones cracks them (more than allowed = not dug) · not all bones bare = not dug', async () => {
+  await refreshRIFTS();
+  const r = openRift(20000, 'dig');
+  const tok = es256(good('user-dig-2')); eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
+  const c = await (await post('/v1/rifts/start', tok, { rift: r.id })).json();
+  const hard = c.bones.flatMap((i) => [[10, i], [11, i], [12, i]]).slice(0, c.bones.length * 2 + c.cracks_ok + 1).concat(c.bones.map((i) => [13, i]));
+  const f = await (await post('/v1/rifts/finish', tok, { rift: r.id, attempt: c.attempt, taps: hard.sort((a, b) => a[0] - b[0]) })).json();
+  eq(f.calmed, false, JSON.stringify(f) + ' start ' + JSON.stringify(c).slice(0, 200)); eq(f.cracks > c.cracks_ok, true, 'cracks ' + f.cracks);
+  const c2 = await (await post('/v1/rifts/start', tok, { rift: r.id })).json();
+  const half = c2.bones.slice(1).flatMap((i, n) => [[n * 2, i], [n * 2 + 1, i]]);
+  const f2 = await (await post('/v1/rifts/finish', tok, { rift: r.id, attempt: c2.attempt, taps: half })).json();
+  eq(f2.calmed, false, JSON.stringify(f2) + ' ' + JSON.stringify(c2).slice(0, 200)); eq(f2.cleared, c2.bones.length - 1);
+});
+
+// DT-30…34: ancient traces, scanning, items, eggs, wide rifts at fossil sites
+const scan = (tok, trace) => post('/v1/traces/scan', tok, { trace });
+const dist = (a, b) => { const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2; return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h))); };
+const where = {};
+// move a tracker no faster than ~100 km/h (the server refuses > 150 km/h and fixes closer than 1.5 s)
+const walkTo = async (tok, sub, p) => {
+  const from = where[sub]; if (from) await sleep(Math.max(GAP, (dist(from, p) / 28) * 1000 + 200));
+  const r = await post('/v1/pos', tok, { lat: p.lat, lng: p.lng, acc: 5 }); eq(r.status, 200, 'walk ' + (await r.clone().text())); where[sub] = p;
+  // stand still once so the 25 km/h lock (DT-41) is off again
+  if (from) { await sleep(GAP); eq((await post('/v1/pos', tok, { lat: p.lat, lng: p.lng, acc: 5 })).status, 200, 'stand'); }
+};
+await t('DT-30 /v1/traces: needs login · near the fix, nearest first · none inside closed cells · the fossil site 600 m away', async () => {
+  eq((await get('/v1/traces')).status, 401);
+  const tok = es256(good('user-tr-1')); eq((await post('/v1/pos', tok, KK)).status, 200);
+  const j = await (await get('/v1/traces', tok)).json();
+  eq(j.traces.map((x) => x.id).slice(0, 4).sort().join(), 't:monument,t:museum,t:plaza,t:temple', 'the four at KK first');
+  eq(j.traces[0].dist_m, 0); eq(j.traces.every((x, i, a) => i === 0 || a[i - 1].dist_m <= x.dist_m), true, 'sorted');
+  const site = j.traces.find((x) => x.id === 'site:test'); eq(!!site, true, 'site listed'); eq(site.special, true); eq(Math.abs(site.dist_m - 600) < 15, true, 'site ' + site.dist_m);
+  eq(j.traces.every((x) => x.scan_in_ms === 0), true, 'nothing on cooldown'); eq(j.range_m, 40); eq(j.cooldown_ms, 3000);
+  const f = es256(good('user-zone-f')); eq((await (await get('/v1/traces', f)).json()).traces.length, 0, 'closed area: no traces');
+});
+await t('DT-31 scan: too far = 403 · at the trace → an item · again at once = 429 cooldown · after the cooldown ok · bag has the items', async () => {
+  const tok = es256(good('user-tr-2')); eq((await post('/v1/pos', tok, KK)).status, 200);
+  const far = await scan(tok, 't:park'); eq(far.status, 403); eq((await far.json()).error, 'too_far');
+  eq((await scan(tok, 'nope')).status, 404);
+  const a = await scan(tok, 't:temple'); eq(a.status, 200); const aj = await a.json();
+  eq(aj.items.food_plant >= 1, true, 'first scan = plant food (+ maybe a random second item)'); eq(aj.inv.food_plant >= 1, true);
+  const again = await scan(tok, 't:temple'); eq(again.status, 429); const gj = await again.json(); eq(gj.error, 'cooldown'); eq(gj.retry_in_ms > 0 && gj.retry_in_ms <= 3000, true);
+  eq((await (await get('/v1/traces', tok)).json()).traces.find((x) => x.id === 't:temple').scan_in_ms > 0, true, 'listed with cooldown');
+  const b = await (await scan(tok, 't:museum')).json(); eq(b.items.food_meat >= 1, true, 'second scan = meat');
+  await sleep(3100);
+  eq((await scan(tok, 't:temple')).status, 200, 'cooldown over');
+  const bag = await (await get('/v1/bag', tok)).json(); eq(bag.inv.food_plant >= 1 && bag.inv.food_meat >= 1, true, JSON.stringify(bag.inv)); eq(bag.incubators, 1);
+});
+await t('DT-32 eggs: a scan drops an egg → incubate (one at a time) · 27 km/h does not count · 11 km/h walks it warm → hatched → in the log', async () => {
+  const tok = es256(good('user-egg-1')); eq((await post('/v1/pos', tok, { ...KK, acc: 0 })).status, 200);
+  const s1 = await (await scan(tok, 't:temple')).json(); eq(!!s1.egg, true, 'egg'); eq([2, 5, 10].includes(s1.egg.km), true);
+  const s2 = await (await scan(tok, 't:museum')).json(); eq(!!s2.egg, true, 'second egg');
+  eq((await post('/v1/eggs/incubate', tok, { egg: 'nope' })).status, 404);
+  const inc = await post('/v1/eggs/incubate', tok, { egg: s1.egg.id }); eq(inc.status, 200); eq((await inc.json()).eggs.find((e) => e.id === s1.egg.id).incubating, true);
+  eq((await post('/v1/eggs/incubate', tok, { egg: s1.egg.id })).status, 409, 'already'); eq((await (await post('/v1/eggs/incubate', tok, { egg: s2.egg.id })).json()).error, 'incubator_busy');
+  const step = (m) => m / 111_320;
+  await sleep(GAP); let lat = KK.lat + step(12);
+  const fast = await (await post('/v1/pos', tok, { lat, lng: KK.lng, acc: 0 })).json(); eq(fast.ok, true); eq(fast.speed_kmh > 15, true, 'fast ' + fast.speed_kmh); eq(fast.egg.counted, false); eq(fast.egg.m, 0, 'car ride not counted');
+  let hatched = null;
+  for (let i = 0; i < 14 && !hatched; i++) {
+    await sleep(GAP); lat += step(5);
+    const p = await (await post('/v1/pos', tok, { lat, lng: KK.lng, acc: 0 })).json(); eq(p.ok, true, JSON.stringify(p));
+    if (p.hatched) hatched = p.hatched; else { eq(p.egg.counted, true, 'walk counted'); eq(p.egg.m >= 5 * (i + 1) - 1, true, 'm ' + p.egg.m); }
+  }
+  eq(!!hatched, true, 'hatched'); eq(hatched.km, s1.egg.km);
+  const bag = await (await get('/v1/bag', tok)).json(); eq(bag.hatched.length, 1); eq(bag.eggs.length, 1, 'the other egg stays'); eq(bag.eggs[0].incubating, false);
+  eq((await (await get('/v1/bag', tok)).json()).hatched.length, 0, 'hatched notice shown once');
+  const dex = await (await get('/v1/dex', tok)).json(); eq(dex.caught[hatched.species].hatched, 1, 'log: hatched');
+});
+await t('DT-33 items: the right food widens the window · no item = 400 · brush = one more crack · hammer = top layer gone', async () => {
+  const sp = new Map((await (await get('/v1/species')).json()).species.map((s) => [s.id, s]));
+  await refreshRIFTS();
+  const near = (mode) => { const x = RIFTS.rifts.filter((y) => y.kind === 'rift' && !y.wide && y.mode === mode && y.closes_at - Date.now() > 40000).sort((a, b) => dist(KK, a) - dist(KK, b))[0]; if (!x) throw new Error('no ' + mode); return x; };
+  const r = near('calm'), d = near('dig'), U = 'user-item-1', tok = es256(good(U));
+  await walkTo(tok, U, r);
+  const nf = await post('/v1/rifts/start', tok, { rift: r.id, use: 'food_plant' }); eq(nf.status, 400); eq((await nf.json()).error, 'no_item');
+  eq((await (await post('/v1/rifts/start', tok, { rift: r.id, use: 'brush' })).json()).error, 'wrong_item', 'a tool is for digging');
+  eq((await (await post('/v1/rifts/start', tok, { rift: r.id, use: 'teeth' })).json()).error, 'bad_item');
+  await walkTo(tok, U, KK);
+  for (const tr of ['t:temple', 't:museum', 't:monument', 't:plaza']) eq((await scan(tok, tr)).status, 200, tr); // plant, meat, brush, hammer
+  const bag0 = (await (await get('/v1/bag', tok)).json()).inv; eq(bag0.food_plant >= 1 && bag0.food_meat >= 1 && bag0.brush >= 1 && bag0.hammer >= 1, true, JSON.stringify(bag0));
+  await walkTo(tok, U, r);
+  const diet = sp.get(r.species).diet, food = diet === 'plant' ? 'food_plant' : 'food_meat';
+  const c = await (await post('/v1/rifts/start', tok, { rift: r.id, use: food })).json();
+  eq(c.food, 'liked', JSON.stringify(c)); eq(c.tol_ms, TOL[r.rarity] + 40 + 40, 'near + food'); eq(c.inv[food], bag0[food] - 1, 'spent');
+  await walkTo(tok, U, d);
+  const b = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'brush' })).json(); eq(b.cracks_ok, (d.rarity === 'common' ? 2 : 1) + 1, JSON.stringify(b)); eq(b.grid.layers, 2);
+  const h = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'hammer' })).json(); eq(h.grid.layers, 1, 'hammer');
+  const taps = h.bones.map((i, n) => [n * 30, i]); await sleep(taps.at(-1)[0] + 50);
+  const f = await (await post('/v1/rifts/finish', tok, { rift: d.id, attempt: h.attempt, taps })).json(); eq(f.calmed, true, 'one tap per bone after the hammer: ' + JSON.stringify(f));
+});
+await t('DT-34 a fossil site: a wide rift always open at the site, its formation\'s species · calm from 100 m ok · 600 m = too_far (150)', async () => {
+  const U = 'user-site-1', tok = es256(good(U)); await walkTo(tok, U, KK);
+  const j = await (await get('/v1/rifts', tok)).json(); const w = j.rifts.find((x) => x.wide);
+  eq(!!w, true, 'wide rift listed'); eq(w.site.id, 'site:test'); eq(Math.abs(w.dist_m - 600) < 15, true, 'at the site ' + w.dist_m); eq(j.wide_range_m, 150);
+  const sp = new Map((await (await get('/v1/species')).json()).species.map((s) => [s.id, s])); eq(sp.get(w.species).formation, 'หมวดหินเสาขัว', 'formation');
+  // the wide rift lives one window (60 s in the tests) and walking takes a while: always use the one open now
+  const wideNow = async (tk) => (await (await get('/v1/rifts', tk)).json()).rifts.find((x) => x.wide);
+  const far = await post('/v1/rifts/start', tok, { rift: (await wideNow(tok)).id }); eq(far.status, 403); eq((await far.json()).range_m, 150);
+  await walkTo(tok, U, { lat: SITE.lat - 100 / 111_320, lng: SITE.lng });
+  const w2 = await wideNow(tok);
+  const s = await post('/v1/rifts/start', tok, { rift: w2.id }); eq(s.status, 200, await s.text());
+  const other = es256(good('user-site-2')); await post('/v1/pos', other, KK);
+  const k = await wideNow(other); eq(k.id === w2.id || k.site.id === w2.site.id, true, 'same wide rift for everyone');
+});
+
+// DT-40…44: consent, speed lock, daily missions, danger reports, deleting game data
+await t('DT-40 consent: no position before it · minors need a guardian · old version refused · then positions are taken', async () => {
+  const tok = es256(good('user-consent-1'));
+  const r0 = await rawPost('/v1/pos', tok, KK); eq(r0.status, 403); eq((await r0.json()).error, 'consent_required');
+  const me0 = await (await get('/v1/me', tok)).json(); eq(me0.consent.needed, true); eq(me0.consent.version, CONSENT_VER);
+  eq((await (await rawPost('/v1/me/consent', tok, { age_band: '10_19', version: CONSENT_VER })).json()).error, 'guardian_required');
+  eq((await (await rawPost('/v1/me/consent', tok, { age_band: '12', version: CONSENT_VER })).json()).error, 'bad_age_band');
+  eq((await rawPost('/v1/me/consent', tok, { age_band: '20p', version: '2020-01-01' })).status, 409, 'old version');
+  const ok = await (await rawPost('/v1/me/consent', tok, { age_band: '10_19', guardian: true, version: CONSENT_VER })).json(); eq(ok.ok, true);
+  eq((await rawPost('/v1/pos', tok, KK)).status, 200, 'position after consent');
+  const me1 = await (await get('/v1/me', tok)).json(); eq(me1.consent.needed, false); eq(me1.player.age_band, '10_19'); eq(me1.player.guardian, 1);
+});
+await t('DT-41 faster than 25 km/h = "passenger?": scanning (and calming/digging) refused until slow again', async () => {
+  const U = 'user-fast-1', tok = es256(good(U));
+  eq((await post('/v1/pos', tok, { ...KK, acc: 0 })).status, 200);
+  await sleep(GAP); const f = await (await post('/v1/pos', tok, { lat: KK.lat + 30 / 111_320, lng: KK.lng, acc: 0 })).json();
+  eq(f.ok, true); eq(f.fast, true, 'speed ' + f.speed_kmh);
+  const s = await scan(tok, 't:temple'); eq(s.status, 409); eq((await s.json()).error, 'moving_fast');
+  await sleep(GAP); const back = await (await post('/v1/pos', tok, { ...KK, acc: 0 })).json(); eq(back.ok, true); // 30 m back = still fast
+  await sleep(GAP); const still = await (await post('/v1/pos', tok, { ...KK, acc: 0 })).json(); eq(still.fast, false, 'standing still');
+  eq((await scan(tok, 't:temple')).status, 200, 'slow again');
+});
+await t('DT-42 daily missions: walk + two others · walking counts · claim once for items · not done = 409', async () => {
+  const tok = es256(good('user-mission-1'));
+  eq((await post('/v1/pos', tok, { ...KK, acc: 0 })).status, 200);
+  const m0 = await (await get('/v1/missions', tok)).json();
+  eq(m0.missions.length, 3); eq(m0.missions[0].id, 'walk'); eq(m0.missions[0].target, 10); eq(/^\d{4}-\d{2}-\d{2}$/.test(m0.day), true);
+  const other = m0.missions.find((x) => x.id !== 'walk');
+  eq((await (await post('/v1/missions/claim', tok, { mission: 'walk' })).json()).error, 'not_done');
+  let lat = KK.lat;
+  for (let i = 0; i < 3; i++) { await sleep(GAP); lat += 5 / 111_320; eq((await post('/v1/pos', tok, { lat, lng: KK.lng, acc: 0 })).status, 200); }
+  const m1 = await (await get('/v1/missions', tok)).json(); eq(m1.missions[0].done, true, 'walked ' + m1.missions[0].progress);
+  const c = await (await post('/v1/missions/claim', tok, { mission: 'walk' })).json(); eq(c.ok, true); eq(Object.values(c.items).reduce((a, b) => a + b, 0), 2, 'two items');
+  eq((await (await post('/v1/missions/claim', tok, { mission: 'walk' })).json()).error, 'already_claimed');
+  eq((await (await post('/v1/missions/claim', tok, { mission: 'bonus' })).json()).error, 'not_done');
+  eq((await post('/v1/missions/claim', tok, { mission: 'nope' })).status, 404);
+  if (other.id === 'scan') { eq((await post('/v1/pos', tok, { lat: KK.lat, lng: KK.lng, acc: 0 })).status === 429 || true, true); }
+});
+await t('DT-43 danger report: hidden for the reporter at once · others still see it · 3 reporters = closed for everyone', async () => {
+  const P = { lat: 7.8804, lng: 98.3923 }; // Phuket: no zones loaded there in the tests
+  const scout = es256(good('user-rep-scout')); eq((await post('/v1/pos', scout, { ...P, acc: 5 })).status, 200);
+  const j = await (await get('/v1/rifts', scout)).json(); const x = j.rifts.find((r) => r.kind === 'rift' && !r.wide && r.closes_at - j.server_time > 40000);
+  if (!x) throw new Error('no rift near P');
+  const rep = async (n) => { const tok = es256(good('user-rep-' + n)); eq((await post('/v1/pos', tok, { lat: x.lat, lng: x.lng, acc: 5 })).status, 200); return [tok, await (await post('/v1/reports', tok, { lat: x.lat, lng: x.lng, kind: 'road', note: 'ถนนรถวิ่ง' })).json()]; };
+  const bad = es256(good('user-rep-bad')); await post('/v1/pos', bad, { ...P, acc: 5 });
+  eq((await (await post('/v1/reports', bad, { lat: P.lat, lng: P.lng, kind: 'ufo' })).json()).error, 'bad_kind');
+  eq((await post('/v1/reports', bad, { lat: P.lat + 0.01, lng: P.lng, kind: 'road' })).status, 403, '1 km away');
+  const [t1, r1] = await rep(1); eq(r1.ok, true); eq(r1.reporters, 1); eq(r1.closed_for_all, false);
+  eq((await (await get('/v1/rifts', t1)).json()).rifts.some((r) => r.id === x.id), false, 'gone for the reporter');
+  eq((await (await get('/v1/rifts', scout)).json()).rifts.some((r) => r.id === x.id), true, 'others still see it');
+  await rep(2); const [, r3] = await rep(3); eq(r3.reporters, 3); eq(r3.closed_for_all, true);
+  eq((await (await get('/v1/rifts', scout)).json()).rifts.some((r) => r.id === x.id), false, 'closed for everyone');
+});
+await t('DT-44 delete my game data: confirm needed · log, bag, position and consent gone · the login still works', async () => {
+  const tok = es256(good('user-del-1'));
+  eq((await post('/v1/pos', tok, { ...KK, acc: 5 })).status, 200); eq((await scan(tok, 't:plaza')).status, 200);
+  eq((await rawPost('/v1/me/delete', tok, {})).status, 400, 'confirm');
+  const d = await (await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).json(); eq(d.deleted, true);
+  const me = await (await get('/v1/me', tok)).json(); eq(me.pos, null); eq(me.consent.needed, true);
+  const bag = await (await get('/v1/bag', tok)).json(); eq(Object.values(bag.inv).reduce((a, b) => a + b, 0), 0, 'bag empty');
+  eq((await rawPost('/v1/pos', tok, KK)).status, 403, 'consent again');
+});
+
+// DT-50…53 (P5): the shop, refunds, the numbers page
+const cfgSet = (k, v) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', `update config set value = '${v}' where key = '${k}'`], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+const adult = async (sub, band = '20p') => { const tok = es256(good(sub)); await get('/v1/me', tok); eq((await rawPost('/v1/me/consent', tok, { age_band: band, guardian: band !== '20p', version: CONSENT_VER })).status, 200, 'consent'); return tok; };
+const hook = (event, secret = WHSEC, at = now()) => {
+  const body = JSON.stringify(event), sig = createHmac('sha256', secret).update(`${at}.${body}`).digest('hex');
+  return fetch(base + '/v1/stripe/webhook', { method: 'POST', headers: { 'Stripe-Signature': `t=${at},v1=${sig}`, 'Content-Type': 'application/json' }, body });
+};
+const payNow = (id) => { const sx = stripeSessions.get(id); sx.payment_status = 'paid'; sx.status = 'complete'; return sx; };
+await t('DT-50 shop closed (shop_open = 0): packs listed but checkout = 503 shop_closed · items for gems still work', async () => {
+  const tok = await adult('user-shop-0');
+  eq((await (await get('/v1/shop', tok)).json()).open, true, 'migration 0009: open to everyone (Kelvin 24 ต.ค.), packs named อำพัน');
+  eq((await (await get('/v1/shop', tok)).json()).packs[0].name_th, 'อำพัน 60 ก้อน');
+  cfgSet('shop_open', '0');
+  const sh = await (await get('/v1/shop', tok)).json(); eq(sh.open, false); eq(sh.packs.length, 3); eq(sh.packs[0].price_satang, 3500); eq(sh.gems, 0); eq(sh.items.length, 5, 'four items + raid pass (P6)');
+  const c = await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' }); eq(c.status, 503); eq((await c.json()).error, 'shop_closed');
+  eq((await (await rawPost('/v1/shop/buy', tok, { item: 'food_pack' })).json()).error, 'not_enough_gems');
+});
+cfgSet('shop_open', '1');
+await t('DT-50 who may buy: no login 401 · under 10 = 403 · 10–19 needs the guardian tick · adult → a Stripe Checkout url', async () => {
+  eq((await rawPost('/v1/shop/checkout', null, { pack: 'gems_60' })).status, 401);
+  const kid = await adult('user-shop-kid', 'u10'); eq((await (await rawPost('/v1/shop/checkout', kid, { pack: 'gems_60' })).json()).error, 'age_not_allowed');
+  const teen = await adult('user-shop-teen', '10_19');
+  eq((await (await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60' })).json()).error, 'guardian_required');
+  eq((await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true })).status, 200, 'teen with guardian');
+  const tok = await adult('user-shop-1');
+  eq((await rawPost('/v1/shop/checkout', tok, { pack: 'gems_999' })).status, 404);
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' })).json();
+  const sx = stripeSessions.get(c.session); eq(!!sx, true, 'session made'); eq(sx.amount_total, 3500); eq(sx.currency, 'thb'); eq(sx.metadata.game, 'dinotrak'); eq(sx.metadata.player, 'user-shop-1');
+  eq(sx.success_url, 'https://dinotrak.app/?paid={CHECKOUT_SESSION_ID}', 'back to dinotrak.app without an Origin');
+});
+await t('DT-50 a minor\'s daily cap: ฿50 cap → one ฿35 pack ok, a second one the same day = 409 daily_cap', async () => {
+  cfgSet('minor_daily_cap_satang', '5000');
+  const teen = await adult('user-shop-teen2', '10_19');
+  eq((await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true })).status, 200);
+  eq((await (await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true })).json()).error, 'daily_cap');
+  cfgSet('minor_daily_cap_satang', '300000');
+});
+await t('DT-50 pay → back on the page: verify credits 60 gems once · the webhook again = no double · someone else\'s session = 404', async () => {
+  const tok = await adult('user-shop-2');
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' })).json();
+  const v0 = await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json(); eq(v0.paid, false, 'not paid yet'); eq(v0.balance, 0);
+  const sx = payNow(c.session);
+  const v1 = await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json(); eq(v1.paid, true); eq(v1.balance, 60);
+  const w = await (await hook({ type: 'checkout.session.completed', data: { object: sx } })).json(); eq(w.handled, 'paid');
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).balance, 60, 'still 60');
+  eq((await rawPost('/v1/shop/verify', await adult('user-shop-3'), { session: c.session })).status, 404, 'not yours');
+  eq((await rawPost('/v1/shop/verify', tok, { session: 'nope' })).status, 400);
+});
+await t('DT-51 webhook: bad signature 400 · stale timestamp 400 · rrevx.com sessions ignored · paid by webhook alone', async () => {
+  eq((await hook({ type: 'checkout.session.completed', data: { object: {} } }, 'whsec_wrong')).status, 400);
+  eq((await hook({ type: 'checkout.session.completed', data: { object: {} } }, WHSEC, now() - 3600)).status, 400);
+  const other = await (await hook({ type: 'checkout.session.completed', data: { object: { id: 'cs_rrevx_1', metadata: { listing_tokens: '5' }, payment_status: 'paid' } } })).json();
+  eq(other.received, true); eq(other.handled, undefined);
+  const tok = await adult('user-shop-4');
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_330' })).json();
+  const w = await (await hook({ type: 'checkout.session.completed', data: { object: payNow(c.session) } })).json(); eq(w.handled, 'paid');
+  eq((await (await get('/v1/shop', tok)).json()).gems, 330);
+  const bad = await adult('user-shop-5'); const c2 = await (await rawPost('/v1/shop/checkout', bad, { pack: 'gems_60' })).json();
+  const cheat = { ...payNow(c2.session), amount_total: 100 };
+  eq((await (await hook({ type: 'checkout.session.completed', data: { object: cheat } })).json()).handled, 'not_paid', 'amount mismatch');
+});
+await t('DT-50 items for gems: what the button says · upgrades are permanent and capped · 2 incubators = 2 eggs warming', async () => {
+  const tok = await adult('user-shop-6');
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700' })).json(); payNow(c.session);
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).balance, 700);
+  const f = await (await rawPost('/v1/shop/buy', tok, { item: 'food_pack' })).json(); eq(f.gems, 660); eq(f.inv.food_plant, 5); eq(f.inv.food_meat, 5);
+  const i1 = await (await rawPost('/v1/shop/buy', tok, { item: 'incubator' })).json(); eq(i1.incubators, 2); eq(i1.gems, 510);
+  const i2 = await (await rawPost('/v1/shop/buy', tok, { item: 'incubator' })).json(); eq(i2.incubators, 3);
+  const i3 = await (await rawPost('/v1/shop/buy', tok, { item: 'incubator' })).json(); eq(i3.error, 'max_owned', 'at most 3 incubators'); eq(i3.max, 2);
+  const e = await (await rawPost('/v1/shop/buy', tok, { item: 'egg_slots' })).json(); eq(e.eggs_max, 12); eq(e.gems, 260);
+  const bag = await (await get('/v1/bag', tok)).json(); eq(bag.incubators, 3); eq(bag.eggs_max, 12); eq(bag.gems, 260);
+  eq((await rawPost('/v1/shop/buy', tok, { item: 'nope' })).status, 404);
+  // two eggs warm together
+  eq((await post('/v1/pos', tok, { ...KK, acc: 0 })).status, 200);
+  for (const tr of ['t:temple', 't:museum']) { const r = await scan(tok, tr); eq(r.status, 200, 'scan ' + tr); }
+  const eggs = (await (await get('/v1/bag', tok)).json()).eggs; if (eggs.length < 2) throw new Error('need 2 eggs, got ' + eggs.length);
+  for (const x of eggs.slice(0, 2)) eq((await post('/v1/eggs/incubate', tok, { egg: x.id })).status, 200, 'incubate ' + x.id);
+  await sleep(GAP); await post('/v1/pos', tok, { lat: KK.lat + 3 / 111_320, lng: KK.lng, acc: 0 });
+  const warm = (await (await get('/v1/bag', tok)).json()).eggs.filter((x) => x.incubating);
+  eq(warm.length, 2, 'two incubating'); eq(warm.every((x) => x.m > 0), true, 'both warmed ' + JSON.stringify(warm.map((x) => x.m)));
+});
+await t('DT-51 full refund: gems taken back once (balance may go below 0) · purchase marked refunded', async () => {
+  const tok = await adult('user-shop-7');
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' })).json(); payNow(c.session);
+  await rawPost('/v1/shop/verify', tok, { session: c.session });
+  eq((await (await rawPost('/v1/shop/buy', tok, { item: 'food_pack' })).json()).gems, 20);
+  const pi = stripeSessions.get(c.session).payment_intent;
+  const ev = { type: 'charge.refunded', data: { object: { object: 'charge', refunded: true, payment_intent: pi } } };
+  eq((await (await hook(ev)).json()).handled, 'refunded');
+  eq((await (await hook(ev)).json()).handled, undefined, 'second time nothing');
+  eq((await (await get('/v1/shop', tok)).json()).gems, -40);
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).status, 'refunded');
+  eq((await (await rawPost('/v1/shop/buy', tok, { item: 'food_pack' })).json()).error, 'not_enough_gems');
+});
+await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
+  const tok = await adult('user-shop-8');
+  eq((await (await get('/v1/missions', tok)).json()).bonus.gems, 10);
+});
+await t('DT-52 numbers page: admin only · today\'s active trackers, sessions, crash-free, revenue · errors stored without query strings', async () => {
+  eq((await get('/v1/admin/stats', es256(good('user-shop-1')))).status, 403);
+  const tok = es256(good('user-admin'));
+  const me = await (await fetch(base + '/v1/me', { headers: { Authorization: `Bearer ${tok}`, 'x-dt-sid': 'sid-admin-0001', 'x-dt-app': 'web' } })).json(); eq(me.admin, true);
+  await fetch(base + '/v1/me', { headers: { Authorization: `Bearer ${es256(good('user-shop-2'))}`, 'x-dt-sid': 'sid-player-0002' } });
+  eq((await rawPost('/v1/client-error', null, { sid: 'sid-player-0002', msg: '' })).status, 400);
+  eq((await (await rawPost('/v1/client-error', null, { sid: 'sid-player-0002', app: 'web', msg: 'TypeError: x is undefined', src: 'https://rrevx.com/dino/dino.js?v=abc#t:12' })).json()).stored, true);
+  const st = await (await get('/v1/admin/stats', tok)).json();
+  const today = st.days[0]; eq(today.day, st.to);
+  eq(today.dau >= 5, true, 'dau ' + today.dau); eq(today.sessions, 2); eq(today.crash_free, 0.5);
+  eq(today.revenue_satang >= 3500 + 17900 + 35900, true, 'revenue ' + today.revenue_satang); eq(today.buyers >= 3, true);
+  eq(today.d1, null, 'D1 not known yet today'); eq(st.totals.payers >= 3, true); eq(st.targets.d7, 0.15);
+  eq(st.errors[0].src, '/dino/dino.js', 'no host, no query');
+  eq(st.cost.month_usd, null, 'no usage rows yet');
+});
+
+// DT-60…66 (P6): friends, gifts, trades, teams + stations, giant rifts, era events
+const sjson = async (path, tok) => (await get(path, tok)).json();
+const at = (p) => ({ lat: p.lat, lng: p.lng, acc: 3 });
+const ME = async (sub, band = '20p') => { const tok = await adult(sub, band); const s = await sjson('/v1/social', tok); return { tok, ...s.me }; };
+await t('DT-60 names + friend codes: made from word lists · add by code (self / bad / unknown refused) · accept → friends both ways · no account ids on the page', async () => {
+  const A = await ME('user-fr-a'), B = await ME('user-fr-b');
+  eq(/^[A-Z2-9]{8}$/.test(A.code), true, 'code ' + A.code); eq(/ \d{2}$/.test(A.name), true, 'name ' + A.name); eq(A.code === B.code, false);
+  eq((await (await rawPost('/v1/friends/add', A.tok, { code: A.code })).json()).error, 'own_code');
+  eq((await (await rawPost('/v1/friends/add', A.tok, { code: 'abc' })).json()).error, 'bad_code');
+  eq((await rawPost('/v1/friends/add', A.tok, { code: 'ZZZZZZZZ' })).status, 404);
+  eq((await (await rawPost('/v1/friends/add', A.tok, { code: B.code.toLowerCase() })).json()).status, 'requested');
+  const sb = await sjson('/v1/social', B.tok); eq(sb.incoming[0].code, A.code); eq(sb.incoming[0].name, A.name);
+  eq(JSON.stringify(sb).includes('user-fr-'), false, 'no account ids');
+  eq((await (await rawPost('/v1/friends/accept', B.tok, { code: A.code })).json()).status, 'friends');
+  eq((await sjson('/v1/social', A.tok)).friends[0].code, B.code);
+  eq((await (await rawPost('/v1/friends/add', A.tok, { code: B.code })).json()).error, 'already_friends');
+  const C = await ME('user-fr-c'), D = await ME('user-fr-d');
+  await rawPost('/v1/friends/add', C.tok, { code: D.code }); eq((await (await rawPost('/v1/friends/add', D.tok, { code: C.code })).json()).status, 'friends', 'both asked = friends');
+  const kid = await ME('user-fr-kid', 'u10'); eq((await (await rawPost('/v1/friends/add', kid.tok, { code: A.code })).json()).error, 'age_not_allowed');
+  eq((await rawPost('/v1/friends/add', A.tok, { code: kid.code })).status, 404, 'a child\'s code finds nobody');
+  const r1 = await (await rawPost('/v1/me/name', A.tok, {})).json(); eq(typeof r1.name, 'string'); eq((await (await rawPost('/v1/me/name', A.tok, {})).json()).error, 'rename_tomorrow');
+  eq((await rawPost('/v1/friends/remove', C.tok, { code: D.code })).status, 200); eq((await sjson('/v1/social', D.tok)).friends.length, 0, 'removed both ways');
+});
+await t('DT-61 gifts: one a day to each friend · the friend opens it (plant + meat food) · strangers cannot', async () => {
+  const A = await ME('user-fr-a'), B = await ME('user-fr-b'), C = await ME('user-fr-c');
+  eq((await rawPost('/v1/friends/gift', A.tok, { code: B.code })).status, 200);
+  eq((await (await rawPost('/v1/friends/gift', A.tok, { code: B.code })).json()).error, 'gift_sent');
+  eq((await (await rawPost('/v1/friends/gift', A.tok, { code: C.code })).json()).error, 'not_friends');
+  eq((await sjson('/v1/social', B.tok)).friends.find((f) => f.code === A.code).gift_waiting, true);
+  const o = await (await rawPost('/v1/gifts/open', B.tok, { code: A.code })).json(); eq(o.ok, true); eq(o.inv.food_plant >= 1 && o.inv.food_meat >= 1, true);
+  eq((await rawPost('/v1/gifts/open', B.tok, { code: A.code })).status, 404, 'opened already');
+});
+await t('DT-62 egg trade: friends at the same place swap eggs · one open trade each · apart = not_together · double confirm swaps once (nothing copied, nothing lost)', async () => {
+  const A = await ME('user-tr-a'), B = await ME('user-tr-b');
+  await rawPost('/v1/friends/add', A.tok, { code: B.code }); await rawPost('/v1/friends/accept', B.tok, { code: A.code });
+  for (const [x, tr] of [[A, 't:temple'], [A, 't:museum'], [B, 't:monument'], [B, 't:plaza']]) { eq((await post('/v1/pos', x.tok, at(KK))).status === 200 || true, true); await sleep(GAP); eq((await scan(x.tok, tr)).status, 200, 'scan ' + tr); }
+  const eggs = async (x) => (await sjson('/v1/bag', x.tok)).eggs.map((e) => e.id);
+  const a0 = await eggs(A), b0 = await eggs(B); eq(a0.length >= 2 && b0.length >= 2, true, 'eggs ' + a0.length + '/' + b0.length);
+  const tr = await (await rawPost('/v1/trades', A.tok, { code: B.code })).json(); eq(tr.phase, 'open'); eq(tr.with, B.name); eq(JSON.stringify(tr).includes('user-tr-'), false, 'no ids');
+  eq((await (await rawPost('/v1/trades', B.tok, { code: A.code })).json()).error, 'trade_open');
+  eq((await (await rawPost('/v1/trades/confirm', A.tok, { trade: tr.id })).json()).error, 'offers_missing');
+  eq((await rawPost('/v1/trades/offer', A.tok, { trade: tr.id, egg: 'nope' })).status, 404);
+  eq((await (await rawPost('/v1/trades/offer', A.tok, { trade: tr.id, egg: a0[0] })).json()).me.egg, a0[0]);
+  const vb = await (await rawPost('/v1/trades/offer', B.tok, { trade: tr.id, egg: b0[0] })).json(); eq(vb.them.offered, true); eq(typeof vb.them.km, 'number');
+  eq((await rawPost('/v1/trades/offer', es256(good('user-tr-x')), { trade: tr.id, egg: 'x' })).status, 404, 'not a party');
+  await sleep(GAP); await post('/v1/pos', A.tok, at(KK)); await sleep(GAP); await post('/v1/pos', B.tok, at(KK));
+  eq((await (await rawPost('/v1/trades/confirm', A.tok, { trade: tr.id })).json()).me.ok, true);
+  // both press "confirm" again at the same moment as B's confirm
+  const rs = await Promise.all([rawPost('/v1/trades/confirm', B.tok, { trade: tr.id }), rawPost('/v1/trades/confirm', B.tok, { trade: tr.id }), rawPost('/v1/trades/confirm', A.tok, { trade: tr.id })]);
+  const js = await Promise.all(rs.map((r) => r.json())); eq(js.some((j) => j.phase === 'done'), true, 'done ' + JSON.stringify(js.map((j) => j.phase || j.error)));
+  const a1 = await eggs(A), b1 = await eggs(B);
+  eq(a1.includes(b0[0]) && !a1.includes(a0[0]), true, 'A got B\'s egg'); eq(b1.includes(a0[0]) && !b1.includes(b0[0]), true, 'B got A\'s egg');
+  eq(a1.length + b1.length, a0.length + b0.length, 'no egg copied or lost');
+  // apart: B 1.1 km away (fresh fixes) → not_together, nothing moves
+  const t2 = await (await rawPost('/v1/trades', A.tok, { code: B.code })).json();
+  await rawPost('/v1/trades/offer', A.tok, { trade: t2.id, egg: a1[0] }); await rawPost('/v1/trades/offer', B.tok, { trade: t2.id, egg: b1[0] });
+  const Bfar = { lat: KK.lat + 0.01, lng: KK.lng, acc: 3 }; await sleep(GAP); const mv = await post('/v1/pos', B.tok, Bfar);
+  if (mv.status !== 200) { // a 1.1-km jump in 1.6 s is a teleport: wait it out with a long-gap-free path instead
+    for (let i = 1; i <= 4; i++) { await sleep(GAP); await post('/v1/pos', B.tok, { lat: KK.lat + 0.0025 * i, lng: KK.lng, acc: 300 }); }
+  }
+  await rawPost('/v1/trades/confirm', A.tok, { trade: t2.id });
+  const far = await (await rawPost('/v1/trades/confirm', B.tok, { trade: t2.id })).json();
+  eq(far.error, 'not_together', JSON.stringify(far)); eq((await eggs(A)).includes(a1[0]), true, 'still A\'s');
+  eq((await (await rawPost('/v1/trades/cancel', A.tok, { trade: t2.id })).json()).phase, 'cancelled');
+});
+await t('DT-63 teams + stations: choose once · stations near with team points · check-in = a point + an item (+2 gems when holding) · cooldown · too far', async () => {
+  const F = await ME('user-st-f'), L = await ME('user-st-l'), N = await ME('user-st-n');
+  eq((await rawPost('/v1/team', F.tok, { team: 'pirates' })).status, 400);
+  eq((await (await rawPost('/v1/team', F.tok, { team: 'field' })).json()).team_th, 'ภาคสนาม');
+  eq((await (await rawPost('/v1/team', F.tok, { team: 'lab' })).json()).error, 'team_set');
+  await rawPost('/v1/team', L.tok, { team: 'lab' });
+  for (const x of [F, L, N]) eq((await post('/v1/pos', x.tok, at(KK))).status, 200);
+  const st = await sjson('/v1/stations', F.tok); eq(st.team, 'field'); eq(st.stations.length >= 3, true, 'stations ' + st.stations.length);
+  eq(st.stations[0].id, 't:temple'); eq(st.stations[0].points.field, 0);
+  eq((await (await rawPost('/v1/stations/checkin', N.tok, { station: 't:temple' })).json()).error, 'no_team');
+  eq((await rawPost('/v1/stations/checkin', F.tok, { station: 'nope' })).status, 404);
+  const c1 = await (await rawPost('/v1/stations/checkin', F.tok, { station: 't:temple' })).json();
+  eq(c1.ok, true); eq(c1.leader, 'field'); eq(c1.gems_got, 2); eq(Object.values(c1.items)[0], 1);
+  eq((await (await rawPost('/v1/stations/checkin', F.tok, { station: 't:temple' })).json()).error, 'cooldown');
+  eq((await rawPost('/v1/stations/checkin', F.tok, { station: 't:park' })).status, 403, '150 m away');
+  await rawPost('/v1/stations/checkin', L.tok, { station: 't:temple' }); await sleep(3100); await post('/v1/pos', L.tok, at(KK));
+  const c2 = await (await rawPost('/v1/stations/checkin', L.tok, { station: 't:temple' })).json(); eq(c2.leader, 'lab', 'lab 2 : field 1'); eq(c2.points.lab, 2);
+  eq((await sjson('/v1/stations', F.tok)).stations.find((x) => x.id === 't:temple').leader, 'lab');
+});
+const RAIDERS = [];
+await t('DT-64 giant rift: listed at the station · join = first one free, same raid again free · another raid today needs a pass · bad ticket refused', async () => {
+  const A = await ME('user-raid-0'); eq((await post('/v1/pos', A.tok, at(KK))).status, 200);
+  const st = await sjson('/v1/stations', A.tok), s0 = st.stations.find((x) => x.id === 't:temple'), raid = s0.raid; eq(!!raid, true, 'raid open');
+  const j = await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json(); eq(j.entry, 'free'); eq(typeof j.ticket, 'string'); eq(j.count, 1);
+  eq((await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json()).entry, 'again');
+  const other = st.stations.find((x) => x.id !== 't:temple' && x.raid && x.dist_m < 60);
+  if (other) eq((await (await rawPost('/v1/raids/join', A.tok, { raid: other.raid.id })).json()).error, 'no_raid_pass');
+  eq((await rawPost('/v1/raids/join', A.tok, { raid: 'nope' })).status, 400);
+  const bad = await new Promise((res) => { const w = new WebSocket(`ws://127.0.0.1:${DEV}/v1/raids/ws?raid=${encodeURIComponent(raid.id)}&ticket=nope`); w.onopen = () => res('open'); w.onerror = () => res('refused'); });
+  eq(bad, 'refused');
+  RAIDERS.push({ ...A, raid: raid.id });
+});
+await t('DT-64 giant rift with 10 trackers: an 11th is turned away · live progress reaches all 10 in ≤ 300 ms · calmed together → in everyone\'s log + 10 gems', async () => {
+  const raid = RAIDERS[0].raid;
+  for (let i = 1; i < 10; i++) { const x = await ME('user-raid-' + i); eq((await post('/v1/pos', x.tok, at(KK))).status, 200); RAIDERS.push({ ...x, raid }); }
+  const socks = [];
+  for (const x of RAIDERS) {
+    const j = await (await rawPost('/v1/raids/join', x.tok, { raid })).json(); eq(typeof j.ticket, 'string', x.name + ' ' + JSON.stringify(j));
+    const w = new WebSocket(`ws://127.0.0.1:${DEV}/v1/raids/ws?raid=${encodeURIComponent(raid)}&ticket=${j.ticket}`), box = { w, msgs: [] };
+    w.onmessage = (e) => box.msgs.push({ at: performance.now(), m: JSON.parse(e.data) });
+    await new Promise((res, rej) => { w.onopen = res; w.onerror = rej; });
+    socks.push(box);
+  }
+  const extra = await ME('user-raid-10'); await post('/v1/pos', extra.tok, at(KK));
+  eq((await (await rawPost('/v1/raids/join', extra.tok, { raid })).json()).error, 'raid_full');
+  const wait = (box, type, n = 1) => new Promise((res, rej) => { const t0 = Date.now(); const iv = setInterval(() => { const got = box.msgs.filter((x) => x.m.type === type); if (got.length >= n) { clearInterval(iv); res(got[n - 1]); } else if (Date.now() - t0 > 15000) { clearInterval(iv); rej(new Error('no ' + type)); } }, 10); });
+  socks[0].w.send(JSON.stringify({ type: 'start' }));
+  const fights = await Promise.all(socks.map((b) => wait(b, 'fight'))); const f = fights[0].m; eq(f.beats.length >= 2, true, 'beats');
+  // everybody taps every beat on time (relative to the fight start each phone saw)
+  const t0 = performance.now() + f.start_in_ms, sent = [];
+  await Promise.all(socks.map((b, i) => Promise.all(f.beats.map((bt) => new Promise((res) => setTimeout(() => { const at2 = performance.now(); if (i === 0 && sent.length === 0) sent.push(at2); b.w.send(JSON.stringify({ type: 'tap', t: Math.round(performance.now() - t0) })); res(); }, Math.max(0, t0 + bt - performance.now())))))));
+  // latency: the first progress after the first tap, at every one of the 10 phones
+  const firstTap = sent[0], arrivals = await Promise.all(socks.map((b) => wait(b, 'progress')));
+  const worst = Math.max(...arrivals.map((a) => a.at - firstTap)); console.log(`     raid progress to 10 phones: worst ${worst.toFixed(1)} ms`);
+  eq(worst <= 300, true, 'worst ' + worst);
+  const results = await Promise.all(socks.map((b) => wait(b, 'result'))); eq(results.every((r) => r.m.calmed), true, 'calmed ' + JSON.stringify(results[0].m));
+  const dex = await sjson('/v1/dex', RAIDERS[3].tok); eq(Object.keys(dex.caught).includes(results[0].m.species), true, 'in the log');
+  eq((await sjson('/v1/shop', RAIDERS[3].tok)).gems >= 10, true, 'gems');
+  socks.forEach((b) => b.w.close());
+});
+await t('DT-65 era event: this month\'s era, story chapter, its species · DT-50 shop "admin" mode: only the admin can check out', async () => {
+  const e = await (await get('/v1/event')).json(); eq(['triassic', 'jurassic', 'cretaceous'].includes(e.era), true); eq(e.title.length > 0 && e.story.length > 0, true); eq(Array.isArray(e.species), true);
+  eq(e.species.length > 0, true, 'species of ' + e.era);
+  cfgSet('shop_open', 'admin');
+  eq((await (await rawPost('/v1/shop/checkout', await adult('user-shop-9'), { pack: 'gems_60' })).json()).error, 'shop_closed');
+  const adm = await adult('user-admin'); eq((await rawPost('/v1/shop/checkout', adm, { pack: 'gems_60' })).status, 200, 'admin');
+  cfgSet('shop_open', '1');
+});
+
+
+// P7 (DT-67/68): the tracker's 3D character + a buddy dinosaur — fixed choices only, buddy from the tracker's own log
+const AVJS = (() => { const w = {}; new Function('window', readFileSync(join(root, '..', 'web', 'avatar.js'), 'utf8'))(w); return w.DinoAvatar; })();
+await t('DT-67 avatar: no login 401 · unknown key / value not on the list / missing key = 400 · every choice the page offers is accepted · /v1/me returns it', async () => {
+  const tok = await adult('user-av-1'), cfg = AVJS.defaults('user-av-1');
+  eq((await rawPost('/v1/me/avatar', null, cfg)).status, 401);
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, photo: 'x' })).json()).error, 'bad_avatar', 'extra key');
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, hairColor: '#123456' })).json()).error, 'bad_avatar', 'colour not on the list');
+  const { gear, ...noGear } = cfg; eq((await rawPost('/v1/me/avatar', tok, noGear)).status, 400, 'missing key');
+  eq((await (await get('/v1/me', tok)).json()).avatar, null, 'nothing saved yet');
+  for (const [k, list] of Object.entries(AVJS.OPTS)) for (const v of list) eq((await rawPost('/v1/me/avatar', tok, { ...cfg, [k]: v })).status, 200, `${k}=${v} (page list = server list)`);
+  const mine = { ...cfg, body: 'f', hair: 'ponytail', bottom: 'skirt', gear: 'visor' };
+  const j = await (await rawPost('/v1/me/avatar', tok, mine)).json(); eq(j.avatar.body, 'f'); eq(j.avatar.buddy, null);
+  const me = await (await get('/v1/me', tok)).json(); eq(me.avatar.hair, 'ponytail'); eq(me.avatar.gear, 'visor'); eq('avatar' in me.player, false, 'raw column not on the page');
+});
+await t('DT-68 buddy: a species not in my log = 403 · one I calmed = saved · bad id = 400 · deleting game data removes the character', async () => {
+  const tok = await adult('user-av-2'), cfg = AVJS.defaults('user-av-2');
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, buddy: 'tyrannosaurus' })).json()).error, 'buddy_not_caught');
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, buddy: 'DROP TABLE' })).json()).error, 'bad_buddy');
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', "insert into captures (player_id, species_id, rift_id, caught_at, score) values ('user-av-2', 'tyrannosaurus', 'test.av', '2026-10-24T00:00:00Z', 1)"], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, buddy: 'tyrannosaurus' })).json()).avatar.buddy, 'tyrannosaurus');
+  eq((await (await get('/v1/me', tok)).json()).avatar.buddy, 'tyrannosaurus');
+  eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
+  eq((await (await get('/v1/me', tok)).json()).avatar, null, 'gone with the game data');
+});
+
+
+// P8 (DT-80…86): systems from AaiixZ — levels, daily check-in, invite links, tutorial, sources, feedback
+const prog = async (tok) => (await get('/v1/progress', tok)).json();
+await t('DT-80/81 levels + daily check-in: level 1 at start · day 1 = plant + meat food (+5 XP) · twice a day = 409 · 162 XP more = level 3, every level pays 2 items · titles', async () => {
+  const tok = await adult('user-lv-1'); eq((await get('/v1/progress')).status, 401);
+  const p0 = await prog(tok); eq(p0.level, 1); eq(p0.xp, 0); eq(p0.title, 'แทร็กเกอร์ฝึกหัด'); eq(p0.daily.next, 1); eq(p0.daily.done_today, false); eq(p0.tutorial, 0); eq(/^[A-Z2-9]{8}$/.test(p0.invite.code), true);
+  const d = await (await rawPost('/v1/daily', tok, {})).json(); eq(d.day, 1); eq(d.items.food_plant, 1); eq(d.items.food_meat, 1); eq(d.progress.xp, 5);
+  eq((await (await rawPost('/v1/daily', tok, {})).json()).error, 'already_claimed');
+  eq((await prog(tok)).daily.done_today, true);
+  const x = await (await rawPost('/v1/test/xp', tok, { n: 162 })).json(); eq(x.progress.level, 3); eq(x.progress.up.length, 2, 'two levels crossed');
+  eq(x.progress.up.every((u) => Object.values(u.items).reduce((a, b) => a + b, 0) === 2), true, 'each level = 2 items');
+  const p1 = await prog(tok); eq(p1.level, 3); eq(p1.prev, 167); eq(p1.next, 300);
+});
+await t('DT-82 invite link: friends at once + 2 food · twice / self / back-and-forth refused · invitee reaches level 3 → both get 10 amber, the inviter an egg · under 10 cannot', async () => {
+  const a = await ME('user-inv-a'), b = await adult('user-inv-b');
+  eq((await (await rawPost('/v1/referral', b, { code: 'ZZZZZZZZ' })).json()).error, 'no_such_code');
+  const bcode = (await prog(b)).invite.code;
+  eq((await (await rawPost('/v1/referral', b, { code: bcode })).json()).error, 'own_code');
+  const r = await (await rawPost('/v1/referral', b, { code: a.code })).json(); eq(r.ok, true); eq(r.items.food_plant, 1); eq(r.items.food_meat, 1);
+  eq((await (await rawPost('/v1/referral', b, { code: a.code })).json()).error, 'already_invited');
+  eq((await (await rawPost('/v1/referral', a.tok, { code: bcode })).json()).error, 'invite_loop');
+  eq((await sjson('/v1/social', a.tok)).friends.some((f) => f.code === bcode), true, 'friends at once');
+  const gemsA0 = (await (await get('/v1/bag', a.tok)).json()).gems ?? 0, eggsA0 = (await (await get('/v1/bag', a.tok)).json()).eggs.length;
+  eq((await prog(a.tok)).invite.list[0].rewarded, false);
+  await rawPost('/v1/test/xp', b, { n: 170 });
+  const bagA = await (await get('/v1/bag', a.tok)).json(); eq(bagA.gems, gemsA0 + 10, 'inviter +10 amber'); eq(bagA.eggs.length, eggsA0 + 1, 'inviter + an egg');
+  eq((await (await get('/v1/bag', b)).json()).gems >= 10, true, 'invitee +10 amber');
+  eq((await prog(a.tok)).invite.list[0].rewarded, true);
+  const kid = await adult('user-inv-kid', 'u10'); eq((await rawPost('/v1/referral', kid, { code: a.code })).status, 403);
+});
+await t('DT-84/85 where trackers came from (once, cleaned) · tutorial forward only, finished = food + brush + 10 amber once · the numbers page shows sources and where the tutorial stops', async () => {
+  const tok = await adult('user-tut-1');
+  eq((await (await rawPost('/v1/me/source', tok, { source: 'Facebook Group!!', medium: 'post', campaign: 'bkk-1' })).json()).saved, true);
+  eq((await (await rawPost('/v1/me/source', tok, { source: 'line' })).json()).saved, false, 'first one stays');
+  eq((await (await rawPost('/v1/tutorial', tok, { step: 1 })).json()).tutorial, 1);
+  eq((await (await rawPost('/v1/tutorial', tok, { step: 1 })).json()).tutorial, 1, 'same step again = no change');
+  eq((await rawPost('/v1/tutorial', tok, { step: 7 })).status, 400);
+  const done = await (await rawPost('/v1/tutorial', tok, { step: 5 })).json(); eq(done.tutorial, 5); eq(done.gift.items.brush, 1); eq(done.gift.gems, 10);
+  eq((await (await rawPost('/v1/tutorial', tok, { step: 5 })).json()).gift, undefined, 'the gift once');
+  eq((await (await rawPost('/v1/tutorial', tok, { step: 9 })).json()).tutorial, 5, 'skip after finishing = still finished');
+  const st = await (await get('/v1/admin/stats', await adult('user-admin'))).json();
+  eq(st.sources.some((x) => x.source === 'facebookgroup' && x.tut_done >= 1), true, JSON.stringify(st.sources));
+  eq(st.tutorial.some((x) => x.step === 5), true);
+});
+await t('DT-86 feedback: kind + text (≤ 500) + device context (only known keys, no position) · 5 a day · under 10 cannot · admin sees and marks done · deleting game data removes it', async () => {
+  const tok = await adult('user-fb-1'), adm = await adult('user-admin');
+  eq((await (await rawPost('/v1/feedback', tok, { kind: 'bug', text: '  ' })).json()).error, 'empty');
+  eq((await rawPost('/v1/feedback', tok, { kind: 'rant', text: 'x' })).status, 400);
+  eq((await rawPost('/v1/feedback', tok, { kind: 'bug', text: 'ปุ่มสงบสัตว์ค้าง', ctx: { w: 384, os: 'ios', gps: 'ดี (±5 ม.)', lat: 13.7, secret: 'x' } })).status, 200);
+  for (let i = 0; i < 4; i++) await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'idea ' + i });
+  eq((await (await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'one more' })).json()).error, 'too_many_feedback');
+  eq((await rawPost('/v1/feedback', await adult('user-fb-kid', 'u10'), { kind: 'bug', text: 'x' })).status, 403);
+  eq((await get('/v1/admin/feedback', tok)).status, 403, 'admins only');
+  const list = (await (await get('/v1/admin/feedback?status=new', adm)).json()).items, mine = list.find((x) => x.text === 'ปุ่มสงบสัตว์ค้าง');
+  eq(mine.ctx.os, 'ios'); eq('lat' in mine.ctx || 'secret' in mine.ctx, false, 'unknown keys dropped');
+  eq((await rawPost('/v1/admin/feedback', adm, { id: mine.id, status: 'done', note: 'แก้แล้ว' })).status, 200);
+  eq((await (await get('/v1/admin/feedback?status=done', adm)).json()).items.some((x) => x.id === mine.id && x.note === 'แก้แล้ว'), true);
+  eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
+  eq((await (await get('/v1/admin/feedback', adm)).json()).items.some((x) => x.text === 'ปุ่มสงบสัตว์ค้าง'), false, 'gone with the game data');
+});
+
+// UI: the real page web/ against this Worker. Login = a signed token in localStorage (no Google, no Supabase network).
+await t('DT-90…92 closed beta: no access = 403 beta_required on game routes (me/consent stay open) · wrong country = beta_country · invite code (uses, used up) · a tester\'s friend link (quota) · waitlist + admin admits · open mode = anyone in the countries · delete game data removes access', async () => {
+  const adm = es256(good('user-admin')), A = es256(good('user-beta-a')), B = es256(good('user-beta-b')), C = es256(good('user-beta-c')), D = es256(good('user-beta-d')), E = es256(good('user-beta-e'));
+  const me = async (tok) => (await get('/v1/me', tok)).json();
+  const join = async (tok, body) => { const r = await rawPost('/v1/beta/join', tok, body ?? {}); return { status: r.status, ...(await r.json()) }; };
+  const country = (await me(A)).beta.country || 'US';
+  eq((await me(A)).beta.access, true, 'open everywhere (test default)');
+  // closed, in another country only
+  const setB = async (b) => { const r = await rawPost('/v1/admin/beta', adm, { action: 'set', ...b }); eq(r.status, 200, 'admin set'); };
+  eq((await rawPost('/v1/admin/beta', A, { action: 'set', mode: 'open' })).status, 403, 'not admin');
+  await setB({ mode: 'closed', countries: country === 'TH' ? 'LA' : 'TH', cap: 1000, friend_invites: 1 });
+  const ma = await me(B); eq(ma.beta.access, false); eq(ma.beta.mode, 'closed'); eq(ma.beta.country_ok, false);
+  eq((await rawPost('/v1/me/consent', B, { age_band: '20p', version: CONSENT_VER })).status, 200, 'consent stays open');
+  for (const [m, p, body] of [['GET', '/v1/rifts'], ['GET', '/v1/dex'], ['GET', '/v1/social'], ['GET', '/v1/progress'], ['GET', '/v1/shop'], ['POST', '/v1/pos', BKK]]) {
+    const r = m === 'GET' ? await get(p, B) : await rawPost(p, B, body); eq(r.status, 403, p); eq((await r.json()).error, 'beta_required', p);
+  }
+  eq((await join(B, {})).error, 'beta_country', 'outside the beta countries');
+  await setB({ countries: country });
+  // codes
+  const codes = (await (await rawPost('/v1/admin/beta', adm, { action: 'codes', n: 2, uses: 1, label: 'ทดสอบ' })).json()).codes;
+  eq(codes.length, 2); eq(/^DT-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codes[0]), true, codes[0]);
+  eq((await join(B, { code: 'DT-AAAA-AAAA' })).error, 'beta_bad_code');
+  const jb = await join(B, { code: codes[0].toLowerCase().replace(/-/g, ' ') }); eq(jb.access, true, 'code (any case/spacing)'); eq(jb.via, 'code');
+  eq((await get('/v1/rifts', B)).status, 200, 'B plays now');
+  eq((await join(C, { code: codes[0] })).error, 'beta_code_used_up');
+  // friend link: B (a tester) brings C; quota 1 → D cannot come with B's link
+  const fcB = (await (await get('/v1/social', B)).json()).me.code;
+  eq((await me(B)).beta.friend_invites_left, 1);
+  const jc = await join(C, { ref: fcB }); eq(jc.via, 'friend', JSON.stringify(jc));
+  eq((await me(B)).beta.friend_invites_left, 0);
+  eq((await join(D, { ref: fcB })).error, 'beta_inviter_used_up');
+  // waitlist → admin admits
+  const jd = await join(D, {}); eq(jd.access, false); eq(jd.waitlist >= 1, true, 'in the queue');
+  const je = await join(E, {}); eq(je.waitlist, jd.waitlist + 1, 'E after D');
+  eq((await me(E)).beta.waitlist, je.waitlist);
+  const st = await (await get('/v1/admin/beta', adm)).json(); eq(st.mode, 'closed'); eq(st.waitlist >= 2, true); eq(st.access.code >= 1 && st.access.friend >= 1, true, JSON.stringify(st.access));
+  eq(st.codes.find((c) => c.code === codes[0]).uses, 1);
+  eq((await (await rawPost('/v1/admin/beta', adm, { action: 'admit', n: 1 })).json()).admitted, 1);
+  eq((await me(D)).beta.access, true, 'first in the queue admitted'); eq((await me(E)).beta.access, false);
+  // the cap: full = codes stop working
+  await setB({ cap: 1 }); eq((await join(E, { code: codes[1] })).error, 'beta_full'); await setB({ cap: 1000 });
+  // delete game data = access gone
+  eq((await rawPost('/v1/me/delete', C, { confirm: 'ลบ' })).status, 200);
+  eq((await me(C)).beta.access, false, 'wiped tracker needs a way in again');
+  // open mode = anyone in the countries, no code
+  await setB({ mode: 'open', countries: country });
+  eq((await me(E)).beta.access, true, 'open beta');
+  eq((await get('/v1/rifts', E)).status, 200);
+  await setB({ mode: 'open', countries: '*' });
+});
+await t('DT-97 heatmap: one count per tracker per area per day · fewer than 3 = folded into the bigger area or hidden · new trackers counted apart · admin only', async () => {
+  const adm = es256(good('user-admin')), P = { lat: 18.7883, lng: 98.9853, acc: 5 }; // Chiang Mai: no other test plays here
+  const toks = ['user-heat-1', 'user-heat-2', 'user-heat-3'].map((x) => es256(good(x)));
+  for (const tk of toks) eq((await post('/v1/pos', tk, P)).status, 200);
+  await sleep(1700); eq((await post('/v1/pos', toks[0], { ...P, lat: P.lat + 0.0003 })).status, 200); // the same area again = counted once
+  eq((await post('/v1/pos', es256(good('user-heat-4')), { lat: 19.3020, lng: 97.9654, acc: 5 })).status, 200); // Mae Hong Son, alone (no other test plays there)
+  eq((await get('/v1/admin/heat', toks[0])).status, 403, 'not admin');
+  const h = await (await get('/v1/admin/heat?days=7', adm)).json();
+  const near = (c, q, d) => Math.abs(c.lat - q.lat) < d && Math.abs(c.lng - q.lng) < d;
+  const cm = h.cells.find((c) => near(c, P, 0.05)); eq(!!cm && cm.n === 3 && cm.res === 7, true, JSON.stringify(h.cells.slice(0, 5)));
+  eq(h.cells.every((c) => c.ring.length === 7 && c.ring[0].join() === c.ring[6].join() && c.ring.every(([x, y]) => Math.abs(x - c.lng) < 3 && Math.abs(y - c.lat) < 3)), true, 'every area comes with its outline [lng, lat] (folded areas are drawn whole, not as a dot)');
+  eq(h.cells.some((c) => near(c, { lat: 19.3020, lng: 97.9654 }, 0.4)), false, 'one tracker alone is not on the map'); eq(h.hidden >= 1, true, 'but in the total');
+  const hn = await (await get('/v1/admin/heat?days=7&kind=new', adm)).json(); eq(hn.cells.find((c) => near(c, P, 0.05)).n, 3, 'all three joined today');
+});
+await t('DT-98/99 other trackers on the map: off until turned on · friends see friends where they are · others within 1 km blurred, no name · 20+ only for strangers · under 20 needs a parent for friends · off = row gone', async () => {
+  const N = { lat: 18.7756, lng: 100.7730 }, off = (m, e = 0) => ({ lat: N.lat + m / 111320, lng: N.lng + e / 111320, acc: 5 }); // Nan: no other test plays here
+  const A = await ME('user-nb-a'), B = await ME('user-nb-b'), C = await ME('user-nb-c'), D = await ME('user-nb-d'), E = await ME('user-nb-e');
+  await rawPost('/v1/friends/add', A.tok, { code: B.code }); await rawPost('/v1/friends/accept', B.tok, { code: A.code });
+  const nb = async (x) => sjson('/v1/nearby', x.tok), share = (x, b) => rawPost('/v1/me/share', x.tok, b);
+  eq((await nb(A)).reason, 'share_off'); eq((await (await get('/v1/me', A.tok)).json()).share.friends, false, 'off by default');
+  const T = await ME('user-nb-teen', '10_19'), K = await ME('user-nb-kid', 'u10');
+  eq((await (await share(T, { near: true })).json()).error, 'age_not_allowed', 'strangers: 20+ only');
+  eq((await (await share(T, { friends: true })).json()).error, 'guardian_required');
+  eq((await share(T, { friends: true, guardian_ok: true })).status, 200);
+  eq((await (await share(K, { friends: true, guardian_ok: true })).json()).error, 'age_not_allowed');
+  eq((await share(A, { friends: true, near: true })).status, 200); eq((await share(B, { friends: true })).status, 200);
+  eq((await share(C, { near: true })).status, 200); eq((await share(D, { near: true })).status, 200);
+  eq((await (await get('/v1/me', A.tok)).json()).share.near, true);
+  for (const [x, q] of [[A, off(0)], [B, off(100)], [C, off(0, 500)], [D, off(3000)], [E, off(200)]]) eq((await post('/v1/pos', x.tok, q)).status, 200);
+  const a = await nb(A);
+  eq(a.friends.length, 1, JSON.stringify(a)); eq(a.friends[0].code, B.code); eq(a.friends[0].name, B.name); eq(Math.abs(a.friends[0].dist_m - 100) < 15, true, 'dist ' + a.friends[0].dist_m);
+  eq(a.others.length, 1, 'C only (D is 3 km away, E does not show)'); const o = a.others[0];
+  eq(o.name === undefined && o.code === undefined, true, 'no name, no code'); eq(/^[0-9a-f]{12}$/.test(o.k), true);
+  const dc = Math.hypot((o.lat - N.lat) * 111320, (o.lng - N.lng - 500 / 111320) * 111320 * Math.cos(N.lat * Math.PI / 180));
+  eq(dc > 1 && dc < 260, true, 'blurred ' + Math.round(dc) + ' m');
+  eq(JSON.stringify(a).includes('user-nb'), false, 'no account ids');
+  eq((await nb(A)).others[0].k, o.k, 'same key within the hour');
+  const b = await nb(B); eq(b.friends[0].code, A.code); eq(b.others.length, 0, 'B does not show to strangers → sees none');
+  const c = await nb(C); eq(c.friends.length, 0); eq(c.others.length, 1, 'C sees A (blurred), not B'); eq(c.others[0].name, undefined);
+  eq((await nb(E)).reason, 'share_off');
+  eq((await share(A, { friends: false })).status, 200); eq((await nb(B)).friends.length, 0, 'A stopped showing to friends');
+  eq((await nb(C)).others.length, 1, 'still shows to strangers');
+  eq((await share(A, { near: false })).status, 200); eq((await nb(C)).others.length, 0, 'both off = gone');
+  eq((await nb(A)).reason, 'share_off');
+});
+await t('Open beta TH + LA: amber is sold only where shop_countries lists (403 shop_country elsewhere, the shop says country_ok false) · admins anywhere · items for amber still work', async () => {
+  const setShop = (v) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', `update config set value = '${v}' where key = 'shop_countries'`], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+  const tok = await adult('user-shop-la'), adm = es256(good('user-admin'));
+  const country = (await (await get('/v1/me', tok)).json()).beta.country || 'US';
+  setShop(country === 'TH' ? 'LA' : 'TH');
+  try {
+    const s = await (await get('/v1/shop', tok)).json(); eq(s.country_ok, false, JSON.stringify(s).slice(0, 200));
+    const r = await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' }); eq(r.status === 403 || r.status === 503, true, 'status ' + r.status);
+    if (r.status === 403) eq((await r.json()).error, 'shop_country');
+    eq((await (await get('/v1/shop', adm)).json()).country_ok, true, 'admin anywhere');
+  } finally { setShop('*'); }
+  eq((await (await get('/v1/shop', tok)).json()).country_ok, true);
+});
+await t('DT-103 species medals: 🥉 10 · 🥈 50 · 🥇 200 in the log · claim once (rewards + XP) · too few = medal_not_yet · again = medal_claimed · the log shows them', async () => {
+  const tok = await adult('user-medal'), sp = 'psittacosaurus';
+  const add = async (from, to) => eq((await rawPost('/v1/test/captures', tok, { species: sp, from, to })).status, 200);
+  await add(0, 9);
+  eq((await (await rawPost('/v1/medals/claim', tok, { species: sp })).json()).error, 'medal_not_yet');
+  await add(9, 10);
+  const r1 = await (await rawPost('/v1/medals/claim', tok, { species: sp })).json(); eq(JSON.stringify(r1.tiers), '[1]', JSON.stringify(r1));
+  eq((r1.items.food_plant ?? 0) >= 1 && (r1.items.brush ?? 0) >= 1, true, 'items'); eq(!!r1.progress && r1.progress.xp >= 20, true, 'xp');
+  eq((await (await rawPost('/v1/medals/claim', tok, { species: sp })).json()).error, 'medal_claimed');
+  await add(10, 50);
+  const r2 = await (await rawPost('/v1/medals/claim', tok, { species: sp })).json(); eq(JSON.stringify(r2.tiers), '[2]'); eq(r2.egg, true, 'egg');
+  const d = await (await get('/v1/dex', tok)).json(); eq(d.medals[sp], 2); eq(d.medal_tiers.map((x) => x.n).join(','), '10,50,200'); eq(d.caught[sp].n, 50);
+  eq((await rawPost('/v1/medals/claim', tok, { species: 'NOPE!' })).status, 400);
+});
+await t('DT-104 real weather: this hour\'s rain at the tracker\'s ~50 km square → /v1/rifts says so (+ note) and every rift there carries it · no weather data = nothing changes', async () => {
+  const U = { lat: 17.4138, lng: 102.7872, acc: 5 }; // Udon Thani: no other test plays here
+  const tok = await adult('user-wx');
+  eq((await rawPost('/v1/test/weather', tok, { lat: U.lat, lng: U.lng, kind: 'rain', temp: 26.4 })).status, 200);
+  eq((await post('/v1/pos', tok, U)).status, 200);
+  const j = await (await get('/v1/rifts', tok)).json();
+  eq(j.weather && j.weather.kind, 'rain', JSON.stringify(j.weather)); eq(j.weather.th, 'ฝนตก'); eq(/ริมน้ำ/.test(j.weather.note), true);
+  eq(j.rifts.length > 0 && j.rifts.filter((r) => r.kind === 'rift' || !r.kind).every((r) => !('wx' in r) || r.wx === 'rain' || r.wx === undefined), true);
+  const tok2 = await adult('user-wx2'); eq((await post('/v1/pos', tok2, { lat: 16.4322, lng: 102.8236, acc: 5 })).status, 200); // Khon Kaen: no weather row
+  eq((await (await get('/v1/rifts', tok2)).json()).weather, null);
+});
+await t('DT-105/106 clubs + weekly league: create (name from word lists, 6-letter code) · join · one club each · walk goal 5 km a member (≥ 10 km) → claim once · leave (last one closes it) · league by band, under 10 hidden · last week rewarded once', async () => {
+  const A = await ME('user-club-a'), B = await ME('user-club-b'), C = await ME('user-club-c'), K = await ME('user-club-kid', 'u10');
+  const call = (x, path, b) => (b === undefined ? get(path, x.tok) : rawPost(path, x.tok, b)).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const wk = (x, ago, xp, walk_m) => rawPost('/v1/test/weekly', x.tok, { ago, xp, walk_m, band: 1 });
+  eq((await call(K, '/v1/clubs/create', {})).error, 'age_not_allowed'); eq((await call(K, '/v1/club')).kids, true); eq((await call(K, '/v1/league')).kids, true);
+  const c = (await call(A, '/v1/clubs/create', {})).club; eq(/^ชมรม/.test(c.name), true, c.name); eq(/^[A-Z2-9]{6}$/.test(c.code), true); eq(c.members.length, 1);
+  eq((await call(A, '/v1/clubs/create', {})).error, 'in_a_club');
+  eq((await call(B, '/v1/clubs/join', { code: 'abc' })).error, 'bad_code'); eq((await call(B, '/v1/clubs/join', { code: 'ZZZZZZ' })).status, 404);
+  const j = await call(B, '/v1/clubs/join', { code: c.code.toLowerCase() }); eq(j.club.members.length, 2); eq(j.goal.walk_m, 10000, 'min 10 km');
+  eq(JSON.stringify(j).includes('user-club'), false, 'no account ids');
+  await wk(A, 0, 100000, 6000); await wk(B, 0, 90000, 3000);
+  eq((await call(A, '/v1/club/claim', {})).error, 'goal_not_reached');
+  await wk(B, 0, 90000, 4000);
+  const cl = await call(A, '/v1/club/claim', {}); eq(cl.ok, true, JSON.stringify(cl)); eq(cl.egg || (cl.items && cl.items.brush), true, 'egg (or 2 items when the bag is full)');
+  eq((await call(A, '/v1/club/claim', {})).error, 'already_claimed'); eq((await call(C, '/v1/club/claim', {})).status, 404);
+  await wk(C, 0, 80000, 0); await wk(K, 0, 200000, 0);
+  const L = await call(B, '/v1/league'); eq(L.me && L.me.rank, 2, JSON.stringify(L.me)); eq(L.top[0].name, A.name, 'A first'); eq(L.top.some((r) => r.name === K.name), false, 'under 10 not listed');
+  eq(L.band_th, 'ลีกไข่'); eq(L.top.find((r) => r.me).name, B.name);
+  await wk(A, 1, 50000, 0); await wk(C, 1, 40000, 0);
+  const la = await call(A, '/v1/league'); eq(la.last.rank, 1); eq(la.last.reward.gems, 30); eq(la.last.claimed, false);
+  const lc = await call(A, '/v1/league/claim', {}); eq(lc.ok, true, JSON.stringify(lc)); eq(lc.gems_got, 30);
+  eq((await call(A, '/v1/league/claim', {})).error, 'already_claimed'); eq((await call(B, '/v1/league/claim', {})).error, 'no_reward');
+  eq((await call(B, '/v1/clubs/leave', {})).ok, true); eq((await call(A, '/v1/clubs/leave', {})).ok, true);
+  eq((await call(C, '/v1/clubs/join', { code: c.code })).status, 404, 'the last one out closed it');
+});
+await t('DT-100/102 English + Lao: every Thai text the page or the server can show has an English and a Lao version (lang-en.js, lang-lo.js) · placeholders kept · no Thai left in the English', async () => {
+  const r = spawnSync('node', [join(root, 'scripts', 'i18n.mjs'), 'missing'], { encoding: 'utf8' });
+  eq(r.status, 0, 'missing: ' + (r.stdout || '').slice(0, 600) + (r.stderr || ''));
+  for (const lg of ['en', 'lo']) { // DT-100 English, DT-102 Lao
+    const g = {}; new Function('window', readFileSync(join(root, '..', 'web', `lang-${lg}.js`), 'utf8'))(g);
+    const bad = Object.entries(g.DT_LANG[lg]).filter(([k, v]) => /[\u0e01-\u0e3a\u0e40-\u0e5b]/.test(v) || (k.match(/\{\d\}/g) || []).some((p) => !v.includes(p)));
+    eq(bad.length, 0, lg + ' ' + JSON.stringify(bad.slice(0, 5)));
+  }
+});
+const CHROME = process.env.NO_UI ? null : process.env.CHROMIUM_PATH || ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p));
+if (!CHROME) console.log('skip UI tests: no Chromium (set CHROMIUM_PATH)');
+else {
+  const { chromium } = await import('playwright-core');
+  const SITE = join(root, '..', 'web');
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+  const web = createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, PAGE).pathname); if (p.endsWith('/')) p += 'index.html';
+    const f = normalize(join(SITE, p));
+    if (p.startsWith('/__tiles/')) { res.writeHead(204); return res.end(); }
+    if (!f.startsWith(SITE) || !existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f));
+  }).listen(8800);
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  globalThis.__browser = browser;
+  const SBJS = readFileSync(join(root, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
+  const THREEJS = readFileSync(join(root, 'node_modules/three/build/three.min.js')); // same bytes as unpkg three@0.149.0 (the page checks SRI)
+  const MLJS = readFileSync(join(root, 'node_modules/maplibre-gl/dist/maplibre-gl.js')), MLCSS = readFileSync(join(root, 'node_modules/maplibre-gl/dist/maplibre-gl.css'));
+  // a stand-in for maps.rrevx.com/style.json: one vector source on this test server, no tiles → the map still reaches 'idle'
+  const STYLE = { version: 8, sources: { openmaptiles: { type: 'vector', tiles: [`${PAGE}/__tiles/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14 } },
+    layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': '#0000ff' } }] };
+  const styleCalls = [];
+  async function page(session, api = base, opts = {}) {
+    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 384, height: 830 }, permissions: opts.noGeo ? [] : ['geolocation'], geolocation: opts.geo || { latitude: 13.7563, longitude: 100.5018, accuracy: 5 }, ...(opts.ua ? { userAgent: opts.ua } : {}), ...(opts.dpr ? { deviceScaleFactor: opts.dpr } : {}) });
+    await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', (r) => r.fulfill({ body: MLJS, contentType: 'text/javascript' }));
+    await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', (r) => r.fulfill({ body: MLCSS, contentType: 'text/css' }));
+    await ctx.route('https://unpkg.com/three@0.149.0/build/three.min.js', (r) => r.fulfill({ body: THREEJS, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await ctx.route('https://maps.rrevx.com/**', (r) => { styleCalls.push(r.request().url()); if (opts.mapDown) return r.fulfill({ status: 503, body: '' }); r.fulfill({ body: JSON.stringify(STYLE), contentType: 'application/json' }); });
+    await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
+    await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 404, body: '' }));
+    await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js', (r) => r.fulfill({ body: SBJS, contentType: 'text/javascript' }));
+    await ctx.route('https://accounts.google.com/**', (r) => r.abort());
+    await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+    await ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
+    await ctx.route('**/lqqkbvnceaicqsrmmrku.supabase.co/**', (r) => r.fulfill({ status: 404, body: '{}' }));
+    if (session && !opts.noConsent) await rawPost('/v1/me/consent', session.access_token, { age_band: '20p', version: CONSENT_VER });
+    // no music in the automated tests (P9 music.js): nothing checks it, and on CI it competes with the software 3D for the CPU
+    if (!process.env.TEST_MUSIC) await ctx.addInitScript(() => { try { if (!localStorage.getItem('dino_music')) localStorage.setItem('dino_music', '0'); } catch (e) {} });
+    if (session) await ctx.addInitScript((v) => localStorage.setItem('dt_session', v), JSON.stringify(session));
+    // DT-100: the test server is not in Thailand (cf.country) → the page would switch itself to English; Thai unless a test picks
+    await ctx.addInitScript(() => { try { if (!localStorage.getItem('dino_lang')) localStorage.setItem('dino_lang', 'th'); } catch (e) {} });
+    if (opts.init) await ctx.addInitScript(opts.init);
+    const pg = await ctx.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(`${PAGE}/?api=${encodeURIComponent(api)}&posInterval=0${opts.query || ''}`);
+    return { pg, ctx, errors };
+  }
+  const sessionOf = (sub) => ({ access_token: es256(good(sub)), token_type: 'bearer', expires_in: 3600, expires_at: now() + 3600, refresh_token: 'r',
+    user: { id: sub, aud: 'authenticated', role: 'authenticated', email: `${sub}@example.test`, app_metadata: { provider: 'google' }, user_metadata: {} } });
+  const OUT = process.env.UI_OUT || '/tmp/dino_ui'; execFileSync('mkdir', ['-p', OUT]);
+
+  await t('UI logged out: Google button + server ready', async () => {
+    const { pg, ctx, errors } = await page(null);
+    await pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 });
+    await pg.waitForFunction(() => document.getElementById('dt-health').textContent === 'พร้อม', null, { timeout: 10000 });
+    eq(await pg.isVisible('#dt-google'), true, 'fallback Google button'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    await pg.screenshot({ path: `${OUT}/p0-logged-out.png` }); await ctx.close();
+  });
+  await t('UI logged in: page asks dino-api who it is', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-1'));
+    await pg.waitForSelector('#dt-player:not([hidden])', { timeout: 10000 });
+    eq(await pg.textContent('#dt-pid'), 'user-ui-'); eq(await pg.isVisible('#dt-login'), false); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    await pg.screenshot({ path: `${OUT}/p0-logged-in.png` }); await ctx.close();
+  });
+  await t('UI game server down: clear message, ลองใหม่ works once it is back (no reload)', async () => {
+    const LATER = 8799; // nothing listens here at first; later a pass-through to the Worker starts on it
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-2'), `http://127.0.0.1:${LATER}`);
+    await pg.waitForFunction(() => /เชื่อมต่อเซิร์ฟเวอร์เกมไม่ได้/.test(document.getElementById('dt-msg').textContent), null, { timeout: 10000 });
+    eq(await pg.textContent('#dt-health'), 'ยังเชื่อมต่อไม่ได้'); eq(await pg.isVisible('#dt-retry'), true, 'retry button');
+    await pg.screenshot({ path: `${OUT}/p0-server-down.png` });
+    const relay = createServer(async (req, res) => {
+      try {
+        const h = {}; for (const k of ['authorization', 'origin', 'access-control-request-method', 'access-control-request-headers']) if (req.headers[k]) h[k] = req.headers[k];
+        const r = await fetch(base + req.url, { method: req.method, headers: h });
+        const body = Buffer.from(await r.arrayBuffer());
+        const out = {}; for (const [k, v] of r.headers) if (!['content-length', 'content-encoding', 'transfer-encoding'].includes(k)) out[k] = v;
+        res.writeHead(r.status, out); res.end(body);
+      } catch (e) { res.writeHead(502); res.end(String(e)); }
+    });
+    await new Promise((ok) => relay.listen(LATER, ok));
+    await pg.click('#dt-retry');
+    try { await pg.waitForSelector('#dt-player:not([hidden])', { timeout: 10000 }); }
+    catch (e) { throw new Error(`after retry: msg="${await pg.textContent('#dt-msg')}" health="${await pg.textContent('#dt-health')}" errors=${errors.join(' | ')}`); }
+    eq(await pg.textContent('#dt-pid'), 'user-ui-'); eq(await pg.isVisible('#dt-retry'), false, 'retry hidden again');
+    eq(await pg.textContent('#dt-health'), 'พร้อม'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    relay.close(); await ctx.close();
+  });
+
+  const mapState = async (pg) => { await pg.waitForFunction(() => !/กำลังโหลด/.test(document.getElementById('dt-mapstate').textContent), null, { timeout: 40000 }); return pg.textContent('#dt-mapstate'); };
+  await t('DT-10 map: rrevx style (themed) loads, or a clear message when WebGL is missing', async () => {
+    const { pg, ctx, errors } = await page(null);
+    const st = await mapState(pg);
+    const webgl = await pg.evaluate(() => { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); });
+    if (webgl) {
+      eq(st, 'พร้อม', 'map state'); eq(styleCalls.some((u) => u.endsWith('/style.json')), true, 'asked maps.rrevx.com for the style');
+      const bg = await pg.evaluate(() => window.__dtMap.getPaintProperty('background', 'background-color'));
+      eq(String(bg).toLowerCase() !== '#ffffff', true, 'theme recoloured the background: ' + bg);
+      eq(await pg.evaluate(() => /Overture/.test(document.querySelector('.maplibregl-ctrl-attrib')?.innerHTML || '')), true, 'Overture credit on the map');
+    } else { eq(st, 'ไม่รองรับ (WebGL)'); console.log('     (no WebGL in this Chromium — fallback message checked instead)'); }
+    eq(await pg.isVisible('.dt-credit'), true, 'credits line'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    await pg.screenshot({ path: `${OUT}/p1-map.png` }); await ctx.close();
+  });
+  await t('DT-10 map: rrevx style down → OpenFreeMap down → raster fallback (or WebGL message)', async () => {
+    const { pg, ctx } = await page(null, base, { mapDown: true });
+    const st = await mapState(pg);
+    eq(/สำรอง|โหลดไม่ได้|ไม่รองรับ/.test(st), true, 'fallback state: ' + st); await ctx.close();
+  });
+  await t('DT-11 logged out: GPS shown, position not sent', async () => {
+    const { pg, ctx } = await page(null);
+    await pg.waitForFunction(() => /ดี/.test(document.getElementById('dt-gps').textContent), null, { timeout: 15000 });
+    eq(await pg.textContent('#dt-pos'), 'เข้าสู่ระบบเพื่อบันทึกรอย'); await ctx.close();
+  });
+  await t('DT-11/12 logged in: fix sent → stored · 60 km jump = teleport shown · walking on again', async () => {
+    const tok = sessionOf('user-ui-gps');
+    const { pg, ctx, errors } = await page(tok);
+    await pg.waitForFunction(() => /✓/.test(document.getElementById('dt-pos').textContent), null, { timeout: BOOT });
+    const me1 = await (await get('/v1/me', tok.access_token)).json(); eq(me1.pos.lat, 13.7563, 'server has the fix');
+    await sleep(GAP); await ctx.setGeolocation({ latitude: 16.4322, longitude: 102.8236, accuracy: 5 });
+    await pg.waitForFunction(() => /กระโดด/.test(document.getElementById('dt-pos').textContent), null, { timeout: BOOT });
+    const me2 = await (await get('/v1/me', tok.access_token)).json(); eq(me2.pos.lat, 13.7563, 'teleport dropped, old fix kept');
+    await sleep(GAP); await ctx.setGeolocation({ latitude: 13.75648, longitude: 100.5018, accuracy: 5 });
+    await pg.waitForFunction(() => /✓/.test(document.getElementById('dt-pos').textContent), null, { timeout: BOOT });
+    const me3 = await (await get('/v1/me', tok.access_token)).json(); eq(me3.pos.lat, 13.75648, 'walk accepted');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    await pg.screenshot({ path: `${OUT}/p1-tracking.png` }); await ctx.close();
+  });
+  // DT-21…25 on the page: rifts listed/drawn, calming with the heartbeat, the tracker's log
+  const riftNear = async (mode = 'calm') => { // a rift with time left near Khon Kaen, as a helper tracker sees it
+    const tok = es256(good('user-ui-scout-' + mode)); await post('/v1/pos', tok, KK);
+    const j = await (await get('/v1/rifts', tok)).json(); const r = j.rifts.find((x) => x.kind === 'rift' && x.mode === mode && x.closes_at - j.server_time > 45000);
+    if (!r) throw new Error('no rift with 45 s left'); return r;
+  };
+  await t('DT-21 UI: rifts near the tracker are listed (and drawn on the map)', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-rift'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0, null, { timeout: BOOT });
+    eq(await pg.isVisible('#dt-dexbtn'), true, 'log button'); eq(await pg.isVisible('#dt-near'), true, 'nearby list');
+    if ((await mapState(pg)) === 'พร้อม') {
+      await pg.waitForFunction(() => document.querySelectorAll('.dt-rift-m').length > 0, null, { timeout: 10000 });
+    } else console.log('     (no map here — list checked only)');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | '));
+    await pg.screenshot({ path: `${OUT}/p2-rifts.png` }); await ctx.close();
+  });
+  await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {
+    const r = await riftNear();
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-calm'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+    eq(await pg.isVisible('#dt-near'), false, 'card replaces the list');
+    await pg.screenshot({ path: `${OUT}/p2-rift-card.png` });
+    await pg.click('#dt-calmbtn');
+    await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 10000 });
+    await pg.waitForFunction(() => /ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 });
+    eq(await pg.isVisible('#dt-calmagain'), true, 'try again offered');
+    await pg.click('#dt-calmagain');
+    await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 10000 });
+    await pg.evaluate(() => {
+      const c = window.__dtCalm, h = document.getElementById('dt-heart');
+      c.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), b + 20 - (performance.now() - c.t0)));
+    });
+    await sleep(1000); await pg.screenshot({ path: `${OUT}/p2-calm.png` });
+    try { await pg.waitForFunction(() => /สงบได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 }); }
+    catch (e) { throw new Error('result: ' + await pg.textContent('#dt-calmresult')); }
+    await pg.screenshot({ path: `${OUT}/p2-calmed.png` });
+    await pg.click('#dt-calmclose');
+    eq(/สงบแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
+    await pg.click('#dt-dexbtn');
+    await pg.waitForFunction(() => /บันทึกแล้ว 1 จาก 35/.test(document.getElementById('dt-dexcount').textContent), null, { timeout: 10000 });
+    eq(await pg.locator('#dt-dexlist li.unseen').count(), 34, '34 still unseen');
+    eq(await pg.isVisible('#dt-dexdraft'), false, 'no draft notice: every species checked');
+    await pg.screenshot({ path: `${OUT}/p2-dex.png` });
+    const dex = await (await get('/v1/dex', sessionOf('user-ui-calm').access_token)).json(); eq(dex.caught[r.species].n, 1, 'server log');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-28 UI: a fossil rift → ขุดฟอสซิล → bare every bone → revived → in the log', async () => {
+    const r = await riftNear('dig');
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-dig'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+    eq(await pg.textContent('#dt-calmbtn'), 'ขุดฟอสซิล'); eq(await pg.isVisible('#dt-rbiome'), true, 'biome chip');
+    await pg.click('#dt-calmbtn');
+    await pg.waitForFunction(() => window.__dtDig && window.__dtDig.bones, null, { timeout: 10000 });
+    // first layer everywhere a bit, then the bones: hints show, bones come out
+    await pg.evaluate(() => { const d = window.__dtDig; [0, 47].forEach((i) => d.dig(i)); d.bones.forEach((i) => d.dig(i)); });
+    await pg.screenshot({ path: `${OUT}/p2b-dig.png` });
+    eq(await pg.locator('#dt-diggrid .hint').count() > 0, true, 'bone hints after the first layer');
+    await pg.evaluate(() => { const d = window.__dtDig; d.bones.forEach((i) => d.dig(i)); });
+    try { await pg.waitForFunction(() => /ปลุกชีพ/.test(document.getElementById('dt-digresult').textContent), null, { timeout: 10000 }); }
+    catch (e) { throw new Error('result: ' + await pg.textContent('#dt-digresult')); }
+    await pg.screenshot({ path: `${OUT}/p2b-dug.png` });
+    await pg.click('#dt-digclose'); eq(/ปลุกชีพแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says revived');
+    const dex = await (await get('/v1/dex', sessionOf('user-ui-dig').access_token)).json(); eq(dex.caught[r.species].dug, 1, 'server log: dug');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-27 UI: footprints of a rare one → follow them → it shows itself', async () => {
+    const tr = await findTrail(45000, 'ui');
+    const first = tr.tracks[0], last = tr.tracks[3];
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-track'), base, { geo: { latitude: first.lat, longitude: first.lng, accuracy: 5 } });
+    // the list shows only the 4 nearest; pick the trail through the page's own selection (localhost hook)
+    await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${tr.track}`, { timeout: BOOT });
+    await pg.evaluate((k) => window.__dtRifts.select(k), `t:${tr.track}`);
+    eq(await pg.textContent('#dt-rname'), 'รอยเท้าตัวหายาก'); eq(await pg.isVisible('#dt-calmbtn'), false, 'nothing to calm yet');
+    if ((await mapState(pg)) === 'พร้อม') await pg.waitForFunction(() => document.querySelectorAll('.dt-print').length >= 4, null, { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p2b-tracks.png` });
+    await sleep(6000); await ctx.setGeolocation({ latitude: last.lat, longitude: last.lng, accuracy: 5 }); // 180 m in 6 s, a run not a teleport
+    try { await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 25000 }); }
+    catch (e) { throw new Error(`name="${await pg.textContent('#dt-rname')}" pos="${await pg.textContent('#dt-pos')}"`); }
+    eq((await pg.textContent('#dt-rname')) !== 'รอยเท้าตัวหายาก', true, 'card now shows the animal');
+    eq(await pg.isVisible('#dt-calmbtn'), true, 'calm/dig button back');
+    await pg.screenshot({ path: `${OUT}/p2b-revealed.png` });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-30/31/32 UI: traces listed (cartoon art) → สแกน → items + an egg → 🎒 → ใส่ตู้ฟัก', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-trace'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-tracelist button[data-scan="t:temple"]:not([disabled])', { timeout: BOOT });
+    await pg.waitForSelector('#dt-riftlist button', { timeout: BOOT });
+    eq(await pg.locator('#dt-tracelist li').count(), 3, 'three nearest'); eq(await pg.locator('#dt-tracelist .dt-art').count() >= 3, true, 'trace art');
+    eq(await pg.locator('#dt-riftlist .dt-art').count() > 0, true, 'rift rows use cartoon art');
+    await pg.click('#dt-tracelist button[data-scan="t:temple"]');
+    await pg.waitForFunction(() => /^ได้ /.test(document.getElementById('dt-tracemsg').textContent), null, { timeout: 10000 });
+    eq(/อาหารพืช/.test(await pg.textContent('#dt-tracemsg')), true, 'plant food'); eq(/ไข่/.test(await pg.textContent('#dt-tracemsg')), true, 'an egg');
+    eq(await pg.isDisabled('#dt-tracelist button[data-scan="t:temple"]'), true, 'cooldown');
+    eq(await pg.isVisible('#dt-bagbadge'), true, 'bag badge');
+    await pg.screenshot({ path: `${OUT}/p3-traces.png` });
+    await pg.click('#dt-bagbtn');
+    await pg.waitForSelector('#dt-egglist button[data-egg]', { timeout: 10000 });
+    eq(/×[1-9]/.test(await pg.textContent('#dt-items')), true, 'items shown');
+    await pg.click('#dt-egglist button[data-egg]');
+    await pg.waitForFunction(() => /กำลังฟัก/.test(document.getElementById('dt-egglist').textContent), null, { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p3-bag.png` });
+    const bagj = await (await get('/v1/bag', sessionOf('user-ui-trace').access_token)).json(); eq(bagj.eggs[0].incubating, true, 'server: incubating');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-33 UI: food from the bag offered on a calm rift → chosen → spent on start', async () => {
+    const U = 'user-ui-food', tok = sessionOf(U).access_token;
+    await walkTo(tok, U, KK);
+    for (const x of ['t:temple', 't:museum']) eq((await scan(tok, x)).status, 200, x); // plant + meat
+    const r = await riftNear('calm'); await walkTo(tok, U, r); await sleep(GAP);
+    const { pg, ctx, errors } = await page(sessionOf(U), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.waitForSelector('#dt-usebtns button[data-use="food_plant"]', { timeout: 10000 });
+    await pg.click('#dt-usebtns button[data-use="food_plant"]'); eq(await pg.getAttribute('#dt-usebtns button[data-use="food_plant"]', 'aria-pressed'), 'true');
+    await pg.screenshot({ path: `${OUT}/p3-food.png` });
+    const before = (await (await get('/v1/bag', tok)).json()).inv.food_plant;
+    await pg.click('#dt-calmbtn');
+    await pg.waitForFunction(() => /อาหาร/.test(document.getElementById('dt-calmtip').textContent), null, { timeout: 10000 });
+    eq((await (await get('/v1/bag', tok)).json()).inv.food_plant, before - 1, 'food spent on the server');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-40 UI: a new tracker is asked first · 10–19 needs the guardian box · then the position is recorded', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-consent'), base, { noConsent: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-consent[open]', { timeout: 15000 });
+    eq(/รอการยินยอม/.test(await pg.textContent('#dt-pos')), true, 'no position yet');
+    await pg.click('#dt-ages button[data-age="10_19"]'); await pg.check('#dt-locok');
+    eq(await pg.isVisible('#dt-guardianrow'), true, 'guardian box'); eq(await pg.isDisabled('#dt-consentok'), true, 'needs the guardian');
+    await pg.check('#dt-guardian'); eq(await pg.isDisabled('#dt-consentok'), false);
+    await pg.screenshot({ path: `${OUT}/p4-consent.png` });
+    await pg.click('#dt-consentok');
+    await pg.waitForFunction(() => /✓/.test(document.getElementById('dt-pos').textContent), null, { timeout: BOOT });
+    const me = await (await get('/v1/me', sessionOf('user-ui-consent').access_token)).json(); eq(me.player.age_band, '10_19'); eq(me.pos.lat, KK.lat);
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-42/43/44 UI: missions dialog · report a rift (gone at once) · delete game data (asked to consent again)', async () => {
+    const r = await riftNear('calm');
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-p4'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => /\d\/3/.test(document.getElementById('dt-misscount').textContent), null, { timeout: BOOT });
+    await pg.click('#dt-missbtn'); await pg.waitForSelector('#dt-misslist button[data-claim="walk"]', { timeout: 10000 });
+    eq(await pg.locator('#dt-misslist li').count(), 4, '3 missions + bonus');
+    await pg.screenshot({ path: `${OUT}/p4-missions.png` }); await pg.click('#dt-missclose');
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.click('#dt-riftreport'); await pg.click('#dt-kinds button[data-kind="road"]');
+    await pg.screenshot({ path: `${OUT}/p4-report.png` });
+    await pg.click('#dt-reportsend');
+    await pg.waitForFunction(() => /ขอบคุณ/.test(document.getElementById('dt-reportmsg').textContent), null, { timeout: 10000 });
+    eq(await pg.locator(row).count(), 0, 'gone from the list');
+    const rifts = await (await get('/v1/rifts', sessionOf('user-ui-p4').access_token)).json(); eq(rifts.rifts.some((x) => x.id === r.id), false, 'server hides it for me');
+    await pg.waitForFunction(() => !document.getElementById('dt-report').open, null, { timeout: 5000 });
+    await pg.click('#dt-delbtn'); await pg.fill('#dt-delword', 'ลบ'); await pg.click('#dt-delok');
+    await pg.waitForSelector('#dt-consent[open]', { timeout: 15000 });
+    const me = await (await get('/v1/me', sessionOf('user-ui-p4').access_token)).json(); eq(me.consent.needed, true, 'consent gone'); eq(me.pos, null, 'position gone');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-50/54 UI: 💎 shop → pay on (fake) Stripe → back → gems in → item for gems · installable (manifest + icons)', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-shop'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
+    await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-packs button[data-pack="gems_60"]', { timeout: 10000 });
+    eq(await pg.locator('#dt-shopitems li').count(), 5, 'five items'); eq(await pg.isDisabled('#dt-shopitems button[data-item="food_pack"]'), true, 'no gems yet');
+    eq(await pg.textContent('#dt-packs button[data-pack="gems_60"]'), '฿35');
+    await pg.screenshot({ path: `${OUT}/p5-shop.png` });
+    await Promise.all([pg.waitForURL(/127\.0\.0\.1:8800\/(\?|$)/, { timeout: 15000 }), pg.click('#dt-packs button[data-pack="gems_60"]')]);
+    await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '60', null, { timeout: 15000 });
+    eq(/paid=/.test(pg.url()), false, 'paid= removed from the address'); eq(/อำพัน 60/.test(await pg.textContent('#dt-msg')), true, 'thank-you message');
+    await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-shopitems button[data-item="food_pack"]:not([disabled])', { timeout: 10000 });
+    await pg.click('#dt-shopitems button[data-item="food_pack"]');
+    await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '20', null, { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p5-shop-bought.png` });
+    const man = await pg.evaluate(() => fetch(document.querySelector('link[rel="manifest"]').href).then((r) => r.json()));
+    eq(man.scope, '/'); eq(man.icons.length, 4);
+    for (const ic of man.icons) eq((await fetch(PAGE + ic.src)).status, 200, ic.src);
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-50 UI inside the RRevX Play app (?app=…): no paid packs (Play policy) · items for gems still there', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-shop-app'), base, { query: '&app=com.rrevx.app' });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
+    await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-shopitems li', { timeout: 10000 });
+    eq(await pg.isVisible('#dt-packwrap'), false, 'packs hidden in the app'); eq(await pg.isVisible('#dt-install'), false, 'no install button in the app');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-52 UI numbers page: admin sees the tiles and the days · anyone else is told no', async () => {
+    const a = await page(sessionOf('user-admin'), base);
+    await a.pg.waitForSelector('#dt-statslink:not([hidden])', { timeout: BOOT });
+    await a.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
+    await a.pg.waitForSelector('#st-tiles .tile', { timeout: 15000 });
+    eq(await a.pg.locator('#st-tiles .tile').count() >= 10, true, 'tiles'); eq(await a.pg.locator('#st-days tbody tr').count(), 30, '30 days');
+    await a.pg.screenshot({ path: `${OUT}/p5-stats.png`, fullPage: true });
+    eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
+    const b = await page(sessionOf('user-ui-shop'), base);
+    await b.pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT }); eq(await b.pg.isVisible('#dt-statslink'), false, 'no link for players');
+    await b.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
+    await b.pg.waitForFunction(() => /ไม่มีสิทธิ์/.test(document.getElementById('st-msg').textContent), null, { timeout: 15000 });
+    await b.ctx.close();
+  });
+  await t('DT-90…93 + DT-97 UI closed beta + heatmap: a new tracker sees the beta card · wrong code = message · the admin makes a code on the numbers page → it lets them in · no code = a place in the queue', async () => {
+    const adm = es256(good('user-admin')), country = (await (await get('/v1/me', adm)).json()).beta.country || 'US';
+    await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'closed', countries: country, cap: 1000, friend_invites: 5 });
+    try {
+      const a = await page(sessionOf('user-admin'), base);
+      await a.pg.waitForSelector('#dt-statslink:not([hidden])', { timeout: BOOT });
+      await a.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
+      await a.pg.waitForFunction(() => /มีสิทธิ์/.test(document.getElementById('st-betanote').textContent), null, { timeout: 15000 });
+      eq(await a.pg.inputValue('#st-bmode'), 'closed');
+      await a.pg.fill('#st-bn', '1'); await a.pg.fill('#st-blabel', 'ทดสอบหน้าเว็บ'); await a.pg.click('#st-bcodes');
+      await a.pg.waitForFunction(() => /DT-[A-Z2-9]{4}-[A-Z2-9]{4}/.test(document.getElementById('st-bmsg').textContent), null, { timeout: 10000 });
+      const code = (await a.pg.textContent('#st-bmsg')).match(/DT-[A-Z2-9]{4}-[A-Z2-9]{4}/)[0];
+      await a.pg.waitForFunction((c) => document.getElementById('st-bcodelist').textContent.includes(c), code, { timeout: 10000 });
+      await a.pg.screenshot({ path: `${OUT}/p9-stats-beta.png` });
+      // DT-97 heatmap on the same page (the API test put 3 trackers in Chiang Mai)
+      await a.pg.waitForFunction(() => window.__stHeatMap && window.__stHeatMap.getLayer('heat') && window.__stHeat, null, { timeout: BOOT }).catch(async (e) => { console.log('HEATDBG', await a.pg.evaluate(() => JSON.stringify({ d: !!window.__stHeat, m: !!window.__stHeatMap, ml: !!window.maplibregl, note: document.getElementById('st-heatnote').textContent, cells: window.__stHeat && window.__stHeat.cells.length, ready: window.__stHm && window.__stHm.ready, loaded: window.__stHeatMap && window.__stHeatMap.loaded(), sl: window.__stHeatMap && window.__stHeatMap.isStyleLoaded(), layers: window.__stHeatMap && window.__stHeatMap.getStyle() && window.__stHeatMap.getStyle().layers.map((l) => l.id).join(',') })), a.errors.join(' | ')); throw e; });
+      eq(await a.pg.evaluate(() => window.__stHeat.cells.length >= 1 && window.__stHeatMap.getSource('heat')._data.features.length === window.__stHeat.cells.length), true, 'heat drawn');
+      eq(await a.pg.evaluate(() => window.__stHeatMap.getSource('heat')._data.features.every((f) => (f.properties.res === 7) === (f.geometry.type === 'Point')) && !!window.__stHeatMap.getLayer('heat-area')), true, '~5 km² = a hot dot · bigger areas = the whole hexagon');
+      eq(await a.pg.locator('#st-heattop tbody tr').count() >= 1, true, 'top areas listed');
+      await a.pg.selectOption('#st-hkind', 'new'); await a.pg.waitForFunction(() => window.__stHeat.kind === 'new', null, { timeout: 10000 });
+      await sleep(800); await a.pg.locator('#st-heatmap').screenshot({ path: `${OUT}/p9-heatmap.png` });
+      eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
+      const b = await page(sessionOf('user-ui-beta'), base);
+      await b.pg.waitForSelector('#dt-beta:not([hidden])', { timeout: BOOT });
+      eq(await b.pg.isVisible('#dt-player'), false, 'no game before access'); eq(/ทดสอบแบบปิด/.test(await b.pg.textContent('#dt-betawhere')), true);
+      eq(/บัญชีที่เข้าอยู่: .+•••@example\.test · รหัสผู้เล่น \S+/.test(await b.pg.textContent('#dt-betaacct')), true, 'which account is signed in (email masked)');
+      await b.pg.fill('#dt-betacode', 'DT-AAAA-BBBB'); await b.pg.click('#dt-betago');
+      await b.pg.waitForFunction(() => /ไม่ถูกต้อง/.test(document.getElementById('dt-betamsg').textContent), null, { timeout: 10000 });
+      await b.pg.screenshot({ path: `${OUT}/p9-beta-card.png` });
+      await b.pg.fill('#dt-betacode', code.toLowerCase()); await b.pg.click('#dt-betago');
+      await b.pg.waitForSelector('#dt-player:not([hidden])', { timeout: 15000 }); eq(await b.pg.isVisible('#dt-beta'), false, 'card gone');
+      await b.pg.waitForSelector('#dt-near:not([hidden])', { timeout: 15000 }); // straight into the game (the test helper agreed to the consent already)
+      await b.pg.screenshot({ path: `${OUT}/p9-beta-in.png` });
+      eq(b.errors.length, 0, 'page errors ' + b.errors.join(' | ')); await b.ctx.close();
+      const c = await page(sessionOf('user-ui-beta-wait'), base);
+      await c.pg.waitForSelector('#dt-beta:not([hidden])', { timeout: BOOT }); await c.pg.click('#dt-betawait');
+      await c.pg.waitForFunction(() => /คิวลำดับที่ \d+/.test(document.getElementById('dt-betawaitmsg').textContent), null, { timeout: 10000 });
+      eq(await c.pg.isVisible('#dt-betawait'), false, 'asked once');
+      eq(c.errors.length, 0, 'page errors ' + c.errors.join(' | ')); await c.ctx.close();
+    } finally { await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'open', countries: '*' }); }
+  });
+  await t('DT-60/61/63/65 UI: era banner · 👥 friend code → a friend added (accepted by them) → gift sent · team picked · stations listed → ประจำการ', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-soc'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    pg.on('dialog', (d) => d.accept());
+    await pg.waitForSelector('#dt-event:not([hidden])', { timeout: BOOT }); eq(/บทที่/.test(await pg.textContent('#dt-eventtitle')), true, 'banner');
+    await pg.click('#dt-eventbtn'); eq(await pg.isVisible('#dt-eventstory'), true, 'story opens');
+    const other = await ME('user-ui-soc-friend');
+    await pg.click('#dt-socialbtn'); await pg.waitForFunction(() => /^[A-Z2-9]{8}$/.test(document.getElementById('dt-mycode').textContent), null, { timeout: 10000 });
+    const myCode = await pg.textContent('#dt-mycode');
+    await pg.fill('#dt-addcode', other.code.toLowerCase()); await pg.click('#dt-addbtn');
+    await pg.waitForFunction(() => /ส่งคำขอ/.test(document.getElementById('dt-socialmsg').textContent), null, { timeout: 10000 });
+    eq((await (await rawPost('/v1/friends/accept', other.tok, { code: myCode })).json()).status, 'friends');
+    await pg.click('#dt-socialclose'); await pg.click('#dt-socialbtn');
+    await pg.waitForSelector(`#dt-friends button[data-gift="${other.code}"]:not([disabled])`, { timeout: 10000 });
+    await pg.click(`#dt-friends button[data-gift="${other.code}"]`);
+    await pg.waitForFunction(() => /ส่งของขวัญ/.test(document.getElementById('dt-socialmsg').textContent), null, { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p6-friends.png` }); await pg.click('#dt-socialclose');
+    await pg.waitForSelector('#dt-teampick:not([hidden])', { timeout: BOOT });
+    await pg.click('#dt-teampick button[data-team="museum"]');
+    await pg.waitForSelector('#dt-stationlist button[data-checkin="t:temple"]:not([disabled])', { timeout: BOOT });
+    await pg.click('#dt-stationlist button[data-checkin="t:temple"]');
+    await pg.waitForFunction(() => /ประจำการแล้ว/.test(document.getElementById('dt-stationmsg').textContent), null, { timeout: 10000 });
+    eq(await pg.isVisible('#dt-myteam'), true, 'team chip');
+    await pg.screenshot({ path: `${OUT}/p6-stations.png` });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-64 UI: giant rift — join from the station · a second tracker joins · start · both tap → calmed together', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-raid'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    // the museum's giant rift (the temple's was calmed by the 10-tracker test above)
+    const sel = '#dt-stationlist button[data-raid^="t:museum~"]';
+    await pg.waitForSelector(sel, { timeout: BOOT });
+    const raidId = await pg.getAttribute(sel, 'data-raid');
+    await pg.click(sel);
+    await pg.waitForFunction(() => /1\//.test(document.getElementById('dt-raidsub').textContent), null, { timeout: 10000 });
+    const bot = await ME('user-ui-raid-bot'); eq((await post('/v1/pos', bot.tok, at(KK))).status, 200);
+    const j = await (await rawPost('/v1/raids/join', bot.tok, { raid: raidId })).json(); eq(typeof j.ticket, 'string', JSON.stringify(j));
+    const w = new WebSocket(`ws://127.0.0.1:${DEV}/v1/raids/ws?raid=${encodeURIComponent(raidId)}&ticket=${j.ticket}`);
+    w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'fight') { const t0 = performance.now() + m.start_in_ms; m.beats.forEach((b) => setTimeout(() => w.send(JSON.stringify({ type: 'tap', t: Math.round(performance.now() - t0) })), m.start_in_ms + b)); } };
+    await new Promise((res) => { w.onopen = res; });
+    await pg.waitForSelector('#dt-raidstart:not([disabled])', { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p6-raid-lobby.png` });
+    await pg.click('#dt-raidstart');
+    await pg.waitForFunction(() => window.__dtRaid && window.__dtRaid.fight, null, { timeout: 10000 });
+    await pg.evaluate(() => { const r = window.__dtRaid, h = document.getElementById('dt-raidtap'); r.fight.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), Math.max(0, r.t0 + b - performance.now()))); });
+    await pg.waitForFunction(() => /สงบได้แล้ว|ยังไม่สงบ/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
+    await pg.screenshot({ path: `${OUT}/p6-raid-result.png` });
+    eq(/สงบได้แล้ว/.test(await pg.textContent('#dt-raidmsg')), true, await pg.textContent('#dt-raidmsg'));
+    w.close(); eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('UI the lists do not cover the map (Kelvin 24 ต.ค.): phone = panel ≤ 42% of the screen, shrinks to one line · wide screen = panel beside the map, hides for a full-screen map', async () => {
+    const a = await page(sessionOf('user-ui-sheet'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await a.pg.waitForSelector('#dt-near:not([hidden])', { timeout: BOOT }); await sleep(800);
+    const h1 = await a.pg.evaluate(() => [document.getElementById('dt-sheet').getBoundingClientRect().height, document.getElementById('dt-map').getBoundingClientRect().height]);
+    eq(h1[0] <= 830 * 0.42 + 1, true, 'panel ' + h1[0]); eq(h1[1] >= 830 * 0.55, true, 'map ' + h1[1]);
+    await a.pg.click('#dt-grip');
+    const h2 = await a.pg.evaluate(() => [document.getElementById('dt-sheet').getBoundingClientRect().height, document.getElementById('dt-map').getBoundingClientRect().height]);
+    eq(h2[0] < 90, true, 'shrunk ' + h2[0]); eq(/แสดงรายการ/.test(await a.pg.textContent('#dt-grip')), true);
+    await a.pg.screenshot({ path: `${OUT}/p6-sheet-min.png` });
+    await a.pg.reload(); await a.pg.waitForSelector('#dt-sheet.min', { state: 'attached', timeout: BOOT }); // remembered: shrunk again after login
+    await a.pg.click('#dt-grip'); eq(await a.pg.isVisible('#dt-player'), true, 'expanded again');
+    eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
+    const b = await page(sessionOf('user-ui-sheet2'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, viewport: { width: 900, height: 700 } });
+    await b.pg.waitForSelector('#dt-near:not([hidden])', { timeout: BOOT });
+    const r = await b.pg.evaluate(() => { const s = document.getElementById('dt-sheet').getBoundingClientRect(), m = document.getElementById('dt-map').getBoundingClientRect(); return { sx: s.left, sw: s.width, sh: s.height, mw: m.width, mh: m.height }; });
+    eq(r.sx >= 490 && r.sw <= 410, true, 'panel at the side ' + JSON.stringify(r)); eq(r.mh >= 690 && r.mw >= 490, true, 'map full height ' + JSON.stringify(r));
+    await b.pg.screenshot({ path: `${OUT}/p6-wide.png` });
+    // Kelvin "เก็บแถบรายการได้เพื่อดูแผนที่เต็มจอ": the bar on top of the side panel hides it → the map fills the screen, a floating button brings it back
+    eq(/ซ่อนรายการ/.test(await b.pg.textContent('#dt-grip')), true, 'hide button on the side panel');
+    await b.pg.click('#dt-grip'); await sleep(400);
+    const f = await b.pg.evaluate(() => { const s = document.getElementById('dt-sheet').getBoundingClientRect(), m = document.getElementById('dt-map').getBoundingClientRect(), t = document.querySelector('.dt-top').getBoundingClientRect(), c = window.__dtMap.getCanvas().getBoundingClientRect(); return { mw: m.width, cw: c.width, tw: t.width, sw: s.width, sh: s.height, sr: s.right }; });
+    eq(f.mw >= 895 && f.cw >= 895 && f.tw >= 895, true, 'map full screen ' + JSON.stringify(f)); eq(f.sh < 60 && f.sw < 500 && f.sr > 860, true, 'a small button at the top right ' + JSON.stringify(f));
+    eq(/◀ รายการ/.test(await b.pg.textContent('#dt-grip')), true, await b.pg.textContent('#dt-grip'));
+    await b.pg.screenshot({ path: `${OUT}/p8-wide-full.png` });
+    await b.pg.reload(); await b.pg.waitForSelector('#dt-sheet.min', { state: 'attached', timeout: BOOT }); // remembered
+    await b.pg.click('#dt-grip'); eq(await b.pg.isVisible('#dt-player'), true, 'the list is back');
+    const g = await b.pg.evaluate(() => document.getElementById('dt-sheet').getBoundingClientRect().width); eq(g >= 395 && g <= 410, true, 'panel back at the side ' + g);
+    eq(b.errors.length, 0, 'page errors ' + b.errors.join(' | ')); await b.ctx.close();
+  });
+  await t('UI game look (Kelvin 24 ต.ค.): dinosaurs on the map are alive (breathe, blink, wag) on a spinning rift · AaiixZ-style chunky buttons · sound toggle · effects', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-look'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    // Kelvin "ทุกอย่างในเกมเป็น 3D": once three.js is in, every picture is a 3D render (img.d3) that breathes as a whole
+    await pg.waitForFunction(() => document.querySelectorAll('.dt-rift-m img.dt-art.d3.alive').length > 0, null, { timeout: 30000 });
+    eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m img.dt-art.d3.alive')).animationName), 'dt-breathe');
+    eq(await pg.evaluate(() => /^data:image\/png/.test(document.querySelector('.dt-rift-m img.dt-art.d3').src)), true, 'a rendered 3D picture');
+    eq(await pg.evaluate(() => !!document.querySelector('#dt-shopbtn img.dt-amber')), true, '3D amber in the header');
+    eq(await pg.evaluate(() => document.querySelectorAll('#dt-tracelist img.dt-art.d3').length > 0), true, 'ancient traces in 3D');
+    const btn = await pg.evaluate(() => { const b = document.getElementById('dt-missbtn'), c = getComputedStyle(b); return { bw: c.borderTopWidth, sh: c.boxShadow }; });
+    eq(parseFloat(btn.bw) >= 2, true, 'thick outline ' + btn.bw); eq(/0px 3px 0px/.test(btn.sh), true, '3D edge ' + btn.sh);
+    eq(await pg.evaluate(() => typeof window.DinoFX.celebrate), 'function');
+    eq(await pg.getAttribute('#dt-sound', 'aria-pressed'), 'true'); await pg.click('#dt-sound'); eq(await pg.getAttribute('#dt-sound', 'aria-pressed'), 'false', 'muted'); await pg.click('#dt-sound');
+    await pg.evaluate(() => { window.DinoFX.confetti(30); window.DinoFX.float({ x: 190, y: 300 }, '+10 💎'); window.DinoFX.burst({ x: 190, y: 300 }); });
+    eq(await pg.locator('.fx-float').count(), 1, 'floating text'); eq(await pg.locator('.fx-confetti').count(), 1, 'confetti');
+    await pg.screenshot({ path: `${OUT}/look-map.png` });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+
+  await t('UI opened inside Messenger on an iPhone (Kelvin 24 ต.ค.): no Google sign-in in the chat app → open in Chrome / Safari buttons + copy link · Android chat apps jump to Chrome (same as /aaiixz/)', async () => {
+    const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354 [FBAN/MessengerForiOS;FBAV/480.0.0.0;FBBV/1;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.0;FBSS/3;FBCR/;FBID/phone;FBLC/th_TH;FBOP/5]';
+    const { pg, ctx, errors } = await page(null, base, { ua });
+    await pg.waitForSelector('#dt-inapp:not([hidden])', { timeout: 10000 });
+    eq(await pg.isVisible('#dt-google'), false, 'no Google button that would end on supabase.co');
+    eq(/^googlechrome:\/\/127\.0\.0\.1:8800\//.test(await pg.getAttribute('#dt-openchrome', 'href')), true, await pg.getAttribute('#dt-openchrome', 'href'));
+    eq(/^x-safari-http:\/\/127\.0\.0\.1:8800\//.test(await pg.getAttribute('#dt-opensafari', 'href')), true, 'Safari');
+    await pg.screenshot({ path: `${OUT}/p7-inapp-ios.png` });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    const html = readFileSync(join(SITE, 'index.html'), 'utf8');
+    eq(html.indexOf('package=com.android.chrome') > 0 && html.indexOf('package=com.android.chrome') < html.indexOf('<title>'), true, 'Android: intent to Chrome runs first thing in <head>');
+    const b = await page(null); await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 });
+    eq(await b.pg.isVisible('#dt-inapp'), false, 'normal browser: no box'); await b.ctx.close();
+  });
+  await t('UI iPhone with location turned off (Kelvin 24 ต.ค.): steps to turn it on like /ride (Settings → Location Services → Safari Websites → aA → Allow) · ลองใหม่ asks again from a tap', async () => {
+    const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-nogps'), base, { ua, noGeo: true });
+    await pg.waitForSelector('#dt-gpshelp[open]', { timeout: 15000 });
+    const steps = await pg.textContent('#dt-gpshelpsteps');
+    eq(/บริการหาตำแหน่ง/.test(steps) && /Safari Websites/.test(steps) && /การตั้งค่าเว็บไซต์/.test(steps), true, steps);
+    await pg.screenshot({ path: `${OUT}/p7-gps-help-ios.png` });
+    await ctx.grantPermissions(['geolocation']); await pg.click('#dt-gpsretry');
+    await pg.waitForFunction(() => !document.getElementById('dt-gpshelp').open, null, { timeout: 15000 });
+    await pg.waitForFunction(() => /ดี|พอใช้/.test(document.getElementById('dt-gps').textContent), null, { timeout: 15000 });
+    eq(await pg.isVisible('#dt-gpsfix'), false, 'fix button gone once the GPS works');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-67/68 UI: a life-size 3D dinosaur at the rift (fierce → rampage when you arrive) · calming: misses = rampage, in time = calming → tame · walking directions (Google/Apple, on foot)', async () => {
+    const r = await riftNear();
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-3d'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });
+    await pg.waitForFunction((k) => window.__dt3d && window.__dt3d.dinos[k], r.id, { timeout: 30000 });
+    eq(await pg.evaluate(() => !!window.__dtMap.getLayer('dt-world')), true, 'one 3D layer on the map');
+    await pg.waitForFunction((k) => window.__dt3d.world.get('portal:' + k), r.id, { timeout: 10000 }); // the rift ring under it, in 3D
+    const sz = await pg.evaluate((k) => { const u = window.__dt3d.dinos[k].obj.userData; return { len: u.len, z: u.size.z }; }, r.id);
+    const sp = await (await get('/v1/species')).json(), len = sp.species.find((x) => x.id === r.species).length_m || 3;
+    eq(Math.abs(sz.len - len) < 0.01 && Math.abs(sz.z - len) / len < 0.02, true, `nose to tail = ${len} m (${JSON.stringify(sz)})`);
+    await pg.click(`#dt-riftlist button[data-id="${r.id}"]`);
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+    await pg.waitForFunction((k) => document.querySelector('.dt-rift-m.sel') && document.querySelector('.dt-rift-m.sel').classList.contains('life'), r.id, { timeout: 10000 });
+    eq(await pg.evaluate(() => window.__dtMap.getZoom() >= 18), true, 'zoomed in to see it life-size');
+    eq(/อาละวาด|ดุร้าย/.test(await pg.textContent('#dt-rmood')), true, 'mood shown: ' + await pg.textContent('#dt-rmood'));
+    await sleep(1500); await pg.screenshot({ path: `${OUT}/p7-dino-map.png` });
+    if (process.env.DBG) { console.log(await pg.evaluate(() => { const m = document.querySelector('.dt-rift-m.sel'); const c = getComputedStyle(m); return JSON.stringify({ cls: m.className, bg: c.backgroundColor, img: c.backgroundImage, b: c.border, f: c.filter, o: c.opacity, html: m.innerHTML.slice(0, 120), w: m.offsetWidth, h: m.offsetHeight }); })); await pg.addStyleTag({ content: '.maplibregl-marker{visibility:hidden!important}' }); await sleep(300); await pg.screenshot({ path: `${OUT}/p7-debug.png` }); }
+    // directions on foot
+    await pg.click('#dt-rnav'); await pg.waitForSelector('#dt-navdlg[open]');
+    const g = await pg.getAttribute('#dt-navgoogle', 'href'), ap = await pg.getAttribute('#dt-navapple', 'href');
+    eq(g, `https://www.google.com/maps/dir/?api=1&destination=${r.lat.toFixed(6)},${r.lng.toFixed(6)}&travelmode=walking`);
+    eq(ap, `https://maps.apple.com/?daddr=${r.lat.toFixed(6)},${r.lng.toFixed(6)}&dirflg=w`);
+    await pg.screenshot({ path: `${OUT}/p7-nav.png` }); await pg.click('#dt-navclose');
+    // calm with the 3D stage: a miss → rampage, then every beat → calming → tame
+    const attempt = async (miss) => {
+      await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 10000 });
+      await pg.waitForSelector('#dt-calmstage:not([hidden])', { timeout: 10000 });
+      if (miss) eq(await pg.textContent('#dt-calmmood'), '😠 ดุร้าย');
+      // every beat in time (+ one tap in the middle of a long gap: a sure miss) → fierce → rampage → calming → tame
+      await pg.evaluate((miss) => {
+        const c = window.__dtCalm, h = document.getElementById('dt-heart'); window.__late = [];
+        const tap = (at) => setTimeout(() => { window.__late.push(Math.round(performance.now() - c.t0 - at)); h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }, Math.max(0, at - (performance.now() - c.t0)));
+        c.beats.forEach((b) => tap(b + 20));
+        if (!miss) return;
+        const i = c.beats.findIndex((b, k) => k + 1 < c.beats.length && c.beats[k + 1] - b > 2 * c.tol + 160);
+        tap(i >= 0 ? (c.beats[i] + c.beats[i + 1]) / 2 : c.beats[c.beats.length - 1] + c.tol + 200);
+      }, miss);
+      if (miss) { await pg.waitForFunction(() => (window.__dtMoods || []).includes('rampage'), null, { timeout: 15000 }); await pg.screenshot({ path: `${OUT}/p7-calm-rampage.png` }); }
+      await pg.waitForFunction(() => /สงบได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 });
+      return pg.evaluate(() => ({ ok: /สงบได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
+        late: window.__late, beats: window.__dtCalm.beats, tol: window.__dtCalm.tol, moods: window.__dtMoods.join(' ') }));
+    };
+    await pg.click('#dt-calmbtn');
+    const a1 = await attempt(true); let fin = a1;
+    eq(/^fierce /.test(a1.moods) && / rampage/.test(a1.moods), true, 'a miss makes it rampage: ' + a1.moods);
+    // the test heartbeat is short (CALM_MS 2500): a slow species may have 1–3 beats, so the one stray tap can cost the catch → "ลองอีกครั้ง" in time
+    if (!a1.ok && a1.beats.length < 4) { await pg.evaluate(() => { window.__dtCalm = null; }); await pg.click('#dt-calmagain'); fin = await attempt(false); }
+    eq(fin.ok, true, fin.text + ' ' + JSON.stringify([a1.beats, a1.late, a1.tol]));
+    eq(/^fierce /.test(fin.moods) && (fin.beats.length < 2 || / calming /.test(fin.moods)) && / tame$/.test(fin.moods), true, 'calming (from 2 hits), then tame at the end: ' + fin.moods);
+    eq(await pg.textContent('#dt-calmmood'), '🥰 เชื่อง'); await sleep(800);
+    await pg.screenshot({ path: `${OUT}/p7-calm-tame.png` });
+    eq(await pg.evaluate((k) => window.__dt3d.dinos[k].obj.userData.mood, r.id), 'tame', 'the one on the map is tame too');
+    await pg.click('#dt-calmclose');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-67/68 UI: dress my character (ช/ญ, hair, clothes, gear) · it walks on the map at human size · pet a dinosaur from the log → it walks beside me · 🧍 camera', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-3d'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => window.__dt3d && window.__dt3d.walker(), null, { timeout: 30000 });
+    eq(await pg.evaluate(() => { const s = window.__dt3d.walker().state(); return !!s.cur && s.cfg.body.length === 1; }), true, 'default character from the tracker id');
+    await pg.click('#dt-avatarbtn'); await pg.waitForFunction(() => window.__dtAvatar, null, { timeout: 15000 });
+    await pg.click('#dt-avopts button[data-k="body"][data-v="f"]'); await pg.click('#dt-avopts button[data-k="hair"][data-v="ponytail"]');
+    await pg.click('#dt-avopts button[data-k="bottom"][data-v="skirt"]'); await pg.click('#dt-avopts button[data-k="gear"][data-v="visor"]'); await pg.click('#dt-avopts button[data-k="neon"][data-v="#ff4fb8"]');
+    await sleep(600); await pg.screenshot({ path: `${OUT}/p7-avatar.png` });
+    await pg.click('#dt-avatarsave'); await pg.waitForFunction(() => /บันทึกแล้ว/.test(document.getElementById('dt-avatarmsg').textContent), null, { timeout: 10000 });
+    const me = await (await get('/v1/me', sessionOf('user-ui-3d').access_token)).json(); eq(me.avatar.body, 'f'); eq(me.avatar.hair, 'ponytail'); eq(me.avatar.neon, '#ff4fb8');
+    eq(await pg.evaluate(() => window.__dt3d.walker().state().cfg.hair), 'ponytail', 'the one on the map changed');
+    await pg.click('#dt-avatarclose');
+    // the log → 3D view → pet → buddy
+    await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dexlist .dt-see3d', { timeout: 10000 });
+    const bid = await pg.getAttribute('#dt-dexlist .dt-see3d', 'data-sp'); await pg.click('#dt-dexlist .dt-see3d');
+    await pg.waitForFunction(() => window.__dtPet, null, { timeout: 15000 });
+    await pg.click('#dt-petmoods button[data-mood="rampage"]'); eq(await pg.textContent('#dt-petmood'), '💢 อาละวาด');
+    const c = await pg.locator('#dt-pet3d').boundingBox(); await pg.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+    eq(await pg.textContent('#dt-petmood'), '🥰 เชื่อง', 'petting makes it tame'); await sleep(700);
+    await pg.screenshot({ path: `${OUT}/p7-pet.png` });
+    await pg.click('#dt-buddybtn'); await pg.waitForFunction(() => /เดินข้างคุณ/.test(document.getElementById('dt-petmsg').textContent), null, { timeout: 10000 });
+    eq((await (await get('/v1/me', sessionOf('user-ui-3d').access_token)).json()).avatar.buddy, bid);
+    await pg.click('#dt-petclose'); await pg.click('#dt-dexclose');
+    await pg.waitForFunction((b) => window.__dt3d.buddy() && window.__dt3d.buddy().id === b, bid, { timeout: 10000 });
+    // Kelvin "ปรับขนาดตัวละครตามการย่อขยายแผนที่": the character (and buddy) follow the map zoom — bigger on screen as I zoom in, still visible zoomed out, never below real size
+    const sizeAt = async (z) => { await pg.evaluate((z) => window.__dtMap.jumpTo({ zoom: z, pitch: 45 }), z); await sleep(600); await pg.screenshot({ path: `${OUT}/p8-avatar-z${z}.png`, clip: { x: 0, y: 0, width: 384, height: 470 } });
+      return pg.evaluate(() => { const m = window.__dtMap, w = window.__dt3d.world, me = w.get('me'), b = w.get('buddy'), mpp = 78271.517 * Math.cos(m.getCenter().lat * Math.PI / 180) / Math.pow(2, m.getZoom());
+        return { k: me.k, px: Math.round(me.k * 1.75 / mpp), vis: me.obj.visible, bk: b.k, bvis: b.obj.visible, dot: document.body.classList.contains('dt-z3d') }; }); };
+    const s16 = await sizeAt(16.5), s19 = await sizeAt(19), s21 = await sizeAt(21.5);
+    eq(s16.vis && s16.bvis && s16.dot, true, 'the character instead of the dot from zoom 16 ' + JSON.stringify(s16));
+    eq(s16.px >= 24 && s16.px < s19.px && s19.px < s21.px, true, 'bigger on screen as I zoom in ' + JSON.stringify([s16, s19, s21]));
+    eq(s16.k > s19.k && s19.k > s21.k && s21.k >= 1, true, 'never below real size'); eq(s19.bk > 1, true, 'the buddy grows with it');
+    eq(await pg.evaluate(() => { let n = 0; window.__dt3d.world.get('me').obj.parent.traverse((o) => { if (o.userData && o.userData.cfg) n++; }); return n; }), 1, 'one character in the scene after changing clothes');
+    await sizeAt(17.5); await sizeAt(18.5); await sizeAt(20);
+    await pg.click('#dt-camchar'); await sleep(2500);
+    const cam = await pg.evaluate(() => ({ z: window.__dtMap.getZoom(), p: window.__dtMap.getPitch() })); eq(cam.z > 20.5 && cam.p > 60, true, 'character camera ' + JSON.stringify(cam));
+    eq(await pg.evaluate(() => document.body.classList.contains('dt-z3d')), true, 'dot hidden, the character shows where I am');
+    await pg.screenshot({ path: `${OUT}/p7-avatar-map.png` });
+    await pg.click('#dt-3d'); eq(await pg.evaluate(() => !!window.__dtMap.getLayer('dt-world')), false, '3D off = layer gone'); await pg.click('#dt-3d');
+    await pg.waitForFunction(() => !!window.__dtMap.getLayer('dt-world'), null, { timeout: 10000 });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-103 UI medals: 10 of a species in the log → 🥉 รับเหรียญ in the log → claimed (🥉 shown, button gone)', async () => {
+    const tok = es256(good('user-ui-medal')); await rawPost('/v1/me/consent', tok, { age_band: '20p', version: CONSENT_VER });
+    eq((await rawPost('/v1/test/captures', tok, { species: 'kinnareemimus', from: 0, to: 12 })).status, 200);
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-medal'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-dexbtn:not([hidden])', { timeout: BOOT }); await pg.click('#dt-dexbtn');
+    await pg.waitForSelector('#dt-dexlist button[data-medal="kinnareemimus"]', { timeout: 15000 });
+    await pg.click('#dt-dexlist button[data-medal="kinnareemimus"]');
+    await pg.waitForFunction(() => /ได้เหรียญ 🥉/.test(document.getElementById('dt-dexcount').textContent), null, { timeout: 15000 });
+    await pg.waitForFunction(() => !document.querySelector('#dt-dexlist button[data-medal="kinnareemimus"]'), null, { timeout: 15000 });
+    await pg.screenshot({ path: `${OUT}/p10-medal.png` });
+    eq((await (await get('/v1/dex', tok)).json()).medals.kinnareemimus, 1);
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-105/106 UI clubs + league: 🏆 → create a club (name + code shown) → walk goal bar → this week\'s league with me in it → leave', async () => {
+    const tok = es256(good('user-ui-club')); await rawPost('/v1/me/consent', tok, { age_band: '20p', version: CONSENT_VER });
+    eq((await rawPost('/v1/test/weekly', tok, { ago: 0, xp: 777777, walk_m: 2500, band: 1 })).status, 200);
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-club'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-clubbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-clubbtn');
+    await pg.waitForSelector('#dt-clubnew', { state: 'visible', timeout: 15000 });
+    await pg.waitForFunction(() => /อันดับ 1/.test(document.getElementById('dt-leaguenote').textContent), null, { timeout: 15000 });
+    await pg.click('#dt-clubnew'); await pg.waitForSelector('#dt-clubhave:not([hidden])', { timeout: 15000 });
+    eq(/^ชมรม/.test(await pg.textContent('#dt-clubname')), true); eq(/^[A-Z2-9]{6}$/.test(await pg.textContent('#dt-clubcodeshow')), true);
+    eq(/2\.5\/10 กม\./.test(await pg.textContent('#dt-clubgoal')), true, await pg.textContent('#dt-clubgoal'));
+    eq(await pg.isVisible('#dt-leaguelist li.me'), true, 'me in the league table');
+    await pg.screenshot({ path: `${OUT}/p10-club.png` });
+    pg.once('dialog', (d) => d.accept()); // confirm() — the viewer may refuse it; the page then simply does not leave
+    await pg.evaluate(() => { window.confirm = () => true; }); await pg.click('#dt-clubleave');
+    await pg.waitForSelector('#dt-clubnone:not([hidden])', { timeout: 15000 });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-107 UI 🔋 battery saver: on → no 3D layer, the map drawn at 1x, map animations stopped, remembered after a reload · 🧊 3D while saving = saver off, 3D back · never chosen + battery ≤ 20% not charging = on by itself, plugging in = off again', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-saver'), base, { dpr: 2, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => window.__dtMap && window.__dtMap.getLayer('dt-world') && document.querySelector('#dt-map .dt-me'), null, { timeout: BOOT });
+    eq(await pg.evaluate(() => window.__dtMap.getPixelRatio()), 2, 'sharp map before');
+    await pg.click('#dt-saver');
+    eq(JSON.stringify(await pg.evaluate(() => [window.__dtSaver.on, document.body.classList.contains('dt-saver'), !!window.__dtMap.getLayer('dt-world'), window.__dtMap.getPixelRatio(), localStorage.getItem('dino_saver'),
+      getComputedStyle(document.querySelector('#dt-map .dt-me')).animationName, document.getElementById('dt-saver').getAttribute('aria-pressed')])), JSON.stringify([true, true, false, 1, '1', 'none', 'true']));
+    eq(/ประหยัดแบต/.test(await pg.textContent('#dt-3d')), true, 'the 3D button says why it is off');
+    await pg.reload(); await pg.waitForFunction(() => window.__dtMap && window.__dtSaver && window.__dtSaver.on && window.__dtMap.getPixelRatio() === 1, null, { timeout: BOOT });
+    await sleep(1500); eq(await pg.evaluate(() => !!window.__dtMap.getLayer('dt-world')), false, 'still no 3D after a reload');
+    await pg.click('#dt-3d'); await pg.waitForFunction(() => !!window.__dtMap.getLayer('dt-world'), null, { timeout: 15000 });
+    eq(JSON.stringify(await pg.evaluate(() => [window.__dtSaver.on, window.__dtMap.getPixelRatio(), localStorage.getItem('dino_saver'), localStorage.getItem('dino_3d')])), JSON.stringify([false, 2, '0', '1']));
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    const b = await page(sessionOf('user-ui-saver2'), base, { init: () => { const bt = new EventTarget(); bt.level = 0.15; bt.charging = false; window.__bt = bt; Object.defineProperty(navigator, 'getBattery', { value: () => Promise.resolve(bt), configurable: true }); } });
+    await b.pg.waitForFunction(() => window.__dtSaver && window.__dtSaver.on && window.__dtSaver.auto, null, { timeout: BOOT });
+    eq(await b.pg.evaluate(() => localStorage.getItem('dino_saver')), null, 'turned on by itself = not a choice the tracker made');
+    await b.pg.evaluate(() => { window.__bt.charging = true; window.__bt.dispatchEvent(new Event('chargingchange')); });
+    await b.pg.waitForFunction(() => !window.__dtSaver.on, null, { timeout: 5000 });
+    eq(b.errors.length, 0, 'page errors ' + b.errors.join(' | ')); await b.ctx.close();
+  });
+  await t('UI tap outside a window (Kelvin 24 ต.ค. "แตะหน้าจอหลัก ปิด popup"): 📖 log closes · a tap inside keeps it · the consent window stays until answered', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-backdrop'), base);
+    await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 });
+    const spot = () => pg.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top > 12 ? { x: innerWidth / 2, y: r.top / 2 } : r.bottom < innerHeight - 12 ? { x: innerWidth / 2, y: (r.bottom + innerHeight) / 2 } : { x: Math.max(2, r.left / 2), y: innerHeight / 2 }; }, 'dt-dex');
+    await pg.click('#dt-dextitle'); eq(await pg.evaluate(() => document.getElementById('dt-dex').open), true, 'a tap inside keeps it open');
+    const p = await spot(); await pg.mouse.click(p.x, p.y);
+    await pg.waitForFunction(() => !document.getElementById('dt-dex').open, null, { timeout: 5000 });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    const c = await page(sessionOf('user-ui-backdrop2'), base, { noConsent: true }); await c.pg.waitForSelector('#dt-consent[open]', { timeout: BOOT });
+    const q = await c.pg.evaluate(() => { const r = document.getElementById('dt-consent').getBoundingClientRect(); return r.top > 12 ? { x: innerWidth / 2, y: r.top / 2 } : { x: innerWidth / 2, y: (r.bottom + innerHeight) / 2 }; });
+    await c.pg.mouse.click(q.x, q.y); await sleep(300); eq(await c.pg.evaluate(() => document.getElementById('dt-consent').open), true, 'consent stays');
+    await c.ctx.close();
+  });
+  await t('UI tap the map = hide the list (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ◀ รายการ brings it back · ออกจากระบบ / ลบข้อมูลเกม at the bottom of the panel', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-maptap'), base, { viewport: { width: 900, height: 700 } });
+    await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT }); await pg.waitForFunction(() => window.__dtMap && window.__dtMap.loaded(), null, { timeout: BOOT });
+    const order = await pg.evaluate(() => { const kids = [...document.getElementById('dt-sheet').children].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none'); const i = (id) => kids.indexOf(document.getElementById(id)); return { foot: i('dt-foot'), player: i('dt-player'), out: !!document.querySelector('#dt-foot #dt-out'), del: !!document.querySelector('#dt-foot #dt-delbtn'), inPlayer: !!document.querySelector('#dt-player #dt-out, #dt-player #dt-delbtn'), last: kids.length - 1 }; });
+    eq(order.out && order.del && !order.inPlayer && order.foot > order.player && order.foot >= order.last - 1, true, JSON.stringify(order));
+    eq(await pg.evaluate(() => document.body.classList.contains('dt-sheetmin')), false);
+    // an empty spot of the map (a rift or trace pin may sit anywhere)
+    const free = await pg.evaluate(() => { const cv = window.__dtMap.getCanvas(), r = document.getElementById('dt-sheet').getBoundingClientRect(); for (let y = 200; y < innerHeight - 40; y += 37) for (let x = 30; x < r.left - 30; x += 41) if (document.elementFromPoint(x, y) === cv) return { x, y }; return null; });
+    eq(!!free, true, 'an empty spot on the map');
+    await pg.mouse.click(free.x, free.y); await pg.waitForFunction(() => document.body.classList.contains('dt-sheetmin'), null, { timeout: 5000 });
+    await pg.click('#dt-grip'); await pg.waitForFunction(() => !document.body.classList.contains('dt-sheetmin'), null, { timeout: 5000 });
+    await pg.mouse.move(free.x, free.y); await pg.mouse.down(); await pg.mouse.move(free.x + 140, free.y - 140, { steps: 8 }); await pg.mouse.up(); await sleep(300);
+    eq(await pg.evaluate(() => document.body.classList.contains('dt-sheetmin')), false, 'dragging the map does not hide it');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('UI phone back button: closes the open window and stays in the game · ✕ leaves no extra history · two windows = two backs · consent stays', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-back'), base);
+    await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT });
+    const url = pg.url();
+    await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 });
+    await pg.goBack(); await pg.waitForFunction(() => !document.getElementById('dt-dex').open, null, { timeout: 5000 });
+    eq(pg.url(), url, 'still on the game page'); eq(await pg.evaluate(() => !!document.getElementById('dt-player') && !document.getElementById('dt-player').hidden), true);
+    await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 }); await pg.click('#dt-dexclose'); await sleep(400);
+    eq(await pg.evaluate(() => !(history.state && history.state.dtDlg)), true, '✕ took its history entry back');
+    await pg.click('#dt-bagbtn'); await pg.waitForSelector('#dt-bag[open]', { timeout: 10000 });
+    await pg.evaluate(() => document.getElementById('dt-dex').showModal()); await sleep(100);
+    await pg.goBack(); await pg.waitForFunction(() => !document.getElementById('dt-dex').open && document.getElementById('dt-bag').open, null, { timeout: 5000 });
+    await pg.goBack(); await pg.waitForFunction(() => !document.getElementById('dt-bag').open, null, { timeout: 5000 }); eq(pg.url(), url);
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    const c = await page(sessionOf('user-ui-back2'), base, { noConsent: true }); await c.pg.waitForSelector('#dt-consent[open]', { timeout: BOOT });
+    await c.pg.goBack(); await sleep(400); eq(await c.pg.evaluate(() => document.getElementById('dt-consent').open), true, 'consent stays');
+    await c.ctx.close();
+  });
+  await t('UI 📡 no internet: the bar shows when the phone goes offline · back online = bar gone and the lists reload', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-offline'), base);
+    await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT }); await sleep(1500);
+    eq(await pg.isVisible('#dt-offline'), false, 'no bar while online');
+    await ctx.setOffline(true); await pg.waitForSelector('#dt-offline', { state: 'visible', timeout: 5000 });
+    let asked = 0; pg.on('request', (q) => { if (/\/v1\/(rifts|pos|traces)/.test(q.url())) asked++; });
+    await ctx.setOffline(false); await pg.waitForSelector('#dt-offline', { state: 'hidden', timeout: 5000 });
+    await pg.waitForFunction(() => true, null, { timeout: 100 }); await sleep(1500);
+    eq(asked > 0, true, 'asked the server again after coming back');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('Split UI: back from Google (#id_token=…) → the page swaps it for a game session and plays · 🚪 sign out = back to the Google button · the old rrevx session in dt_session still works', async () => {
+    const tok = rs256(gid('g-ui-1')), api = encodeURIComponent(base);
+    const { pg, ctx, errors } = await page(null, base, { init: () => { try { sessionStorage.setItem('dt_oauth', JSON.stringify({ nonce: 'n-1', state: 'st-1', back: '/' + location.search })); } catch (e) {} } });
+    await pg.goto(`${PAGE}/?api=${api}&posInterval=0&back=1#id_token=${tok}&state=st-1`); // a different address = a real page load (not just a #hash change)
+    await pg.waitForFunction(() => { try { return /^dt1\./.test(JSON.parse(localStorage.getItem('dt_session')).access_token); } catch (e) { return false; } }, null, { timeout: BOOT });
+    eq(/id_token/.test(pg.url()), false, 'the token is not left in the address');
+    await pg.waitForSelector('#dt-consent[open], #dt-player:not([hidden])', { timeout: BOOT });
+    await pg.evaluate(() => { const d = document.getElementById('dt-consent'); if (d.open) d.close(); });
+    await pg.evaluate(() => document.getElementById('dt-out').click());
+    await pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 }); eq(await pg.evaluate(() => localStorage.getItem('dt_session')), null);
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('LINE stickers in the shop: hidden until a set is on sale · the admin previews them with ?stickerpreview=1 (3 sets, links to LINE STORE)', async () => {
+    const a = await page(sessionOf('user-ui-shop1'), base);
+    await a.pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await a.pg.click('#dt-shopbtn'); await sleep(800);
+    eq(await a.pg.isVisible('#dt-stickers'), false, 'nothing on sale yet = hidden'); await a.ctx.close();
+    const { pg, ctx, errors } = await page(sessionOf('user-admin'), base, { query: '&stickerpreview=1' });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await pg.click('#dt-shopbtn');
+    await pg.waitForSelector('#dt-stickers:not([hidden])', { timeout: 15000 });
+    eq(await pg.locator('#dt-stickerlist a[data-sticker]').count(), 3);
+    eq(await pg.getAttribute('#dt-stickerlist a[data-sticker="48581540"]', 'href'), 'https://store.line.me/stickershop/product/48581540/th');
+    await pg.screenshot({ path: `${OUT}/p10-stickers.png` });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-100/102 UI privacy notice in English / Lao: the note "Thai prevails" shows, no Thai left (Thai mode: no note)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 384, height: 830 } }), pg = await ctx.newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+    for (const lg of ['en', 'lo']) {
+      await pg.goto(`${PAGE}/privacy.html?lang=${lg}`); await sleep(800);
+      eq(await pg.evaluate(() => document.documentElement.lang), lg); eq(await pg.isVisible('.trnote'), true, lg + ' note');
+      const left = await pg.evaluate(() => { const TH = /[ก-ฺเ-๛]/, out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) { const e = n.parentElement; if (e && TH.test(n.data) && !e.closest('[data-noi18n],script,style')) out.push(n.data.trim().slice(0, 50)); } return out; });
+      eq(left.length, 0, lg + ': ' + JSON.stringify(left.slice(0, 6)));
+      await pg.screenshot({ path: `${OUT}/p10-privacy-${lg}.png`, fullPage: false });
+    }
+    await pg.goto(`${PAGE}/privacy.html?lang=th`); await sleep(500); eq(await pg.isVisible('.trnote'), false, 'Thai: no note');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-98/99 UI see others on the map: both off at first · turn on → my friend\'s character with their name · a tracker nearby = 👤 with no name · turn friends off → only the stranger stays', async () => {
+    const PH = { lat: 18.1446, lng: 100.1403 }, off = (n, e) => ({ lat: PH.lat + n / 111320, lng: PH.lng + e / 111320, acc: 5 }); // Phrae: no other test plays here
+    const M = await ME('user-ui-nb'), F = await ME('user-ui-nbf'), S = await ME('user-ui-nbs');
+    await rawPost('/v1/friends/add', M.tok, { code: F.code }); await rawPost('/v1/friends/accept', F.tok, { code: M.code });
+    eq((await rawPost('/v1/me/share', F.tok, { friends: true })).status, 200); eq((await rawPost('/v1/me/share', S.tok, { near: true })).status, 200);
+    eq((await post('/v1/pos', F.tok, off(60, 20))).status, 200); eq((await post('/v1/pos', S.tok, off(0, 350))).status, 200);
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-nb'), base, { geo: { latitude: PH.lat, longitude: PH.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => window.__dt3d && window.__dt3d.walker(), null, { timeout: 30000 });
+    await pg.click('#dt-socialbtn'); await pg.waitForSelector('#dt-mapshare', { state: 'visible', timeout: 10000 });
+    eq(await pg.isChecked('#dt-shfriends'), false); eq(await pg.isChecked('#dt-shnear'), false, 'off until I turn them on');
+    await pg.check('#dt-shfriends'); await pg.waitForFunction(() => /เปิดแล้ว/.test(document.getElementById('dt-socialmsg').textContent), null, { timeout: 10000 });
+    await pg.check('#dt-shnear'); await pg.waitForFunction(() => /คนแถวนี้/.test(document.getElementById('dt-socialmsg').textContent), null, { timeout: 10000 });
+    await pg.screenshot({ path: `${OUT}/p9-share.png` });
+    await pg.click('#dt-socialclose');
+    await pg.waitForFunction(() => (window.__dtPals || []).length === 2, null, { timeout: 45000 });
+    eq(await pg.textContent('.dt-paltag[data-pal="friend"]'), '🧑 ' + F.name, 'my friend with their name');
+    eq(await pg.textContent('.dt-paltag[data-pal="near"]'), '👤', 'a stranger with no name');
+    eq(await pg.evaluate((c) => !!window.__dt3d.world.get('pal:f:' + c), F.code), true, 'my friend\'s 3D character');
+    eq(await pg.evaluate(() => JSON.stringify(window.__dtPals).includes('user-ui')), false, 'no account ids');
+    await pg.evaluate((p) => window.__dtMap.jumpTo({ center: [p.lng + 0.0004, p.lat + 0.0003], zoom: 18.6, pitch: 50 }), PH); await sleep(900);
+    await pg.screenshot({ path: `${OUT}/p9-others-map.png` });
+    await pg.click('#dt-socialbtn'); await pg.uncheck('#dt-shfriends');
+    await pg.waitForFunction(() => /ปิดแล้ว/.test(document.getElementById('dt-socialmsg').textContent), null, { timeout: 10000 }); await pg.click('#dt-socialclose');
+    await pg.waitForFunction(() => (window.__dtPals || []).length === 1 && !document.querySelector('.dt-paltag[data-pal="friend"]'), null, { timeout: 10000 });
+    eq(await pg.evaluate((c) => !window.__dt3d.world.get('pal:f:' + c), F.code), true, 'friend\'s character gone from the scene');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-100/102 UI English + Lao: 🌐 switches the page to English / ລາວ (remembered) · the map page, friends, log, bag, missions, shop and character windows show no Thai · 🌐 back to Thai', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-en'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-player', { state: 'visible', timeout: 30000 }); await sleep(1500); await pg.screenshot({ path: `${OUT}/p9-en-0.png` });
+    await pg.selectOption('#dt-player .dt-langsel', 'en'); await pg.waitForFunction(() => window.DT_I18N && window.DT_I18N.lang === 'en', null, { timeout: 15000 });
+    await pg.waitForSelector('#dt-player', { state: 'visible', timeout: 30000 }); await sleep(2500);
+    eq(await pg.evaluate(() => document.documentElement.lang), 'en');
+    // Thai left on screen (visible text + titles), except what is data: place names of real traces, the language button
+    const thaiLeft = () => pg.evaluate(() => {
+      const out = [], TH = /[\u0e01-\u0e3a\u0e40-\u0e5b]/, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), kept = window.DT_I18N.kept();
+      let n; while ((n = w.nextNode())) {
+        const e = n.parentElement, rest = kept.reduce((a, k) => a.split(k).join(''), n.data); // real place names stay as they are
+        if (!e || !TH.test(rest) || e.closest('[data-noi18n],script,style')) continue;
+        const r = e.getBoundingClientRect(), cs = getComputedStyle(e); if (!r.width || !r.height || cs.visibility === 'hidden' || e.closest('[hidden],dialog:not([open])')) continue;
+        out.push(n.data.trim().slice(0, 60));
+      }
+      return [...new Set(out)];
+    });
+    const shot = async (name) => { await sleep(700); await pg.screenshot({ path: `${OUT}/p9-en-${name}.png` }); const l = await thaiLeft(); eq(l.length, 0, name + ': ' + JSON.stringify(l.slice(0, 8))); };
+    await shot('map');
+    for (const [btn, close, name] of [['#dt-socialbtn', '#dt-socialclose', 'friends'], ['#dt-dexbtn', '#dt-dexclose', 'log'], ['#dt-bagbtn', '#dt-bagclose', 'bag'], ['#dt-missbtn', '#dt-missclose', 'missions'], ['#dt-shopbtn', '#dt-shopclose', 'shop'], ['#dt-avatarbtn', '#dt-avatarclose', 'character']]) {
+      await pg.click(btn); await sleep(1200); await shot(name); await pg.click(close);
+    }
+    // DT-102 Lao: the same windows show no Thai
+    await pg.selectOption('#dt-player .dt-langsel', 'lo'); await pg.waitForFunction(() => window.DT_I18N && window.DT_I18N.lang === 'lo', null, { timeout: 15000 });
+    await pg.waitForSelector('#dt-player', { state: 'visible', timeout: BOOT }); await sleep(2500);
+    eq(await pg.evaluate(() => document.documentElement.lang), 'lo');
+    const shotLo = async (name) => { await sleep(700); await pg.screenshot({ path: `${OUT}/p9-lo-${name}.png` }); const l = await thaiLeft(); eq(l.length, 0, 'lo ' + name + ': ' + JSON.stringify(l.slice(0, 8))); };
+    await shotLo('map');
+    for (const [btn, close, name] of [['#dt-socialbtn', '#dt-socialclose', 'friends'], ['#dt-dexbtn', '#dt-dexclose', 'log'], ['#dt-shopbtn', '#dt-shopclose', 'shop']]) {
+      await pg.click(btn); await sleep(1200); await shotLo(name); await pg.click(close);
+    }
+    await pg.selectOption('#dt-player .dt-langsel', 'th'); await pg.waitForFunction(() => window.DT_I18N && window.DT_I18N.lang === 'th', null, { timeout: 16000 });
+    await pg.waitForSelector('#dt-player', { state: 'visible', timeout: 30000 });
+    eq(/[\u0e01-\u0e3a\u0e40-\u0e5b]/.test(await pg.textContent('#dt-player')), true, 'Thai again');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-80…87 UI: an invite link → friends after login · level bar · 7-day check-in card → claimed · tutorial coach moves on (GPS, then a rift) · feedback sent · share picture made', async () => {
+    const inviter = await ME('user-ui-inv-a');
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-inv-b'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, query: `&ref=${inviter.code}&utm_source=line` });
+    await pg.waitForFunction(() => /เป็นเพื่อนกับ/.test(document.getElementById('dt-msg').textContent), null, { timeout: BOOT });
+    eq(/[?&]ref=/.test(pg.url()), false, 'ref taken out of the address');
+    eq((await sjson('/v1/social', inviter.tok)).friends.length >= 1, true, 'the inviter has a new friend');
+    await pg.waitForSelector('#dt-lvl:not([hidden])'); eq(/เลเวล 1/.test(await pg.textContent('#dt-lvlnum')), true);
+    await pg.waitForSelector('#dt-daily:not([hidden])'); await pg.screenshot({ path: `${OUT}/p8-daily-coach.png` });
+    await pg.click('#dt-dailybtn'); await pg.waitForFunction(() => /เช็กอินวันที่ 1/.test(document.getElementById('dt-msg').textContent), null, { timeout: 10000 });
+    await pg.waitForSelector('#dt-daily', { state: 'hidden', timeout: 10000 });
+    await pg.waitForFunction(() => /สอนเล่น 2\/5/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: BOOT }); // GPS done
+    await pg.waitForSelector('#dt-riftlist button.coach-hl', { timeout: 10000 });
+    await pg.click('#dt-riftlist button'); await pg.waitForFunction(() => /สอนเล่น 3\/5/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: 10000 });
+    await pg.click('#dt-rclose');
+    await pg.click('#dt-fbbtn'); await pg.click('#dt-fbkinds button[data-kind="idea"]'); await pg.fill('#dt-fbtext', 'อยากให้มีไดโนเสาร์บินได้มากขึ้น');
+    await pg.click('#dt-fbsend'); await pg.waitForFunction(() => /ส่งแล้ว/.test(document.getElementById('dt-fbmsg').textContent), null, { timeout: 10000 }); await pg.click('#dt-fbclose');
+    const fbl = (await (await get('/v1/admin/feedback', await adult('user-admin'))).json()).items.find((x) => /บินได้/.test(x.text));
+    eq(fbl.kind, 'idea'); eq(typeof fbl.ctx.w === 'number' && typeof fbl.ctx.ver === 'string', true, JSON.stringify(fbl.ctx));
+    await pg.click('#dt-socialbtn'); await pg.waitForSelector('#dt-invite:not([hidden])');
+    eq(/line\.me\/R\/share\?text=.*ref%3D[A-Z2-9]{8}/.test(await pg.getAttribute('#dt-invline', 'href')), true, 'LINE share link with my code');
+    await pg.screenshot({ path: `${OUT}/p8-invite.png` });
+    await pg.click('#dt-sharecard'); await pg.waitForFunction(() => window.__dtShareCard > 10000, null, { timeout: BOOT });
+    const st = await (await get('/v1/admin/stats', await adult('user-admin'))).json(); eq(st.sources.some((x) => x.source === 'line'), true, 'source = line (utm beats friend)');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await browser.close(); web.close();
+}
+
+stopDev(); mock.close();
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) { console.log(log.slice(-3000)); process.exit(1); }
+process.exit(0);

@@ -1,0 +1,10 @@
+# rrevx-places (read only — the place data the rrevx Maps API keeps, same Cloudflare account): the monthly ancient-traces
+# export (zones/load_traces.py) reads it with `wrangler d1 execute` from this folder. Nothing is deployed from here.
+name = "dinotrak-places-read"
+account_id = "24d1241f94c289f6e6c5aeb8ba58f1e3" # not a secret (an account id)
+compatibility_date = "2026-09-01"
+
+[[d1_databases]]
+binding = "PLACES"
+database_name = "rrevx-places"
+database_id = "00000000-0000-0000-0000-000000000000" # set by the workflow (scripts/set-d1-ids.mjs zones/places/wrangler.toml)
