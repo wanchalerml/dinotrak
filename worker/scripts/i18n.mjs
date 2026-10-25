@@ -22,7 +22,7 @@ function html(file) {
   for (const m of s.matchAll(/\s(?:title|aria-label|placeholder|alt|data-tip)="([^"]*)"/g)) add(m[1], file);
 }
 html('index.html');
-html('privacy.html'); // the privacy notice too (English / Lao for convenience — the Thai text prevails)
+html('privacy.html'); html('terms.html'); // the privacy notice and the terms too (English / Lao for convenience — the Thai text prevails)
 
 // 2) page scripts: whole literals, and joins of literals with expressions as templates ("{0} ม.")
 function script(file, text, kind = ts.ScriptKind.JS) {

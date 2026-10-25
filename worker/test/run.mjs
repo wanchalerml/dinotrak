@@ -1804,15 +1804,15 @@ else {
     await pg.screenshot({ path: `${OUT}/p10-stickers.png` });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-100/102 UI privacy notice in English / Lao: the note "Thai prevails" shows, no Thai left (Thai mode: no note)', async () => {
+  await t('DT-100/102 UI privacy notice + terms in English / Lao: the note "Thai prevails" shows, no Thai left (Thai mode: no note)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 384, height: 830 } }), pg = await ctx.newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));
-    for (const lg of ['en', 'lo']) {
-      await pg.goto(`${PAGE}/privacy.html?lang=${lg}`); await sleep(800);
+    for (const [lg, doc] of [['en', 'privacy'], ['lo', 'privacy'], ['en', 'terms'], ['lo', 'terms']]) { // + the game's terms (Kelvin 25 ต.ค. "สร้างหน้า privacy และ terms ของเกม")
+      await pg.goto(`${PAGE}/${doc}.html?lang=${lg}`); await sleep(800);
       eq(await pg.evaluate(() => document.documentElement.lang), lg); eq(await pg.isVisible('.trnote'), true, lg + ' note');
       const left = await pg.evaluate(() => { const TH = /[ก-ฺเ-๛]/, out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
         while ((n = w.nextNode())) { const e = n.parentElement; if (e && TH.test(n.data) && !e.closest('[data-noi18n],script,style')) out.push(n.data.trim().slice(0, 50)); } return out; });
-      eq(left.length, 0, lg + ': ' + JSON.stringify(left.slice(0, 6)));
-      await pg.screenshot({ path: `${OUT}/p10-privacy-${lg}.png`, fullPage: false });
+      eq(left.length, 0, doc + ' ' + lg + ': ' + JSON.stringify(left.slice(0, 6)));
+      await pg.screenshot({ path: `${OUT}/p10-${doc}-${lg}.png`, fullPage: false });
     }
     await pg.goto(`${PAGE}/privacy.html?lang=th`); await sleep(500); eq(await pg.isVisible('.trnote'), false, 'Thai: no note');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
