@@ -1994,7 +1994,11 @@ else {
     await pg.waitForSelector('#dt-calm[open]', { timeout: 10000 }); await pg.waitForFunction(() => !document.getElementById('dt-heart').disabled, null, { timeout: 15000 });
     eq(/ไทรันโน|Tyranno/i.test(await pg.textContent('#dt-calmtitle')), true, await pg.textContent('#dt-calmtitle'));
     await pg.screenshot({ path: `${OUT}/dev-preview-calm.png` }); await pg.keyboard.press('Escape'); await sleep(500);
-    await pg.click('#dt-devmin'); await pg.click('#dt-devoff'); eq(await pg.isVisible('#dt-dev'), false);
+    // 🎉 level up = a beam of light from the tracker up into the sky (Kelvin 26 ต.ค.)
+    await pg.click('#dt-devmin'); await pg.click('#dt-dev [data-pv="level"]'); await pg.waitForFunction(() => window.__dtFx && window.__dtFx.beams >= 1, null, { timeout: 5000 });
+    await sleep(900); await pg.screenshot({ path: `${OUT}/level-beam.png` }); await sleep(2600);
+    eq(await pg.evaluate(() => document.querySelectorAll('.fx-beam').length), 0, 'the beam is gone after ~3 s');
+    await pg.click('#dt-devoff'); eq(await pg.isVisible('#dt-dev'), false);
     await pg.waitForFunction(() => /GPS จริง/.test(document.getElementById('dt-gps').textContent), null, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });

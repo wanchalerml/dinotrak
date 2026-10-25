@@ -2,6 +2,7 @@
    แนวเดียวกับ site/aaiixz/fx.js แต่เป็นไฟล์ของเกมนี้เอง: เสียงสังเคราะห์ด้วย Web Audio (ไม่มีไฟล์เสียง) · ดนตรีประกอบอยู่ที่ music.js (Kelvin 24 ต.ค. ขอเพิ่ม · ช่วงเดินเบาที่สุด เพราะเดินกลางแจ้งต้องได้ยินรถ · ปิดได้ที่ 🎵)
    ตั้งค่าเปิด/ปิดใน localStorage (dino_fx) · เสียงเริ่มหลังผู้ใช้แตะจอครั้งแรก (กฎเบราว์เซอร์) · prefers-reduced-motion = ไม่มีพลุ/อนุภาค */
 window.DinoFX = (function () {
+  if (/[?&]api=/.test(location.search)) window.__dtFx = { beams: 0 }; // เทสต์ในเครื่อง
   'use strict';
   var ctx = null, out = null;
   var pref = (function () { var d = { sfx: true, vib: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dino_fx') || '{}')); } catch (e) { return d; } })();
@@ -98,6 +99,51 @@ window.DinoFX = (function () {
       if (k < 2.3) requestAnimationFrame(f); else c.remove();
     })(t0);
   }
+  // เลเวลอัป (Kelvin 26 ต.ค. "Level up เปลี่ยนเป็นมีลำแสงขึ้นสู่ท้องฟ้า"): ลำแสงพุ่งจากตัวผู้เล่นขึ้นฟ้า
+  // เส้นแสงพุ่งขึ้น → ลำแสงกว้าง (แกนขาว + เรืองฟ้า/ทอง ระยิบ) · วงคลื่นแสงที่พื้น + รังสีหมุน · ประกายลอยวนขึ้นตามลำ · แสงแตกที่ปลายฟ้า → จางหาย
+  function skybeam(where, o) {
+    o = o || {};
+    var p = at(where);
+    if (still) { flash(o.color || '#ffd36e', 500); return; }
+    var c = document.createElement('canvas'); c.className = 'fx-confetti fx-beam'; document.body.appendChild(c);
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight; c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
+    var g = c.getContext('2d'); g.scale(dpr, dpr);
+    var gold = o.color || '#ffd36e', cyan = '#7ff6ff', dur = o.ms || 3200, x0 = p.x, y0 = p.y, sparks = [];
+    for (var i = 0; i < 70; i++) sparks.push({ t: Math.random() * 0.7, a: Math.random() * Math.PI * 2, r: 6 + Math.random() * 26, v: 260 + Math.random() * 420, s: 1 + Math.random() * 2.6, c: i % 3 ? gold : cyan });
+    var t0 = performance.now();
+    (function f(t) {
+      var k = (t - t0) / dur; if (k >= 1) { c.remove(); return; }
+      g.clearRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
+      var rise = Math.min(1, k / 0.12), top = y0 - (y0 + 40) * (1 - Math.pow(1 - rise, 3)), fade = k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25;
+      var wide = k < 0.12 ? 4 : 4 + Math.min(1, (k - 0.12) / 0.15) * 46, shim = 1 + Math.sin(t / 45) * 0.08;
+      // ลำแสง: เรืองนอก → แกนขาว
+      [[wide * 2.6 * shim, 'rgba(127,246,255,', 0.18], [wide * 1.5 * shim, 'rgba(255,211,110,', 0.35], [wide * 0.5, 'rgba(255,255,255,', 0.95]].forEach(function (L) {
+        var gr = g.createLinearGradient(x0 - L[0] / 2, 0, x0 + L[0] / 2, 0);
+        gr.addColorStop(0, L[1] + '0)'); gr.addColorStop(0.5, L[1] + (L[2] * fade) + ')'); gr.addColorStop(1, L[1] + '0)');
+        g.fillStyle = gr; g.fillRect(x0 - L[0] / 2, top, L[0], y0 - top);
+      });
+      // หัวลำแสงตอนพุ่ง + แสงแตกที่ปลายฟ้า
+      if (rise < 1) { var hg = g.createRadialGradient(x0, top, 0, x0, top, 40); hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(1, 'rgba(255,211,110,0)'); g.fillStyle = hg; g.fillRect(x0 - 40, top - 40, 80, 80); }
+      else { var bk = Math.min(1, (k - 0.12) / 0.3), br = 60 + bk * 180, sg = g.createRadialGradient(x0, 0, 0, x0, 0, br); sg.addColorStop(0, 'rgba(255,255,255,' + 0.8 * fade + ')'); sg.addColorStop(0.4, 'rgba(255,211,110,' + 0.4 * fade + ')'); sg.addColorStop(1, 'rgba(127,246,255,0)'); g.fillStyle = sg; g.fillRect(x0 - br, 0, br * 2, br); }
+      // พื้น: แสงเรือง + วงคลื่น 2 วง + รังสีหมุน
+      var bg = g.createRadialGradient(x0, y0, 0, x0, y0, 90); bg.addColorStop(0, 'rgba(255,255,255,' + 0.9 * fade + ')'); bg.addColorStop(0.3, 'rgba(255,211,110,' + 0.5 * fade + ')'); bg.addColorStop(1, 'rgba(255,211,110,0)');
+      g.fillStyle = bg; g.beginPath(); g.ellipse(x0, y0, 90, 34, 0, 0, Math.PI * 2); g.fill();
+      [0, 0.18].forEach(function (d) { var q = (k - d) / 0.5; if (q <= 0 || q >= 1) return; g.strokeStyle = 'rgba(127,246,255,' + (1 - q) * fade + ')'; g.lineWidth = 3 + (1 - q) * 4; g.beginPath(); g.ellipse(x0, y0, 20 + q * 170, 8 + q * 62, 0, 0, Math.PI * 2); g.stroke(); });
+      g.save(); g.translate(x0, y0); g.scale(1, 0.38); g.rotate(t / 900);
+      for (var j = 0; j < 12; j++) { g.rotate(Math.PI / 6); var rg = g.createLinearGradient(0, 0, 0, -130); rg.addColorStop(0, 'rgba(255,230,160,' + 0.35 * fade + ')'); rg.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = rg; g.beginPath(); g.moveTo(-6, 0); g.lineTo(6, 0); g.lineTo(0, -130); g.closePath(); g.fill(); }
+      g.restore();
+      // ประกายลอยวนขึ้นตามลำแสง
+      var sec = (t - t0) / 1000;
+      sparks.forEach(function (sp) {
+        var u = sec - sp.t; if (u < 0) return; var y = y0 - u * sp.v; if (y < top - 10) return;
+        var ang = sp.a + u * 5, x = x0 + Math.cos(ang) * sp.r * (0.6 + wide / 60);
+        g.fillStyle = sp.c; g.globalAlpha = fade * Math.max(0, 1 - u / 1.6); g.beginPath(); g.arc(x, y, sp.s, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      });
+      g.globalCompositeOperation = 'source-over';
+      requestAnimationFrame(f);
+    })(t0);
+    if (window.__dtFx) window.__dtFx.beams++;
+  }
   // จอสั่นเบา ๆ (รอยแยกใหญ่คำราม กระดูกร้าว)
   // แสงวาบทั้งจอ (PERFECT ข้ามด่าน ชนะ) · ป้ายใหญ่กลางจอแบบ RPG (ชื่อด่าน คอมโบ ชนะ)
   function flash(color, ms) {
@@ -119,7 +165,7 @@ window.DinoFX = (function () {
   function shake(el) { if (still || !el) return; el.classList.remove('fx-shake'); void el.offsetWidth; el.classList.add('fx-shake'); setTimeout(function () { el.classList.remove('fx-shake'); }, 500); }
 
   return {
-    pref: pref, sfx: sfx, vib: vib, float: float, burst: burst, confetti: confetti, shake: shake, flash: flash, banner: banner, rumble: rumble,
+    pref: pref, sfx: sfx, vib: vib, float: float, burst: burst, confetti: confetti, skybeam: skybeam, shake: shake, flash: flash, banner: banner, rumble: rumble,
     quake: function (el) { if (still || !el) return; el.classList.remove('fx-quake'); void el.offsetWidth; el.classList.add('fx-quake'); setTimeout(function () { el.classList.remove('fx-quake'); }, 700); },
     toggle: function (k) { pref[k] = !pref[k]; save(); if (k === 'sfx' && pref.sfx) sfx('tap'); return pref[k]; },
     // งานสำเร็จ: เสียง + สั่น + พลุ + ข้อความลอย

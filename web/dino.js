@@ -2214,11 +2214,19 @@
     $('dt-lvlxp').textContent = p.next ? 'อีก ' + (p.next - p.xp) + ' XP ถึงเลเวล ' + (p.level + 1) : 'เลเวลสูงสุดแล้ว';
   }
   // เซิร์ฟเวอร์แนบ progress มากับการสงบ ขุด สแกน เดิน ภารกิจ ประจำการ → อัปเดตแถบ + ฉลองเลเวลอัป
+  // เลเวลอัป = ลำแสงพุ่งจากตัวผู้เล่นบนแผนที่ขึ้นฟ้า (Kelvin 26 ต.ค.) + ป้ายเลเวลกลางจอ
+  function levelBeam(u) {
+    var p = null;
+    try { var f = gps.last || gps.server; if (map && f) { var q = map.project([f.lng, f.lat]), r = map.getContainer().getBoundingClientRect(); if (q.x >= 0 && q.y >= 0 && q.x <= r.width && q.y <= r.height) p = { x: r.left + q.x, y: r.top + q.y }; } } catch (e) {}
+    if (!p) { var mr = $('dt-map').getBoundingClientRect(); p = { x: mr.left + mr.width / 2, y: mr.top + mr.height * 0.62 }; }
+    FX.sfx('win'); FX.vib([40, 30, 40, 30, 160]); FX.skybeam(p, { color: '#ffd36e' });
+    setTimeout(function () { FX.banner('เลเวล ' + u.level + '!', u.title || '', '#ffd36e', 2400); FX.float($('dt-lvl'), '⬆ เลเวล ' + u.level); }, 380);
+  }
   function gotProgress(pr) {
     if (!pr) return;
     if (pg.p) { pg.p.xp = pr.xp; pg.p.level = pr.level; pg.p.title = pr.title; pg.p.prev = pr.prev; pg.p.next = pr.next; }
     renderLevel(pr);
-    (pr.up || []).forEach(function (u, i) { setTimeout(function () { FX.celebrate($('dt-lvl'), 'เลเวล ' + u.level + '!'); msg('เลเวลอัป! เลเวล ' + u.level + ' · ' + u.title + ' · ได้ ' + grantText(u)); }, i * 1600); });
+    (pr.up || []).forEach(function (u, i) { setTimeout(function () { levelBeam(u); msg('เลเวลอัป! เลเวล ' + u.level + ' · ' + u.title + ' · ได้ ' + grantText(u)); }, i * 1600); });
     if ((pr.up || []).length) { refreshBag(true); refreshShop(true); if (MU) MU.stinger('levelup'); }
   }
   // DT-81 เช็กอิน 7 วัน
