@@ -78,7 +78,7 @@
   }
   function showLogin() {
     loggedIn = false; consentOk = false; $('dt-beta').hidden = true; $('dt-sheet').classList.remove('min'); document.body.classList.remove('dt-sheetmin'); $('dt-player').hidden = true; $('dt-login').hidden = false; msg('');
-    $('dt-dexbtn').hidden = true; $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
+    $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
     var b = $('dt-google');
@@ -115,7 +115,7 @@
       CONSENT_VER = j.consent && j.consent.version; consentOk = !(j.consent && j.consent.needed);
       if (!consentOk) openConsent(); else { refreshMissions(); refreshProgress(); }
       $('dt-statslink').hidden = !j.admin; renderStickers(!!j.admin); installBtn(); setSheet(sheetMin);
-      $('dt-dexbtn').hidden = false; $('dt-bagbtn').hidden = false; $('dt-shopbtn').hidden = false; $('dt-socialbtn').hidden = false; refreshSocial(); loadEvent(); refreshStations(true); refreshShop(true); paidBack(session.access_token); $('dt-near').hidden = !!rf.sel; $('dt-traces').hidden = !!rf.sel; refreshRifts(true); refreshTraces(true); refreshBag();
+      $('dt-dexbtn').hidden = false; $('dt-arbtn').hidden = !(window.DinoAR && window.DinoWorld); $('dt-bagbtn').hidden = false; $('dt-shopbtn').hidden = false; $('dt-socialbtn').hidden = false; refreshSocial(); loadEvent(); refreshStations(true); refreshShop(true); paidBack(session.access_token); $('dt-near').hidden = !!rf.sel; $('dt-traces').hidden = !!rf.sel; refreshRifts(true); refreshTraces(true); refreshBag();
       if (j.pos && !gps.last) { gps.server = j.pos; if (map) map.jumpTo({ center: [j.pos.lng, j.pos.lat], zoom: 15 }); }
       if (gps.last) sendPos(gps.last, true);
     }).catch(function (e) {
@@ -460,7 +460,7 @@
     rf.sel = k; rf.use = null; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-stations').hidden = true; $('dt-rift').hidden = false; $('dt-daily').hidden = true;
     var sp = rf.species[r.species] || {}, tracks = r.kind === 'tracks';
     $('dt-remoji').innerHTML = alive(art(sp, r)); $('dt-remoji').className = 'dt-riftemoji r-' + r.rarity;
-    $('dt-rname').textContent = nameOf(r); $('dt-rsci').textContent = tracks ? 'ยังไม่รู้ว่าเป็นตัวอะไร' : sp.name_sci || '';
+    $('dt-rname').textContent = nameOf(r); $('dt-rar').hidden = tracks || r.mode === 'dig' || !window.DinoAR; $('dt-rsci').textContent = tracks ? 'ยังไม่รู้ว่าเป็นตัวอะไร' : sp.name_sci || '';
     $('dt-rrarity').textContent = RARITY[r.rarity] || ''; $('dt-rrarity').className = 'dt-chip rarity r-' + r.rarity;
     $('dt-rbiome').textContent = tracks ? '' : r.wide ? 'รอยแยกกว้าง · ' + (r.site && r.site.name || 'แหล่งฟอสซิลจริง') : (BIOME[r.biome] || BIOME.g) + (r.hot ? ' · ย่านชุมชน' : ''); $('dt-rbiome').className = 'dt-chip' + (r.hot || r.wide ? ' hot' : '');
     $('dt-rbiome').hidden = tracks;
@@ -1236,7 +1236,7 @@
       var x = nb.pals[id]; if (x.marker) x.marker.remove(); if (x.walker && x.world === w3.world) try { x.walker.drop(); } catch (e) {}
       delete nb.pals[id];
     });
-    window.__dtPals = list; // เทสต์อ่าน
+    nb.list = list; window.__dtPals = list; // เทสต์อ่าน
   }
 
   // ── ชมรมสำรวจ + ลีกรายสัปดาห์ (P10 DT-105/106) — เห็นแค่ชื่อในเกมและตัวเลขสัปดาห์นี้ ไม่มีแชท ไม่มีตำแหน่ง ──
@@ -1938,6 +1938,30 @@
   }
   $('dt-navclose').addEventListener('click', function () { $('dt-navdlg').close(); });
   [$('dt-navgoogle'), $('dt-navapple')].forEach(function (a) { a.addEventListener('click', function () { setTimeout(function () { if ($('dt-navdlg').open) $('dt-navdlg').close(); }, 300); }); });
+  // ── 📷 AR กล้อง (P12a · ar.js): ส่งของรอบตัวที่หน้านี้รู้อยู่แล้วให้ AR — ไม่มีคำขอใหม่ไปเซิร์ฟเวอร์ ภาพกล้องไม่ออกจากเครื่อง ──
+  var RAR_COL = { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' };
+  function arItems() {
+    var out = [], st0 = {};
+    (stn.list || []).forEach(function (x) { st0[x.id] = 1; out.push({ id: 'stn:' + x.id, kind: 'station', name: 'ศูนย์ ' + x.name, lat: x.lat, lng: x.lng, color: x.leader ? TEAM_COL[x.leader] : '#c9d3ff' }); });
+    rf.list.forEach(function (r) {
+      if (r.kind === 'tracks' || r.mode === 'dig' || left(r) <= 0) return;
+      out.push({ id: 'rift:' + keyOf(r), kind: 'dino', species: r.species, len: lenOf(r.species), name: nameOf(r), lat: r.lat, lng: r.lng, mood: r.calmed ? 'tame' : 'fierce', color: RAR_COL[r.rarity] || '#35f2ff' });
+    });
+    tr.list.forEach(function (x) { if (st0[x.id] || st0['t:' + x.id]) return; var l = tlook(x); out.push({ id: 'trace:' + x.id, kind: 'trace', name: x.name, lat: x.lat, lng: x.lng, color: l[0], sym: l[1] }); });
+    (nb.list || []).forEach(function (p) { out.push({ id: p.id, kind: 'player', name: p.friend ? p.name : 'แทร็กเกอร์แถวนี้', lat: p.lat, lng: p.lng, cfg: window.DinoAvatar ? DinoAvatar.clean(p.avatar || {}, p.key) : p.avatar, seed: p.key }); });
+    return out;
+  }
+  function openAR(focus) {
+    if (!window.DinoAR) return;
+    var b = w3.avatar && w3.avatar.buddy;
+    DinoAR.open({
+      fix: function () { return gps.last || gps.server; }, items: arItems, focus: focus || null, saver: sv.on,
+      buddy: b && rf.species[b] ? { id: b, len: lenOf(b) } : null,
+      me: w3.id && window.DinoAvatar ? { cfg: DinoAvatar.clean(w3.avatar || {}, w3.id), seed: w3.id } : null
+    });
+  }
+  $('dt-arbtn').addEventListener('click', function () { openAR(null); });
+  $('dt-rar').addEventListener('click', function () { if (rf.sel) openAR('rift:' + rf.sel); });
   $('dt-rnav').addEventListener('click', function () { var r = rf.sel && byId(rf.sel); if (!r) return; openNav(nameOf(r), r.kind === 'tracks' ? r.tracks[r.tracks.length - 1] : r); });
   $('dt-tnav').addEventListener('click', function () { var x = tr.list.filter(function (y) { return y.id === tr.sel; })[0]; if (x) openNav(x.name, x); });
 

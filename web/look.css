@@ -455,3 +455,30 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-trace-m { width: 62px; height: 72px; }
 .dt-trace-m .dt-art { width: 62px; height: 62px; }
 .dt-trace-m .dt-tsym, .dt-stn-m .dt-tsym { width: 30px; height: 30px; font-size: 16px; right: -10px; top: -8px; border-width: 3px; }
+
+/* ── 📷 AR กล้อง (P12a · ar.js) เต็มจอ: ภาพกล้อง + 3 มิติซ้อน + ป้ายชื่อ + เรดาร์ + ปุ่มถ่าย ── */
+.dt-ar { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: radial-gradient(circle at 50% 40%, #1b2a66, #070b1f); color: #fff; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dt-ar::backdrop { background: #000; }
+.dt-ar video#dt-arvideo, .dt-ar #dt-arcanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dt-ar video.mirror { transform: scaleX(-1); }
+.dt-arlabels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dt-artag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 999px; background: rgba(8,14,40,.7); border: 2px solid rgba(255,255,255,.55); font: 700 12px/1.3 inherit; white-space: nowrap; max-width: 62vw; overflow: hidden; text-overflow: ellipsis; transition: background .2s, border-color .2s; }
+.dt-artag.k-dino { border-color: #ff4fb8; } .dt-artag.k-station { border-color: #35f2ff; } .dt-artag.k-trace { border-color: #ffc94d; } .dt-artag.k-player { border-color: #7dff9a; }
+.dt-artag.focus { background: rgba(255,79,184,.85); border-color: #fff; box-shadow: 0 0 16px rgba(255,79,184,.8); font-size: 13px; }
+.dt-artop { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 16px 8px; background: linear-gradient(rgba(0,0,0,.55), transparent); }
+.dt-arhint { flex: 1; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+.dt-arbtn { width: 48px; height: 48px; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); background: rgba(8,14,40,.6); color: #fff; font-size: 22px; flex: none; cursor: pointer; }
+.dt-arbtn[aria-pressed="true"] { background: linear-gradient(#ff8ad0, #ff4fb8); }
+#dt-arrec.on { background: #e8263a; font-size: 15px; font-weight: 800; animation: dt-arpulse 1s infinite; }
+@keyframes dt-arpulse { 50% { box-shadow: 0 0 0 8px rgba(232,38,58,.35); } }
+.dt-arradar { position: absolute; left: 16px; bottom: calc(120px + env(safe-area-inset-bottom)); width: 96px; height: 96px; pointer-events: none; }
+.dt-arbar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: center; gap: 34px; padding: 14px 16px calc(30px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.dt-arshot { width: 76px; height: 76px; border-radius: 50%; border: 6px solid #fff; background: radial-gradient(circle, #fff 55%, #35f2ff 56%, #35f2ff 62%, transparent 63%); box-shadow: 0 0 18px rgba(53,242,255,.7); cursor: pointer; }
+.dt-arshot:active { transform: scale(.92); }
+.dt-arnote { position: absolute; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 10.5px; opacity: .75; pointer-events: none; }
+.dt-armsg { position: absolute; left: 16px; right: 16px; top: calc(72px + env(safe-area-inset-top)); margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(8,14,40,.82); border: 2px solid #ffc94d; font-size: 13px; }
+.dt-arresult { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; background: rgba(4,8,24,.92); }
+.dt-arresult[hidden] { display: none; }
+.dt-arresult img, .dt-arresult video { max-width: 100%; max-height: 68vh; border-radius: 14px; border: 3px solid #35f2ff; box-shadow: 0 0 24px rgba(53,242,255,.5); }
+.dt-arres-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.dt-arres-btns .dt-btn { width: auto; margin: 0; padding-left: 18px; padding-right: 18px; }

@@ -1101,7 +1101,7 @@ else {
     if (!f.startsWith(SITE) || !existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f));
   }).listen(8800);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   globalThis.__browser = browser;
   const SBJS = readFileSync(join(root, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
   const THREEJS = readFileSync(join(root, 'node_modules/three/build/three.min.js')); // same bytes as unpkg three@0.149.0 (the page checks SRI)
@@ -1111,7 +1111,7 @@ else {
     layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': '#0000ff' } }] };
   const styleCalls = [];
   async function page(session, api = base, opts = {}) {
-    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 384, height: 830 }, permissions: opts.noGeo ? [] : ['geolocation'], geolocation: opts.geo || { latitude: 13.7563, longitude: 100.5018, accuracy: 5 }, ...(opts.ua ? { userAgent: opts.ua } : {}), ...(opts.dpr ? { deviceScaleFactor: opts.dpr } : {}) });
+    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 384, height: 830 }, permissions: (opts.noGeo ? [] : ['geolocation']).concat(opts.camera ? ['camera'] : []), geolocation: opts.geo || { latitude: 13.7563, longitude: 100.5018, accuracy: 5 }, ...(opts.ua ? { userAgent: opts.ua } : {}), ...(opts.dpr ? { deviceScaleFactor: opts.dpr } : {}) });
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', (r) => r.fulfill({ body: MLJS, contentType: 'text/javascript' }));
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', (r) => r.fulfill({ body: MLCSS, contentType: 'text/css' }));
     await ctx.route('https://unpkg.com/three@0.149.0/build/three.min.js', (r) => r.fulfill({ body: THREEJS, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } }));
@@ -1757,6 +1757,62 @@ else {
     await b.pg.evaluate(() => { window.__bt.charging = true; window.__bt.dispatchEvent(new Event('chargingchange')); });
     await b.pg.waitForFunction(() => !window.__dtSaver.on, null, { timeout: 5000 });
     eq(b.errors.length, 0, 'page errors ' + b.errors.join(' | ')); await b.ctx.close();
+  });
+  await t('DT-120 UI 📷 AR (P12a compass): camera behind the 3D · centers, dinosaurs, traces around me at their real bearing with name + real distance · looking at one = focus + roar · 📸 photo (camera + 3D in one JPEG) · ⏺ video · 🤳 selfie = my character + buddy, nothing else · ✕ = camera off · 📷 ดูใน AR from a rift turns to it', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-ar'), base, { camera: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT });
+    await pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0 && document.querySelectorAll('.dt-stn-m').length > 0, null, { timeout: BOOT });
+    await pg.click('#dt-arbtn'); await pg.waitForFunction(() => document.getElementById('dt-ar').open && window.__dtAR.opened === 1, null, { timeout: 20000 });
+    await pg.waitForFunction(() => document.getElementById('dt-arvideo').videoWidth > 0, null, { timeout: 10000 }); // the fake camera is playing behind
+    await pg.waitForFunction(() => { const e = window.__dtAR.ents(); return e.some((x) => x.kind === 'station') && e.some((x) => x.kind === 'dino'); }, null, { timeout: 10000 });
+    const ents = await pg.evaluate(() => window.__dtAR.ents());
+    eq(ents.every((x) => x.d <= ({ dino: 500, trace: 300, station: 1500, player: 300 })[x.kind]), true, 'only what is in range ' + JSON.stringify(ents.map((x) => [x.kind, x.d])));
+    const dino = ents.filter((x) => x.kind === 'dino').sort((a, b) => a.d - b.d)[0];
+    await pg.evaluate((deg) => window.__dtAR.look(deg), dino.deg);
+    await pg.waitForFunction((id) => { const e = window.__dtAR.ents().find((x) => x.id === id); return e && e.focus && e.shown; }, dino.id, { timeout: 5000 });
+    eq(Math.abs(((await pg.evaluate(() => window.__dtAR.heading())) - dino.deg + 540) % 360 - 180) <= 3, true, 'turned to it');
+    const tag = (await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), dino.id)).text;
+    eq(/^🦖 .+ · \d+ ม\.$/.test(tag), true, 'name + real distance ' + tag);
+    await pg.screenshot({ path: `${OUT}/p12-ar.png` });
+    // 📸 photo
+    await pg.click('#dt-arshot'); await pg.waitForSelector('#dt-arresult:not([hidden]) #dt-arimg:not([hidden])', { timeout: 10000 });
+    await pg.waitForFunction(() => document.getElementById('dt-arimg').naturalWidth > 0, null, { timeout: 5000 });
+    eq(await pg.evaluate(() => [window.__dtAR.kind(), document.getElementById('dt-arimg').naturalWidth === document.getElementById('dt-arcanvas').width]).then(JSON.stringify), JSON.stringify(['image/jpeg', true]));
+    // the photo has the camera picture in it (the fake camera is a green-ish moving pattern, not the dark page background)
+    const lit = await pg.evaluate(() => { const i = document.getElementById('dt-arimg'), c = document.createElement('canvas'); c.width = 40; c.height = 40; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 40, 40); const d = x.getImageData(0, 0, 40, 40).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s / (d.length / 4) / 3; });
+    eq(lit > 40, true, 'camera picture in the photo (mean ' + Math.round(lit) + ')');
+    await pg.screenshot({ path: `${OUT}/p12-ar-photo.png` });
+    await pg.click('#dt-arback'); eq(await pg.isVisible('#dt-arresult'), false, 'back to the camera');
+    // ⏺ video (Chromium records webm)
+    if (await pg.isVisible('#dt-arrec')) {
+      await pg.click('#dt-arrec'); await sleep(1500); eq(/⏹/.test(await pg.textContent('#dt-arrec')), true, 'recording shows the countdown');
+      await pg.click('#dt-arrec'); await pg.waitForSelector('#dt-arresult:not([hidden]) #dt-arclip:not([hidden])', { timeout: 10000 });
+      eq(/^video\//.test(await pg.evaluate(() => window.__dtAR.kind())), true, 'a video file');
+      await pg.click('#dt-arback');
+    }
+    // 🤳 selfie: the front camera, my character + buddy, the world hidden
+    const sp = dino.species; await pg.evaluate(() => { window.__arStream = document.getElementById('dt-arvideo').srcObject; });
+    await pg.click('#dt-arflip'); await pg.waitForFunction(() => window.__dtAR.me() && window.__dtAR.ents().length === 0, null, { timeout: 10000 });
+    eq(await pg.evaluate(() => [document.getElementById('dt-arvideo').classList.contains('mirror'), document.getElementById('dt-arradar').hidden]).then(JSON.stringify), JSON.stringify([true, true]));
+    await pg.waitForFunction(() => document.getElementById('dt-arvideo').videoWidth > 0, null, { timeout: 10000 });
+    eq(await pg.evaluate(() => window.__arStream.getTracks().every((t) => t.readyState === 'ended')), true, 'the back camera is stopped when flipping');
+    await pg.screenshot({ path: `${OUT}/p12-ar-selfie.png` });
+    await pg.evaluate(() => { window.__arStream = document.getElementById('dt-arvideo').srcObject; });
+    await pg.click('#dt-arclose');
+    eq(await pg.evaluate(() => [document.getElementById('dt-ar').open, window.DinoAR.isOpen(), document.getElementById('dt-arvideo').srcObject, window.__arStream.getTracks().every((t) => t.readyState === 'ended')]).then(JSON.stringify), JSON.stringify([false, false, null, true]), 'closing turns the camera off');
+    // a buddy walks beside me in AR (opened straight with a buddy: the server only allows a buddy from the log)
+    await pg.evaluate((s) => window.DinoAR.open({ fix: () => ({ lat: 16.4322, lng: 102.8236 }), items: () => [], buddy: { id: s, len: 4 } }), sp);
+    await pg.waitForFunction(() => window.__dtAR.buddy(), null, { timeout: 10000 }); await pg.click('#dt-arclose');
+    // 📷 ดูใน AR from the rift sheet turns the view to that dinosaur
+    const listed = await pg.evaluate(() => [...document.querySelectorAll('#dt-riftlist button')].map((b) => b.getAttribute('data-id')));
+    const pick = ents.filter((x) => x.kind === 'dino').find((x) => listed.includes(x.id.slice(5))); eq(!!pick, true, 'a dinosaur from the list ' + JSON.stringify(listed));
+    await pg.click(`#dt-riftlist button[data-id="${pick.id.slice(5)}"]`); await pg.waitForSelector('#dt-rar', { state: 'visible', timeout: 5000 });
+    await pg.click('#dt-rar'); await pg.waitForFunction(() => window.__dtAR.opened === 3 && window.__dtAR.ents().length > 0, null, { timeout: 15000 });
+    await sleep(400);
+    const h = await pg.evaluate(() => window.__dtAR.heading()), e2 = await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), pick.id);
+    eq(Math.abs((h - e2.deg + 540) % 360 - 180) <= 3, true, 'facing the rift ' + h + ' vs ' + e2.deg);
+    await pg.click('#dt-arclose');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('UI tap outside a window (Kelvin 24 ต.ค. "แตะหน้าจอหลัก ปิด popup"): 📖 log closes · a tap inside keeps it · the consent window stays until answered', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-backdrop'), base);
