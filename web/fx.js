@@ -42,6 +42,20 @@ window.DinoFX = (function () {
     hatch: function (t) { noise(t, 0.1, 1800, 0.5); noise(t + 0.18, 0.1, 1500, 0.5); [659, 880, 1175].forEach(function (f, i) { mallet(f, t + 0.32 + i * 0.1, 0.4, 0.4); }); },
     roar: function (t) { tone(90, t, 0.9, 'sawtooth', 0.12, 55); tone(135, t, 0.8, 'sawtooth', 0.08, 70); noise(t, 0.8, 400, 0.35); },  // รอยแยกใหญ่เปิด
     portal: function (t) { tone(220, t, 0.6, 'sine', 0.2, 880); tone(330, t + 0.05, 0.6, 'triangle', 0.08, 1320); },
+    // ── RPG (Kelvin 25 ต.ค. "มินิเกม … แอฟเฟคสุดอลังการ เหมือนแนว RPG ภาพและเสียง เครื่องสั่นสุดมันส์") ──
+    perfect: function (t) { mallet(1568, t, 0.25, 0.32); mallet(2093, t + 0.05, 0.3, 0.26); noise(t, 0.08, 6000, 0.2); },
+    great: function (t) { mallet(1175, t, 0.2, 0.3); },
+    impact: function (t) { tone(70, t, 0.35, 'sine', 0.7, 40); noise(t, 0.18, 300, 0.6); },
+    combo: function (t) { [784, 988, 1175, 1568, 1976].forEach(function (f, i) { tone(f, t + i * 0.045, 0.18, 'square', 0.09); }); },
+    phase: function (t) { tone(98, t, 1.6, 'sine', 0.55, 92); tone(147, t, 1.4, 'triangle', 0.2); noise(t, 1.2, 180, 0.35); tone(220, t + 0.2, 0.9, 'sawtooth', 0.06, 880); },
+    skill: function (t) { noise(t, 0.5, 1200, 0.5); tone(330, t, 0.45, 'sawtooth', 0.12, 1320); [523, 659, 784].forEach(function (f) { tone(f, t + 0.3, 0.5, 'square', 0.07); }); },
+    charge: function (t) { tone(180, t, 0.9, 'sawtooth', 0.08, 900); tone(360, t, 0.9, 'sine', 0.1, 1800); },
+    lock: function (t) { tone(1760, t, 0.06, 'square', 0.12); tone(2349, t + 0.07, 0.12, 'square', 0.12); },
+    victory: function (t) {
+      [[523, 659, 784], [587, 740, 880], [659, 831, 988], [784, 988, 1175, 1568]].forEach(function (ch, i) { ch.forEach(function (f) { tone(f, t + i * 0.22, i === 3 ? 1.4 : 0.26, 'square', 0.07); mallet(f, t + i * 0.22, i === 3 ? 1.2 : 0.3, 0.16); }); });
+      tone(65, t + 0.66, 1.4, 'sine', 0.5, 60); noise(t + 0.66, 0.6, 5000, 0.2);
+    },
+    defeat: function (t) { [392, 330, 262, 196].forEach(function (f, i) { tone(f, t + i * 0.25, 0.4, 'triangle', 0.18, f * 0.94); }); tone(55, t + 0.9, 1, 'sine', 0.4); },
     error: function (t) { tone(220, t, 0.12, 'sawtooth', 0.08); tone(165, t + 0.1, 0.18, 'sawtooth', 0.08); }
   };
   function sfx(name) { if (!pref.sfx || !S[name] || !ensure()) return; try { S[name](ctx.currentTime + 0.01); } catch (e) {} }
@@ -85,10 +99,28 @@ window.DinoFX = (function () {
     })(t0);
   }
   // จอสั่นเบา ๆ (รอยแยกใหญ่คำราม กระดูกร้าว)
+  // แสงวาบทั้งจอ (PERFECT ข้ามด่าน ชนะ) · ป้ายใหญ่กลางจอแบบ RPG (ชื่อด่าน คอมโบ ชนะ)
+  function flash(color, ms) {
+    if (still) return;
+    var d = document.createElement('div'); d.className = 'fx-flash'; d.style.background = color || '#fff'; d.style.animationDuration = (ms || 350) + 'ms';
+    (document.querySelector('dialog[open]') || document.body).appendChild(d); setTimeout(function () { d.remove(); }, (ms || 350) + 50);
+  }
+  function banner(title, sub, color, ms) {
+    var d = document.createElement('div'); d.className = 'fx-banner'; if (color) d.style.setProperty('--bc', color);
+    var b = document.createElement('b'); b.textContent = title; d.appendChild(b);
+    if (sub) { var s2 = document.createElement('small'); s2.textContent = sub; d.appendChild(s2); }
+    d.style.animationDuration = (ms || 1800) + 'ms';
+    (document.querySelector('dialog[open]') || document.body).appendChild(d); setTimeout(function () { d.remove(); }, (ms || 1800) + 50);
+    return d;
+  }
+  // จังหวะสั่นสำเร็จรูป
+  var RUMBLE = { perfect: [12, 25, 12], great: 18, miss: 70, combo: [20, 30, 20, 30, 60], phase: [60, 40, 60, 40, 200], skill: [30, 20, 30, 20, 30, 20, 120], victory: [80, 60, 80, 60, 120, 60, 400], defeat: [200, 100, 300], lock: [15, 30, 40], impact: [40, 30, 120] };
+  function rumble(name) { vib(RUMBLE[name] || name); }
   function shake(el) { if (still || !el) return; el.classList.remove('fx-shake'); void el.offsetWidth; el.classList.add('fx-shake'); setTimeout(function () { el.classList.remove('fx-shake'); }, 500); }
 
   return {
-    pref: pref, sfx: sfx, vib: vib, float: float, burst: burst, confetti: confetti, shake: shake,
+    pref: pref, sfx: sfx, vib: vib, float: float, burst: burst, confetti: confetti, shake: shake, flash: flash, banner: banner, rumble: rumble,
+    quake: function (el) { if (still || !el) return; el.classList.remove('fx-quake'); void el.offsetWidth; el.classList.add('fx-quake'); setTimeout(function () { el.classList.remove('fx-quake'); }, 700); },
     toggle: function (k) { pref[k] = !pref[k]; save(); if (k === 'sfx' && pref.sfx) sfx('tap'); return pref[k]; },
     // งานสำเร็จ: เสียง + สั่น + พลุ + ข้อความลอย
     celebrate: function (where, text) { sfx('win'); vib([30, 40, 60]); confetti(); if (text) float(where, text); }

@@ -18,6 +18,25 @@ export function makeBeats(sp: Pick<Species, 'bpm' | 'wobble'>, durationMs: numbe
   return out;
 }
 
+// Kelvin 25 ต.ค. "ใช้เวลาสงบสัตว์ประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
+// fight of several phases of CALM_MS (50 s) each with a short breather; the heart speeds up phase by phase.
+// common 2 phases ≈ 1¾ min · uncommon 3–4 ≈ 2¾–3¾ min · rare 5–6 ≈ 4½–5½ min (the count is drawn per attempt)
+export const PHASES: Record<Rarity, [number, number]> = { common: [2, 2], uncommon: [3, 4], rare: [5, 6] };
+export const phaseCount = (r: Rarity, rand: () => number = Math.random) => PHASES[r][0] + Math.floor(rand() * (PHASES[r][1] - PHASES[r][0] + 1));
+export interface Phase { start: number; end: number }
+/** All beats of a phased attempt (ms from the start) + where each phase starts and ends. */
+export function makePhased(sp: Pick<Species, 'bpm' | 'wobble'>, phaseMs: number, n: number, gapMs: number, rand: () => number = Math.random): { beats: number[]; phases: Phase[]; duration: number } {
+  const beats: number[] = [], phases: Phase[] = [];
+  let t0 = 0;
+  for (let k = 0; k < Math.max(1, n); k++) {
+    const own = makeBeats({ bpm: sp.bpm * (1 + 0.12 * k), wobble: Math.min(0.5, sp.wobble * (1 + 0.15 * k)) }, phaseMs, rand);
+    for (const b of own) beats.push(t0 + b);
+    phases.push({ start: t0, end: t0 + phaseMs });
+    t0 += phaseMs + gapMs;
+  }
+  return { beats, phases, duration: t0 - gapMs };
+}
+
 /** Share of beats hit within ±tol (each tap counts once), minus half a beat for every stray tap. 0…1. */
 export function scoreTaps(beats: number[], taps: number[], tol: number): number {
   if (!beats.length) return 0;

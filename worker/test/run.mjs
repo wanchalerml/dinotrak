@@ -107,7 +107,7 @@ const SITE = { lat: 16.4376, lng: 102.8236 };
 const dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
   '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
   // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
-  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
+  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAP_MS:500', '--var', 'POS_FRESH_MS:10000',
   // P2b: hotspots 2× (= every hot cell) · no night cut (tests run at any hour) · a dig lasts 6 s
   '--var', 'HOT_BOOST:2', '--var', 'NIGHT_FACTOR:1', '--var', 'DIG_MS:6000',
   // P3: every scan drops an egg · 1 km = 5 m of walking · scan again after 3 s
@@ -329,12 +329,12 @@ await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early
   const tok = es256(good('user-calm-1'));
   eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
   const s = await startCalm(tok, r.id); eq(s.status, 200); const c = await s.json();
-  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 2); eq(c.duration_ms, 2500); eq(c.species, r.species);
+  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 2); eq(c.duration_ms, 5500, '2 phases of 2.5 s + 0.5 s breather'); eq(c.phases.length, 2); eq(c.phases[1].start, 3000); eq(c.beats.some((b) => b > 3000), true, 'beats in phase 2'); eq(c.species, r.species);
   const early = await finishCalm(tok, r.id, c.attempt, c.beats); eq(early.status, 400); eq((await early.json()).error, 'too_early');
   eq((await finishCalm(tok, r.id, 'not-the-attempt', c.beats)).status, 404, 'unknown attempt');
   await sleep(c.duration_ms);
   const f = await finishCalm(tok, r.id, c.attempt, c.beats.map((b) => b + 25)); eq(f.status, 200); const k = await f.json();
-  eq(k.calmed, true); eq(k.score, 1); eq(k.species, r.species); eq(typeof k.caught_at, 'string');
+  eq(k.calmed, true); eq(k.score, 1); eq(k.species, r.species); eq(typeof k.caught_at, 'string'); eq(JSON.stringify(k.phase_scores), '[1,1]', 'each phase');
   const again = await startCalm(tok, r.id); eq(again.status, 409); eq((await again.json()).error, 'already_calmed');
   const dex = await (await get('/v1/dex', tok)).json(); eq(dex.species_total, 35); eq(dex.species_caught, 1); eq(dex.caught[r.species].n, 1);
   eq((await (await get('/v1/rifts', tok)).json()).rifts.find((y) => y.id === r.id).calmed, true, 'list marks it calmed');
@@ -348,13 +348,15 @@ await t('DT-23 3 attempts per tracker per rift: no taps = not calmed · 4th = 42
   eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
   const c1 = await (await startCalm(tok, r.id)).json(); await sleep(c1.duration_ms);
   eq((await finishCalm(tok, r.id, c1.attempt, Array(c1.beats.length * 3 + 6).fill(100))).status, 400, 'too many taps');
-  const k1 = await (await finishCalm(tok, r.id, c1.attempt, [...c1.beats, ...c1.beats.map((b) => b + 300 + 1), 50, 60, 70])).json();
+  const k1 = await (await finishCalm(tok, r.id, c1.attempt, [...c1.beats, ...Array.from({ length: c1.beats.length + 3 }, (_, i) => 5 + i)])).json(); // strays before the first beat (phase 2 beats are closer together: +301 ms could land on the next one)
   eq(k1.calmed === false || k1.score < 1, true, 'stray taps lower the score: ' + k1.score);
   for (let i = 0; i < 2; i++) {
-    const c = await (await startCalm(tok, r.id)).json(); eq(c.attempts_left, 1 - i);
+    eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200); // a fight now lasts longer than the test's POS_FRESH_MS (the page sends a fresh fix before each start too)
+    const c = await (await startCalm(tok, r.id)).json(); eq(c.attempts_left, 1 - i, JSON.stringify(c));
     await sleep(c.duration_ms);
     const k = await (await finishCalm(tok, r.id, c.attempt, [])).json(); eq(k.calmed, false); eq(k.score, 0);
   }
+  eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
   const x = await startCalm(tok, r.id); eq(x.status, 429); eq((await x.json()).error, 'no_attempts');
 });
 await t('DT-22 bad / future / closed rift ids · stale fix (> POS_FRESH_MS) = 409', async () => {
@@ -1312,10 +1314,15 @@ else {
     eq(await pg.locator('#dt-tracelist li').count(), 3, 'three nearest'); eq(await pg.locator('#dt-tracelist .dt-art').count() >= 3, true, 'trace art');
     eq(await pg.locator('#dt-riftlist .dt-art').count() > 0, true, 'rift rows use cartoon art');
     await pg.click('#dt-tracelist button[data-scan="t:temple"]');
+    // the scan is a mini-game now (radar decode, games.js): the dialog opens with 3 symbols; the test plays it through the test hook
+    await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 5000 }); eq(await pg.locator('#dt-game .dt-radar .mark').count(), 3, 'three symbols');
+    eq(await pg.evaluate(() => window.DinoGames._win()), true, 'won');
     // the cooldown here is only a few seconds (test vars): check the button in the same instant the result shows, not after
     await pg.waitForFunction(() => /^ได้ /.test(document.getElementById('dt-tracemsg').textContent) && document.querySelector('#dt-tracelist button[data-scan="t:temple"]').disabled, null, { timeout: 10000, polling: 50 })
       .catch(async (e) => { throw new Error(e.message + ' · message: ' + await pg.textContent('#dt-tracemsg')); }); // flaky in the full run: say what the page showed
     eq(/อาหารพืช/.test(await pg.textContent('#dt-tracemsg')), true, 'plant food'); eq(/ไข่/.test(await pg.textContent('#dt-tracemsg')), true, 'an egg');
+    await pg.waitForSelector('#dt-gamereward .dt-gcard.gold', { timeout: 5000 }); // the egg card glows gold
+    await pg.click('#dt-gameclose'); await pg.waitForFunction(() => !document.getElementById('dt-game').open);
     eq(await pg.isVisible('#dt-bagbadge'), true, 'bag badge');
     await pg.screenshot({ path: `${OUT}/p3-traces.png` });
     await pg.click('#dt-bagbtn');
@@ -1495,7 +1502,10 @@ else {
       await pg.click('#dt-grip'); // back to the list for the check-in below
     }
     await pg.click('#dt-stationlist button[data-checkin="t:temple"]');
+    // check-in is a mini-game now (satellite sync): hold-and-release meter, 3 rounds — played through the test hook
+    await pg.waitForSelector('#dt-game[open] .dt-sync .meter', { timeout: 5000 }); eq(await pg.evaluate(() => window.DinoGames._win()), true, 'won');
     await pg.waitForFunction(() => /ประจำการแล้ว/.test(document.getElementById('dt-stationmsg').textContent), null, { timeout: 10000 });
+    await pg.waitForSelector('#dt-gamereward .dt-gcard', { timeout: 5000 }); await pg.click('#dt-gameclose');
     eq(await pg.isVisible('#dt-myteam'), true, 'team chip');
     await pg.screenshot({ path: `${OUT}/p6-stations.png` });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

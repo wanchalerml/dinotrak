@@ -365,3 +365,86 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-stationlist .dt-stninfo { cursor: pointer; border-radius: 8px; }
 .dt-stationlist .dt-stninfo:focus-visible { outline: 2px solid #7cf2ff; }
 .dt-stationlist li.sel { background: rgba(53,242,255,.12); box-shadow: inset 3px 0 0 #7cf2ff; border-radius: 10px; }
+
+/* ── มินิเกมแบบ RPG (Kelvin 25 ต.ค.) ── */
+/* ป้ายใหญ่กลางจอ (ชื่อด่าน คอมโบ ชนะ/แพ้) */
+.fx-banner { position: fixed; z-index: 120; left: 50%; top: 34%; transform: translate(-50%, -50%); width: max-content; max-width: 92vw; text-align: center; pointer-events: none;
+  padding: 12px 26px 14px; border-radius: 18px; background: linear-gradient(135deg, rgba(20,16,48,.92), rgba(48,18,70,.92)); border: 3px solid var(--bc, #ffc94d);
+  box-shadow: 0 0 0 3px #0b0820, 0 0 30px var(--bc, #ffc94d), inset 0 0 18px rgba(255,255,255,.12); animation: fx-banner 1.8s cubic-bezier(.2,.9,.3,1.3) forwards; }
+.fx-banner b { display: block; font: 900 clamp(22px, 7vw, 38px)/1.1 var(--f-display); color: #fff; letter-spacing: .5px;
+  text-shadow: 0 3px 0 #0b0820, 0 0 14px var(--bc, #ffc94d); background: linear-gradient(#fff, var(--bc, #ffc94d)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.fx-banner small { display: block; margin-top: 4px; font: 700 14px/1.3 var(--f-body, inherit); color: #ffe9b0; }
+@keyframes fx-banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-6deg); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(1deg); }
+  22% { transform: translate(-50%, -50%) scale(1); } 82% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -60%) scale(.9); } }
+/* แสงวาบทั้งจอ */
+.fx-flash { position: fixed; inset: 0; z-index: 119; pointer-events: none; mix-blend-mode: screen; animation: fx-flash .35s ease-out forwards; }
+@keyframes fx-flash { 0% { opacity: .85; } 100% { opacity: 0; } }
+/* จอสั่นแรง (คำราม ข้ามด่าน แพ้) */
+.fx-quake { animation: fx-quake .65s cubic-bezier(.36,.07,.19,.97); }
+@keyframes fx-quake { 0%, 100% { transform: none; } 10% { transform: translate(-10px, 4px) rotate(-1.5deg); } 25% { transform: translate(9px, -5px) rotate(1.2deg); }
+  40% { transform: translate(-7px, 3px) rotate(-.8deg); } 55% { transform: translate(6px, -2px); } 70% { transform: translate(-4px, 2px); } 85% { transform: translate(2px, -1px); } }
+
+/* ด่านบอส: ออร่าสีของด่านหมุนรอบหน้าต่าง + แถบความดุร้าย + คอมโบ */
+.dt-calm.boss { --bossc: #35f2ff; overflow: hidden; }
+.dt-calm.boss::before { content: ''; position: absolute; inset: -40%; z-index: -1; pointer-events: none; opacity: .55;
+  background: conic-gradient(from 0deg, transparent, var(--bossc), transparent 30%, var(--bossc) 50%, transparent 70%, var(--bossc), transparent); animation: dt-aura 6s linear infinite; filter: blur(30px); }
+.dt-calm.boss[data-phase="3"]::before, .dt-calm.boss[data-phase="4"]::before, .dt-calm.boss[data-phase="5"]::before { animation-duration: 3s; opacity: .7; }
+@keyframes dt-aura { to { transform: rotate(360deg); } }
+.dt-boss { margin: 4px 0 8px; padding: 10px 12px; border-radius: 14px; background: rgba(8,6,28,.72); border: 2px solid var(--bossc, #35f2ff); box-shadow: 0 0 16px var(--bossc, #35f2ff); }
+.dt-bosshead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dt-bosshead b { font: 800 16px/1.2 var(--f-display); color: #fff; }
+.dt-bossphase { font: 800 13px/1 var(--f-display); color: var(--bossc, #35f2ff); white-space: nowrap; letter-spacing: 1px; }
+.dt-bossbar { position: relative; height: 16px; margin-top: 6px; border-radius: 9px; background: #1a1438; border: 2px solid #0b0820; overflow: hidden; }
+.dt-bossbar > * { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 7px; transition: width .25s ease-out; }
+.dt-bossbar i { background: #ffe9b0; transition-duration: .8s; }
+.dt-bossbar span { background: linear-gradient(90deg, #ff3d6e, #ff9f1a, #ffd34d); box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 0 10px #ff6b3d; }
+.dt-bossrow { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font: 700 12px/1 var(--f-display); color: #c9c3ff; }
+.dt-bosscombo { color: #ffd34d; font-size: 16px; text-shadow: 0 0 8px #ff9f1a; }
+.dt-bosscombo.hot { animation: dt-hot .5s ease-in-out infinite alternate; color: #fff3a0; }
+@keyframes dt-hot { from { transform: scale(1); } to { transform: scale(1.18); } }
+.dt-feedback.perfect { color: #ffe680; font-size: 22px; text-shadow: 0 0 12px #ffb300; }
+@media (prefers-reduced-motion: reduce) { .fx-banner, .fx-quake, .dt-calm.boss::before, .dt-bosscombo.hot { animation-duration: .01s; animation-iteration-count: 1; } }
+
+/* มินิเกมสแกน (เรดาร์) / ประจำการ (ซิงค์ดาวเทียม) — games.js */
+.dt-game { --gc: #35f2ff; overflow: hidden; }
+.dt-game::before { content: ''; position: absolute; inset: -40%; z-index: -1; pointer-events: none; opacity: .45; filter: blur(34px);
+  background: conic-gradient(from 0deg, transparent, var(--gc), transparent 35%, var(--gc) 60%, transparent 80%); animation: dt-aura 7s linear infinite; }
+.dt-gamestage { display: grid; place-items: center; gap: 10px; margin: 8px 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dt-gtime { width: 100%; height: 8px; border-radius: 4px; background: #1a1438; overflow: hidden; }
+.dt-gtime span { display: block; height: 100%; background: linear-gradient(90deg, var(--gc), #fff); transform-origin: left; }
+.dt-radar { position: relative; width: min(260px, 70vw); aspect-ratio: 1; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle, rgba(255,255,255,.08) 0 1px, transparent 2px) 0 0 / 22px 22px, radial-gradient(circle at 50% 50%, #12304a, #0a1428 70%);
+  border: 4px solid var(--gc); box-shadow: 0 0 24px var(--gc), inset 0 0 30px rgba(0,0,0,.6); }
+.dt-radar::before, .dt-radar::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: 1px dashed rgba(124,242,255,.35); }
+.dt-radar::after { inset: 44%; }
+.dt-radar .sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(124,242,255,.0) 0deg, rgba(124,242,255,.0) 300deg, rgba(124,242,255,.55) 355deg, #fff 360deg); }
+.dt-radar .core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 30px; filter: drop-shadow(0 0 8px var(--gc)); }
+.dt-radar .mark { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; display: grid; place-items: center; border-radius: 50%;
+  transform: rotate(var(--a)) translateY(-36%) translateY(calc(min(260px, 70vw) * -0.33)) rotate(calc(var(--a) * -1)); font: 900 20px/1 serif; color: #9fe9ff;
+  background: rgba(8,20,40,.8); border: 2px solid rgba(124,242,255,.5); transition: transform .2s, box-shadow .2s; }
+.dt-radar .mark.near { box-shadow: 0 0 18px #7cf2ff; border-color: #fff; color: #fff; }
+.dt-radar .mark.on { background: radial-gradient(circle, #fff3a0, #ffc94d); color: #5a3a00; border-color: #fff; box-shadow: 0 0 22px #ffd34d; }
+.dt-radar.open { animation: dt-radaropen .7s ease-out forwards; }
+@keyframes dt-radaropen { 50% { transform: scale(1.12); box-shadow: 0 0 60px #fff, 0 0 120px var(--gc); } 100% { transform: scale(1); } }
+.dt-sync { position: relative; display: flex; align-items: flex-end; gap: 18px; }
+.dt-sync .meter { position: relative; width: 46px; height: 200px; border-radius: 23px; background: #120e2e; border: 3px solid var(--gc); overflow: hidden; box-shadow: 0 0 16px var(--gc); }
+.dt-sync .meter .zone { position: absolute; left: 0; right: 0; background: rgba(124,255,160,.35); border-top: 2px solid #7dffc4; border-bottom: 2px solid #7dffc4; }
+.dt-sync .meter .fill { position: absolute; left: 4px; right: 4px; bottom: 4px; border-radius: 18px; background: linear-gradient(to top, var(--gc), #fff); box-shadow: 0 0 14px var(--gc); }
+.dt-sync .meter.inzone { box-shadow: 0 0 26px #7dffc4; border-color: #7dffc4; }
+.dt-sync .dish { font-size: 64px; filter: drop-shadow(0 0 12px var(--gc)); transition: transform .2s; }
+.dt-sync.charging .dish { animation: dt-dishhum .15s linear infinite alternate; }
+@keyframes dt-dishhum { from { transform: translate(-1px, 1px) rotate(-3deg); } to { transform: translate(1px, -1px) rotate(3deg); } }
+.dt-sync .dish.beam::after { content: ''; position: absolute; left: 50%; bottom: 100%; width: 26px; height: 60vh; margin-left: -13px; pointer-events: none;
+  background: linear-gradient(to top, var(--gc), transparent); opacity: 0; animation: dt-beam .8s ease-out; }
+.dt-sync .dish { position: relative; }
+@keyframes dt-beam { 0% { opacity: .95; transform: scaleX(1.6); } 100% { opacity: 0; transform: scaleX(.3); } }
+.dt-syncbtn { min-width: 220px; min-height: 56px; font-size: 18px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dt-gamereward { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.dt-gcard { width: 96px; padding: 10px 6px 8px; border-radius: 14px; text-align: center; background: linear-gradient(#262f68, #1d2556); border: 2.5px solid #6f7cff;
+  box-shadow: 0 4px 0 #0b0820, 0 0 14px rgba(111,124,255,.5); opacity: 0; animation: dt-cardin .55s cubic-bezier(.2,.9,.3,1.4) forwards; }
+.dt-gcard .ic { display: grid; place-items: center; height: 48px; font-size: 34px; }
+.dt-gcard .ic .dt-art { width: 46px; height: 46px; }
+.dt-gcard b { display: block; margin-top: 4px; font: 700 13px/1.2 var(--f-display); color: #fff; }
+.dt-gcard.gold { border-color: #ffd34d; background: linear-gradient(#5a3a10, #2a1a08); box-shadow: 0 4px 0 #0b0820, 0 0 26px #ffc94d; }
+@keyframes dt-cardin { 0% { opacity: 0; transform: translateY(30px) rotateY(90deg) scale(.6); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dt-game::before, .dt-radar.open, .dt-gcard, .dt-sync.charging .dish { animation-duration: .01s; animation-iteration-count: 1; } }

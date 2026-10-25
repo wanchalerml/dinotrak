@@ -50,7 +50,7 @@ function script(file, text, kind = ts.ScriptKind.JS) {
   };
   visit(sf);
 }
-for (const f of ['dino.js', 'avatar.js', 'dino3d.js', 'art.js', 'fx.js', 'music.js', 'props3d.js', 'world3d.js', 'gauth.js']) script(f, readFileSync(join(site, f), 'utf8'));
+for (const f of ['dino.js', 'avatar.js', 'dino3d.js', 'art.js', 'fx.js', 'games.js', 'music.js', 'props3d.js', 'world3d.js', 'gauth.js']) script(f, readFileSync(join(site, f), 'utf8'));
 
 // 3) what the server sends: Thai strings in its code (not comments) and in the migrations' data
 for (const f of readdirSync(join(root, 'src'))) script('src/' + f, readFileSync(join(root, 'src', f), 'utf8'), ts.ScriptKind.TS);

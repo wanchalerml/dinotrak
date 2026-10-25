@@ -4,7 +4,7 @@
 // Only the LAST position is kept (no history — docs/RISKS.md ข้อ 3). The server decides whether a new fix is
 // believable: too soon → too_fast · implied speed over POS_MAX_KMH → teleport (the fix is dropped, the old one stays).
 import { DurableObject } from 'cloudflare:workers';
-import { BONES, CRACKS_OK, DIG, makeBeats, makeBones, NEAR_BONUS_MS, NEAR_M, NEED, scoreDig, scoreTaps, TOL_MS } from './calm';
+import { BONES, CRACKS_OK, DIG, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
 import type { Env } from './env';
 import { type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
 import { type RaidInfo, raidNow, RAID_GEMS } from './raid';
@@ -19,7 +19,7 @@ import { cellToParent, latLngToCell } from 'h3-js';
 export interface Fix { lat: number; lng: number; acc: number; t: number }
 interface PosIn { lat?: unknown; lng?: unknown; acc?: unknown }
 /** per rift this tracker has tried (key "r:<rift id>"), dropped an hour after the rift closes */
-interface Pending { id: string; started: number; mode: Mode; species: string; beats?: number[]; tol?: number; need?: number; bones?: number[]; allowed?: number; layers?: number }
+interface Pending { id: string; started: number; mode: Mode; species: string; beats?: number[]; phases?: { start: number; end: number }[]; dur?: number; tol?: number; need?: number; bones?: number[]; allowed?: number; layers?: number }
 interface Mark { closes: number; used: number; calmed: boolean; pending?: Pending }
 interface CalmIn { rift?: unknown; attempt?: unknown; taps?: unknown; use?: unknown }
 // P3: the bag (items from scanned traces) and the eggs — per tracker, in this object's storage
@@ -115,7 +115,7 @@ export class Player extends DurableObject<Env> {
 
   private rules() {
     const e = this.env;
-    return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 8000),
+    return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 50_000), calmGap: +(e.CALM_GAP_MS ?? 4000), calmPhases: e.CALM_PHASES ? +e.CALM_PHASES : 0,
       attempts: +(e.CALM_ATTEMPTS ?? 3), digMs: +(e.DIG_MS ?? 30_000), reveal: +(e.REVEAL_M ?? 120), foodBonus: +(e.FOOD_BONUS_MS ?? 40),
       scanRange: +(e.SCAN_RANGE_M ?? 40), scanCd: +(e.SCAN_COOLDOWN_MS ?? 5 * 60_000), eggChance: +(e.EGG_CHANCE ?? 0.15), eggMax: +(e.EGG_MAX ?? 6),
       eggKmh: +(e.EGG_MAX_KMH ?? 15), eggGap: +(e.EGG_MAX_GAP_MS ?? 10 * 60_000), mPerKm: +(e.EGG_M_PER_KM ?? 1000), incubators: 1,
@@ -428,9 +428,10 @@ export class Player extends DurableObject<Env> {
       out = { ...base, grid: { cols: DIG.cols, rows: DIG.rows, layers }, bones, cracks_ok: allowed, duration_ms: r.digMs };
     } else {
       const likes = use === 'food_plant' ? ['plant', 'omni'].includes(species.diet) : use === 'food_meat' ? ['meat', 'fish', 'omni'].includes(species.diet) : false;
-      const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0), beats = makeBeats(species, r.calmMs);
-      m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, tol, need: NEED[species.rarity] };
-      out = { ...base, beats, duration_ms: r.calmMs, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null };
+      const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0);
+      const { beats, phases, duration } = makePhased(species, r.calmMs, r.calmPhases || phaseCount(species.rarity), r.calmGap);
+      m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need: NEED[species.rarity] };
+      out = { ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null };
     }
     await this.ctx.storage.put(key, m);
     await this.prune(now);
@@ -442,11 +443,11 @@ export class Player extends DurableObject<Env> {
     const id = str(b.rift), now = Date.now(), r = this.rules();
     const key = 'r:' + id, m = await this.ctx.storage.get<Mark>(key), p = m?.pending;
     if (!m || !p || p.id !== b.attempt) return json({ error: 'no_attempt' }, 404);
-    const elapsed = now - p.started, dur = p.mode === 'dig' ? r.digMs : r.calmMs;
-    if (p.mode === 'calm' && elapsed < r.calmMs - 300) return json({ error: 'too_early', wait_ms: r.calmMs - elapsed }, 400);
+    const elapsed = now - p.started, dur = p.mode === 'dig' ? r.digMs : p.dur ?? r.calmMs;
+    if (p.mode === 'calm' && elapsed < dur - 300) return json({ error: 'too_early', wait_ms: dur - elapsed }, 400);
     if (elapsed > dur + 60_000) { delete m.pending; await this.ctx.storage.put(key, m); return json({ error: 'attempt_expired', attempts_left: r.attempts - m.used }, 410); }
     const taps = b.taps;
-    let score: number, calmed: boolean, extra: Record<string, number> = {};
+    let score: number, calmed: boolean, extra: Record<string, unknown> = {};
     if (p.mode === 'dig') {
       // [ms, cell] in order, inside the time limit, never ahead of the server's clock (a dig may end early)
       const cells = DIG.cols * DIG.rows;
@@ -460,9 +461,11 @@ export class Player extends DurableObject<Env> {
       extra = { cleared: res.cleared, bones: bones.length, cracks: res.cracks, cracks_ok: p.allowed ?? 0 };
     } else {
       const beats = p.beats ?? [];
-      if (!Array.isArray(taps) || taps.length > beats.length * 3 + 5 || !taps.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && t <= r.calmMs + 1000))
+      if (!Array.isArray(taps) || taps.length > beats.length * 3 + 5 || !taps.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && t <= dur + 1000))
         return json({ error: 'bad_taps' }, 400);
       score = Math.round(scoreTaps(beats, taps as number[], p.tol ?? 0) * 100) / 100; calmed = score >= (p.need ?? 1);
+      // how each phase went (the page shows it on the result screen) — the catch itself is the whole fight's score
+      if (p.phases && p.phases.length > 1) extra = { phase_scores: p.phases.map((ph) => Math.round(scoreTaps(beats.filter((b) => b >= ph.start && b <= ph.end), (taps as number[]).filter((t) => t >= ph.start - 400 && t <= ph.end + 400), p.tol ?? 0) * 100) / 100) };
     }
     let caught_at: string | undefined;
     if (calmed) {

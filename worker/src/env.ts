@@ -20,6 +20,8 @@ export interface Env {
   RIFT_CHANCE?: string;
   CALM_RANGE_M?: string;
   CALM_MS?: string;
+  CALM_GAP_MS?: string;
+  CALM_PHASES?: string;
   CALM_ATTEMPTS?: string;
   POS_FRESH_MS?: string;
   /** P2b (DT-27…29) */

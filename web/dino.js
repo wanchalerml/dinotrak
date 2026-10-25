@@ -519,7 +519,7 @@
     if (!gps.last || (Date.now() - gps.sentAt < 20000 && gps.sentFix && dist(gps.sentFix, gps.last) < 5)) return Promise.resolve();
     return sendPos(gps.last, true);
   }
-  function stopCalm() { var st = rf.calm; if (st) { st.done = true; st.timers.forEach(clearTimeout); } rf.calm = null; if (TEST) window.__dtCalm = null; var rings = $('dt-heart').querySelectorAll('.dt-ring'); for (var i = 0; i < rings.length; i++) rings[i].remove(); }
+  function stopCalm() { var st = rf.calm; if (st) { st.done = true; st.timers.forEach(clearTimeout); clearInterval(st.clock); } rf.calm = null; if (TEST) window.__dtCalm = null; var rings = $('dt-heart').querySelectorAll('.dt-ring'); for (var i = 0; i < rings.length; i++) rings[i].remove(); }
   function calmEnd(text, cls, again) { var r = $('dt-calmresult'); r.textContent = text; r.className = 'dt-calmresult ' + (cls || ''); $('dt-calmagain').hidden = !again; $('dt-heart').disabled = true; }
   function calmErr(e) { if (e.code === 'too_far' && e.body) return 'อยู่ห่าง ' + e.body.dist_m + ' ม. ต้องไม่เกิน ' + e.body.range_m + ' ม. เดินเข้าไปอีกหน่อย'; return CALM_ERR[e.code] || ERR[e.code] || 'เชื่อมต่อรอยแยกไม่ได้ ลองใหม่อีกครั้ง'; }
   function startCalm() {
@@ -609,21 +609,53 @@
   $('dt-digagain').addEventListener('click', startCalm);
   $('dt-digclose').addEventListener('click', closeDig);
   $('dt-dig').addEventListener('close', function () { if (rf.dig) closeDig(); });
+  // ── สงบสัตว์ = ด่านบอสแบบ RPG (Kelvin 25 ต.ค.: "แอฟเฟคสุดอลังการ ภาพ เสียง เครื่องสั่น" · "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ตัวยาก 5-6") ──
+  //   เซิร์ฟเวอร์ให้จังหวะทุกด่าน (phases) และตัดสินผลเอง · หน้าเกมแค่แสดง: แถบความดุร้ายลดลงทุกครั้งที่ตรงจังหวะ
+  //   PERFECT / GREAT / MISS · คอมโบ (ทุก 10 = สกิล) · เปิดด่านด้วยชื่อด่าน + คำราม + สั่นยาว · ระหว่างด่านพักหายใจ · ชนะ = แฟนแฟร์ + พลุ
+  var BOSS_PH = ['สบตา', 'คลื่นคำราม', 'พายุอารมณ์', 'หัวใจเต้นรัว', 'ฝ่ารอยแยกเวลา', 'ใจต่อใจ'];
+  var BOSS_COL = ['#35f2ff', '#ffc94d', '#ff7a45', '#ff4fb8', '#b07cff', '#7cf2b0'];
+  function bossHud(st) {
+    var c = st.c, done = Math.min(1, st.hits / Math.max(1, Math.ceil(c.beats.length * (c.need || 0.6))));
+    $('dt-bosshp').style.width = Math.round((1 - done) * 100) + '%';
+    clearTimeout(st.ghostT); st.ghostT = setTimeout(function () { $('dt-bossghost').style.width = Math.round((1 - done) * 100) + '%'; }, 450);
+    $('dt-bosscombo').textContent = st.combo >= 2 ? 'COMBO ×' + st.combo : '';
+    $('dt-bosscombo').classList.toggle('hot', st.combo >= 10);
+  }
   function play(r, c, tok) {
-    var heart = $('dt-heart'), LEAD = 700;
+    var heart = $('dt-heart'), LEAD = 700, dlg = $('dt-calm'), sp = rf.species[r.species] || {};
+    var phases = c.phases && c.phases.length ? c.phases : [{ start: 0, end: c.duration_ms }];
     calmEnd('', '', false);
     heart.className = 'dt-heart r-' + r.rarity; heart.disabled = false; heart.focus();
     if (c.near) $('dt-calmtip').textContent = 'คุณอยู่ใกล้มาก รอยแยกนิ่งขึ้น · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี';
-    if (c.food === 'liked') $('dt-calmtip').textContent = 'มันชอบอาหารที่ให้ จังหวะนิ่งขึ้น · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี'; else if (c.food === 'ignored') $('dt-calmtip').textContent = 'มันไม่กินอาหารแบบนี้ · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี';
+    if (c.food === 'liked') $('dt-calmtip').textContent = 'มันชอบอาหารที่ให้ จังหวะนิ่งขึ้น · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี'; else if (c.food === 'ignored') $('dt-calmtip').textContent = 'มันไม่สนอาหารนี้ · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี';
     heart.querySelector('.dt-heartcore').innerHTML = alive(ART.sprite(r.species));
-    var st = rf.calm = { r: r, c: c, tok: tok, t0: performance.now(), taps: [], timers: [], done: false };
+    var st = rf.calm = { r: r, c: c, tok: tok, t0: performance.now(), taps: [], timers: [], done: false, hit: {}, hits: 0, combo: 0, best: 0, ph: -1 };
     calm3.start(r);
     if (TEST) window.__dtCalm = { beats: c.beats, t0: st.t0, tol: c.tol_ms }; // ทดสอบในเครื่องเท่านั้น (ข้อมูลเดียวกับที่ API ส่งมา)
+    // HUD บอส
+    $('dt-boss').hidden = false; $('dt-bossname').textContent = '⚔️ ' + (sp.name_th || 'ไดโนเสาร์') + ' · ' + (RARITY[r.rarity] || '');
+    $('dt-bosshp').style.width = '100%'; $('dt-bossghost').style.width = '100%'; dlg.classList.add('boss');
+    FX.sfx('roar'); FX.rumble('impact'); FX.quake(dlg); FX.banner('⚔️ ' + (sp.name_th || 'บอส'), phases.length > 1 ? phases.length + ' ด่าน · แตะตามจังหวะหัวใจ' : 'แตะตามจังหวะหัวใจ', '#ff4fb8', 1600);
+    phases.forEach(function (ph, k) {
+      st.timers.push(setTimeout(function () {
+        st.ph = k; var col = BOSS_COL[k % BOSS_COL.length], last = k === phases.length - 1;
+        dlg.style.setProperty('--bossc', col); dlg.setAttribute('data-phase', String(k));
+        $('dt-bossphase').textContent = phases.length > 1 ? 'ด่าน ' + (k + 1) + '/' + phases.length : '';
+        if (k > 0) { FX.sfx('phase'); FX.rumble('phase'); FX.flash(col, 450); FX.quake(dlg); FX.banner((last && phases.length > 1 ? 'ด่านสุดท้าย · ' : 'ด่าน ' + (k + 1) + ' · ') + BOSS_PH[k % BOSS_PH.length], k ? 'หัวใจมันเต้นเร็วขึ้น!' : '', col, 1500); }
+      }, Math.max(0, ph.start - (k ? 0 : -200))));
+      if (k < phases.length - 1) st.timers.push(setTimeout(function () { // จบด่าน → พักหายใจ
+        var inPh = c.beats.filter(function (b) { return b >= ph.start && b <= ph.end; }), got = inPh.filter(function (b) { return st.hit[b]; }).length;
+        FX.sfx('skill'); FX.rumble('skill'); FX.confetti(40); FX.banner('เคลียร์ด่าน ' + (k + 1) + '!', 'ตรงจังหวะ ' + Math.round(got / Math.max(1, inPh.length) * 100) + '% · พักหายใจ…', BOSS_COL[k % BOSS_COL.length], 2200);
+      }, ph.end + 150));
+    });
     c.beats.forEach(function (b) {
       var lead = Math.min(LEAD, b);
       st.timers.push(setTimeout(function () { var ring = el('span', 'dt-ring'); ring.style.setProperty('--lead', lead + 'ms'); heart.appendChild(ring); st.timers.push(setTimeout(function () { ring.remove(); }, lead + 150)); }, b - lead));
       st.timers.push(setTimeout(function () { heart.classList.add('beat'); FX.sfx('beat'); st.timers.push(setTimeout(function () { heart.classList.remove('beat'); }, 120)); }, b));
+      st.timers.push(setTimeout(function () { if (!st.hit[b] && !st.done) { if (st.combo >= 5) FX.float($('dt-heart'), 'MISS', '#ff6b6b'); st.combo = 0; bossHud(st); } }, b + c.tol_ms + 30)); // ปล่อยหลุด = คอมโบขาด
     });
+    st.clock = setInterval(function () { var l = Math.max(0, c.duration_ms - (performance.now() - st.t0)); $('dt-bosstime').textContent = mmss(l); }, 250);
+    bossHud(st);
     st.timers.push(setTimeout(function () { finishCalm(st); }, c.duration_ms + 150));
   }
   function tap(ev) {
@@ -632,10 +664,22 @@
     if (st.taps.length >= st.c.beats.length * 3) return; // เซิร์ฟเวอร์ไม่รับเกินนี้
     var t = Math.round(performance.now() - st.t0), nearest = Infinity;
     st.taps.push(t);
-    st.c.beats.forEach(function (b) { if (Math.abs(b - t) < Math.abs(nearest - t)) nearest = b; });
-    var fb = $('dt-feedback'), diff = t - nearest;
-    if (Math.abs(diff) <= st.c.tol_ms) { fb.textContent = 'ตรงจังหวะ!'; fb.className = 'dt-feedback hit'; FX.sfx('hit'); FX.burst($('dt-heart'), '#ffd34d', 8); FX.vib(15); calm3.hit(st.c.beats.length); }
-    else { fb.textContent = diff < 0 ? 'เร็วไป' : 'ช้าไป'; fb.className = 'dt-feedback miss'; FX.sfx('miss'); calm3.miss(st.c.beats.length); }
+    st.c.beats.forEach(function (b) { if (!st.hit[b] && Math.abs(b - t) < Math.abs(nearest - t)) nearest = b; });
+    var fb = $('dt-feedback'), diff = t - nearest, heart = $('dt-heart'), tol = st.c.tol_ms;
+    if (Math.abs(diff) <= tol) {
+      st.hit[nearest] = 1; st.hits++; st.combo++; st.best = Math.max(st.best, st.combo);
+      var perfect = Math.abs(diff) <= tol * 0.45;
+      fb.textContent = perfect ? 'PERFECT!' : 'ตรงจังหวะ!'; fb.className = 'dt-feedback hit' + (perfect ? ' perfect' : '');
+      FX.sfx(perfect ? 'perfect' : 'hit'); FX.rumble(perfect ? 'perfect' : 'great'); FX.burst(heart, perfect ? '#ffe680' : '#ffd34d', perfect ? 14 : 8);
+      FX.float(heart, perfect ? 'PERFECT' : 'GREAT', perfect ? '#ffe680' : '#7cf2ff'); if (perfect) FX.flash('rgba(255,240,170,.45)', 220);
+      if (st.combo % 10 === 0) { FX.sfx('combo'); FX.rumble('combo'); FX.banner('COMBO ×' + st.combo + ' 🔥', 'สกิล: คลื่นสงบใจ!', '#ffc94d', 1100); FX.confetti(30); }
+      calm3.hit(st.c.beats.length);
+    } else {
+      st.combo = 0;
+      fb.textContent = diff < 0 ? 'เร็วไป' : 'ช้าไป'; fb.className = 'dt-feedback miss';
+      FX.sfx('miss'); FX.rumble('miss'); FX.shake(heart); FX.float(heart, 'MISS', '#ff6b6b'); calm3.miss(st.c.beats.length);
+    }
+    bossHud(st);
   }
   $('dt-heart').addEventListener('pointerdown', tap);
   $('dt-heart').addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) tap(e); } });
@@ -646,18 +690,20 @@
     api('/v1/rifts/finish', st.tok, { rift: st.r.id, attempt: st.c.attempt, taps: st.taps }).then(function (k) {
       rf.busy = false; st.r.attempts_left = k.attempts_left; gotProgress(k.progress); if (k.calmed) tutDone(3);
       var sp = rf.species[st.r.species] || {}, pct = Math.round(k.score * 100) + '%';
-      if (k.calmed) { FX.celebrate($('dt-heart'), '+1 📖'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
-      else FX.sfx('lose');
+      clearInterval(st.clock); $('dt-bosshp').style.width = k.calmed ? '0%' : $('dt-bosshp').style.width;
+      if (k.calmed) { FX.sfx('victory'); FX.rumble('victory'); FX.flash('#fff6c8', 600); FX.confetti(160); FX.banner('🏆 สงบสำเร็จ!', (sp.name_th || '') + ' · คอมโบสูงสุด ×' + st.best, '#ffc94d', 2600); FX.float($('dt-heart'), '+1 📖'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
+      else { FX.sfx('defeat'); FX.rumble('defeat'); FX.quake($('dt-calm')); FX.banner('มันยังไม่ไว้ใจ…', 'ตรงจังหวะ ' + pct, '#ff6b6b', 2000); }
+      if (k.phase_scores && k.phase_scores.length > 1) $('dt-bossphase').textContent = k.phase_scores.map(function (x) { return x >= 0.85 ? '★★★' : x >= 0.6 ? '★★☆' : x >= 0.3 ? '★☆☆' : '☆☆☆'; }).join(' ');
       calm3.end(!!k.calmed);
       if (k.calmed) { markDone(st.r); calmEnd('สงบได้แล้ว! ' + (sp.name_th || '') + ' เลือกอยู่ในยุคของคุณ บันทึกลงสมุดแทร็กเกอร์แล้ว (ตรงจังหวะ ' + pct + ')', 'win', false); }
       else calmEnd('มันยังตื่นกลัว: ตรงจังหวะ ' + pct + ' ต้องได้ ' + Math.round(k.need * 100) + '% · เหลือ ' + k.attempts_left + ' ครั้ง', 'lose', k.attempts_left > 0 && here(st.r) <= rf.range && left(st.r) > 0);
       renderRifts();
     }).catch(function (e) { rf.busy = false; calmEnd(calmErr(e), 'lose', false); refreshRifts(true); });
   }
-  function closeCalm() { stopCalm(); calm3.stop(); $('dt-calmstage').hidden = true; rf.busy = false; if ($('dt-calm').open) $('dt-calm').close(); updateRift(); }
+  function closeCalm() { if (rf.calm && rf.calm.clock) clearInterval(rf.calm.clock); stopCalm(); calm3.stop(); $('dt-calmstage').hidden = true; $('dt-boss').hidden = true; $('dt-calm').classList.remove('boss'); rf.busy = false; if ($('dt-calm').open) $('dt-calm').close(); updateRift(); }
   $('dt-calmbtn').addEventListener('click', startCalm);
   $('dt-calmagain').addEventListener('click', startCalm);
-  $('dt-calmclose').addEventListener('click', closeCalm);
+  $('dt-calmclose').addEventListener('click', function () { if (rf.calm && !rf.calm.done && !confirm('ออกจากการต่อสู้ตอนนี้ = เสียโอกาส 1 ครั้ง ออกเลยไหม?')) return; closeCalm(); });
   $('dt-calm').addEventListener('close', function () { if (rf.calm) closeCalm(); });
 
   // ── ร่องรอยโบราณ + สแกน (DT-30/31) ──
@@ -720,7 +766,15 @@
     $('dt-tracemsg').textContent = x.name + ' (' + (KIND[x.kind] || x.kind) + ')' + (x.special ? ' · แหล่งฟอสซิลจริง สแกนได้จาก ' + tr.wide + ' ม. มีโอกาสได้ไข่สูง' : '') + (d > trange(x) ? ' · เดินเข้าไปอีก ' + (d - trange(x)) + ' ม.' : ' · ถึงแล้ว กดสแกน');
     if (map) { setFollow(false); map.easeTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 16), duration: 500 }); }
   }
+  // สแกน = มินิเกมถอดรหัสร่องรอยก่อน (games.js) แล้วค่อยส่งให้เซิร์ฟเวอร์ · ของที่ได้เด้งเป็นการ์ด (ไข่ = แสงทอง)
   function scanTrace(id) {
+    if (tr.busy) return;
+    var x = tr.list.filter(function (y) { return y.id === id; })[0];
+    if (!window.DinoGames || !x) return doScan(id);
+    var l = tlook(x);
+    DinoGames.scan({ name: x.name, color: l[0], sym: l[1], onAgain: function () { scanTrace(id); } }).then(function (win) { if (win) doScan(id); });
+  }
+  function doScan(id) {
     if (tr.busy) return;
     tr.busy = true; renderTraces(); $('dt-tracemsg').textContent = 'กำลังสแกนร่องรอย…';
     var tok;
@@ -738,11 +792,17 @@
       var sb = document.querySelector('#dt-tracelist button[data-scan="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]') || $('dt-tracemsg');
       FX.sfx('scan'); FX.burst(sb, '#bfe8ff', 12); FX.float(sb, '+' + got.length + (j.egg ? ' 🥚' : ' ✨')); FX.vib(20);
       $('dt-tracemsg').textContent = 'ได้ ' + got.join(', ') + (j.egg ? ' และไข่จากรอยแยก (' + j.egg.km + ' กม.)! ดูในกระเป๋า 🎒' : '');
+      if (window.DinoGames) {
+        var cards = Object.keys(j.items || {}).map(function (k) { return { html: ITEM[k] ? ART.icon(ITEM[k][1]) : '✨', label: (ITEM[k] ? ITEM[k][0] : k) + ' ×' + j.items[k] }; });
+        if (j.egg) cards.push({ html: ART.icon('egg', j.egg.color), label: 'ไข่ ' + j.egg.km + ' กม.', gold: true });
+        DinoGames.reveal(cards, $('dt-tracemsg').textContent, j.egg ? '🥚 ได้ไข่จากรอยแยก!' : '✨ ถอดรหัสสำเร็จ!');
+      }
       if (j.egg) { bag.seen = false; badge(); refreshBag(true); }
       renderTraces();
     }).catch(function (e) {
       tr.busy = false;
       $('dt-tracemsg').textContent = e.code === 'too_far' && e.body ? 'อยู่ห่าง ' + e.body.dist_m + ' ม. ต้องไม่เกิน ' + e.body.range_m + ' ม.' : e.code === 'cooldown' && e.body ? 'เพิ่งสแกนไป รออีก ' + mmss(e.body.retry_in_ms) : calmErr(e);
+      if (window.DinoGames) DinoGames.fail($('dt-tracemsg').textContent);
       if (e.code === 'cooldown' && e.body) { var x = tr.list.filter(function (y) { return y.id === id; })[0]; if (x) x.until = Date.now() + e.body.retry_in_ms; }
       renderTraces();
     });
@@ -1271,7 +1331,7 @@
     if (!loggedIn || (!force && Date.now() - stn.at < 8000)) return Promise.resolve();
     stn.at = Date.now();
     return token().then(function (t) { return api('/v1/stations', t); }).then(function (j) {
-      var now = Date.now(); stn.team = j.team;
+      var now = Date.now(); stn.team = j.team; stn.range = j.range_m || stn.range;
       stn.list = (j.stations || []).map(function (x) { x.until = now + (x.checkin_in_ms || 0); return x; }); keepNames(stn.list);
       renderStations();
     }).catch(function () {});
@@ -1304,7 +1364,7 @@
     if (tr.list.length) w3Traces(tr.list.slice(0, 12)); // ไฟสถานีเปลี่ยนสีตามทีมที่ถือ
     w3Stations(); drawStations(); if (tr.list.length) drawTraces(tr.list.slice().sort(function (a, b) { return there(a) - there(b); }).slice(0, 12)); // ร่องรอยที่เป็นศูนย์ = หมุดศูนย์แทน
   }
-  // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้าย 📶 · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
+  // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้ายดาวเทียม 🛰️ (Kelvin 25 ต.ค.) · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
   //   แตะ = เปิดการ์ดศูนย์ เลื่อนไปแถวนั้น และพาแผนที่ไปที่ศูนย์
   var stnM = {};
   function drawStations() {
@@ -1319,7 +1379,7 @@
         m = stnM[x.id] = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
       }
       var e = m.getElement();
-      if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '📶') + '</span>'; e.setAttribute('data-look', want); }
+      if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '🛰️') + '</span>'; e.setAttribute('data-look', want); }
       e.classList.toggle('raid', !!x.raid); e.classList.toggle('sel', stn.sel === x.id); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
     });
     Object.keys(stnM).forEach(function (id) { if (!keep[id]) { stnM[id].remove(); delete stnM[id]; } });
@@ -1366,7 +1426,14 @@
     Object.keys(stnM).forEach(function (k) { stnM[k].getElement().classList.toggle('sel', k === id); });
     if (map) { setFollow(false); map.easeTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 16), duration: 500 }); }
   }
+  // ประจำการ = มินิเกมซิงค์ดาวเทียมก่อน (games.js) แล้วค่อยส่งให้เซิร์ฟเวอร์ · ของรางวัลเด้งเป็นการ์ดในหน้าต่างเกม
   function checkin(x) {
+    var d = there(x), rng = stn.range || 40;
+    if (d > rng + 5) { $('dt-stationmsg').textContent = 'เดินเข้าไปอีก ' + (d - rng) + ' ม. (ต้องห่างไม่เกิน ' + rng + ' ม.)'; return; }
+    if (!window.DinoGames) return doCheckin(x);
+    DinoGames.sync({ name: x.name, color: TEAM_COL[stn.team] || '#ffc94d', onAgain: function () { checkin(x); } }).then(function (win) { if (win) doCheckin(x); });
+  }
+  function doCheckin(x) {
     $('dt-stationmsg').textContent = '';
     sendPos(gps.last || gps.server, true).then(function () { return token(); }).then(function (t) { return api('/v1/stations/checkin', t, { station: x.id }); }).then(function (j) {
       gotProgress(j.progress);
@@ -1375,8 +1442,13 @@
       var cb = document.querySelector('#dt-stationlist button[data-checkin="' + (window.CSS && CSS.escape ? CSS.escape(x.id) : x.id) + '"]') || $('dt-stationmsg');
       FX.sfx(j.gems_got ? 'coin' : 'scan'); FX.burst(cb, null, 10); FX.float(cb, '+1 ' + TEAM[j.team][1] + (j.gems_got ? ' +' + j.gems_got + '🔶' : ''));
       $('dt-stationmsg').textContent = 'ประจำการแล้ว +1 คะแนนให้ทีม' + TEAM[j.team][0] + ' · ได้ ' + got + (j.gems_got ? ' และอำพัน ' + j.gems_got + ' 🔶 (ทีมคุณถือศูนย์นี้)' : '');
+      if (window.DinoGames) {
+        var cards = [{ icon: TEAM[j.team][1], label: '+1 ทีม' + TEAM[j.team][0] }].concat(Object.keys(j.items || {}).map(function (k) { return { html: ITEM[k] ? ART.icon(ITEM[k][1]) : '✨', label: (ITEM[k] ? ITEM[k][0] : k) + ' ×' + j.items[k] }; }));
+        if (j.gems_got) cards.push({ icon: '🔶', label: 'อำพัน +' + j.gems_got, gold: true });
+        DinoGames.reveal(cards, $('dt-stationmsg').textContent, '🛰️ ประจำการสำเร็จ!');
+      }
       refreshStations(true);
-    }).catch(function (e) { $('dt-stationmsg').textContent = calmErr(e); });
+    }).catch(function (e) { $('dt-stationmsg').textContent = calmErr(e); if (window.DinoGames) DinoGames.fail(calmErr(e)); });
   }
   Array.prototype.forEach.call(document.querySelectorAll('#dt-teampick [data-team]'), function (b) {
     b.addEventListener('click', function () {
@@ -1468,7 +1540,13 @@
   }
   $('dt-grip').addEventListener('click', function () { setSheet(!sheetMin); try { localStorage.setItem('dt_sheet_min', sheetMin ? '1' : '0'); } catch (e) {} });
   // แตะแผนที่ (ที่ว่าง ไม่ใช่หมุด/ปุ่ม) = ซ่อนรายการ (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ลากแผนที่ไม่นับ · ไม่จำค่า (กด ◀ รายการ เปิดคืน)
-  function mapTapHides(m) { m.on('click', function (e) { var t = e.originalEvent && e.originalEvent.target; if (t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true); }); }
+  // MapLibre ยิง click หลังลากแผนที่ได้บางครั้ง (เทสต์ 25 ต.ค. เจอ) → นับเป็นแตะเฉพาะตอนแผนที่ไม่ได้ขยับตั้งแต่กดลง
+  function mapTapHides(m) {
+    var moved = false;
+    m.on('mousedown', function () { moved = false; }); m.on('touchstart', function () { moved = false; });
+    m.on('dragstart', function () { moved = true; }); m.on('rotatestart', function () { moved = true; }); m.on('pitchstart', function () { moved = true; });
+    m.on('click', function (e) { var t = e.originalEvent && e.originalEvent.target; if (!moved && t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true); });
+  }
   setInterval(function () { if (sheetMin) $('dt-griptext').textContent = gripText(); }, 5000);
   if (wideMq) { var onWide = function () { $('dt-griptext').textContent = gripText(); if (map) try { map.resize(); } catch (e) {} }; if (wideMq.addEventListener) wideMq.addEventListener('change', onWide); else if (wideMq.addListener) wideMq.addListener(onWide); }
 
