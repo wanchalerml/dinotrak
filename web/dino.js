@@ -392,7 +392,7 @@
     }).catch(function (e) { if (e.code === 'login_required') showLogin(); });
   }
   // สงบ/ขุดสำเร็จ: ทำเครื่องหมายทุกสำเนาของรอยแยกนี้ (รายการอาจถูกโหลดใหม่ระหว่างเล่นมินิเกม) และจำไว้กันคำตอบเก่าที่มาช้า
-  function markDone(r) { r.calmed = true; rf.done[r.id] = 1; rf.list.forEach(function (x) { if (x.id === r.id) x.calmed = true; }); }
+  function markDone(r) { r.calmed = true; rf.done[r.id] = 1; rf.list.forEach(function (x) { if (x.id === r.id) x.calmed = true; }); setTimeout(renderRifts, 0); } // วาดใหม่ทันที = เอฟเฟกต์สำเร็จขึ้นเลย
   var range = function (r) { return r.wide ? rf.wide : rf.range; };
   function rowText(r) {
     if (r.kind === 'tracks') return 'ห่าง ' + here(r) + ' ม. · ' + mmss(left(r));
@@ -406,7 +406,7 @@
     wideFirst.slice(0, 4).forEach(function (r) {
       var sp = rf.species[r.species] || {}, k = keyOf(r), b = el('button', 'r-' + r.rarity);
       b.type = 'button'; b.setAttribute('data-id', k); b.setAttribute('data-kind', r.kind || 'rift');
-      b.appendChild(box('e', r.calmed ? '✓' : art(sp, r)));
+      var be = b.appendChild(box('e', r.calmed ? ART.sprite(r.species) : art(sp, r))); if (r.calmed) be.classList.add(r.mode === 'dig' ? 'dug' : 'calm'); // สำเร็จแล้ว: ตัวนั้นในวงแสง (look.css)
       b.appendChild(el('span', 'n', nameOf(r) + ' · ' + (RARITY[r.rarity] || '')));
       var d = b.appendChild(el('span', 'd', rowText(r))); if (r.kind !== 'tracks' && here(r) <= range(r) && !r.calmed) d.classList.add('ok');
       b.addEventListener('click', function () { selectRift(k); });
@@ -442,8 +442,10 @@
       }
       keep[k] = 1;
       var e = marker(k, 'dt-rift-m r-' + r.rarity + (r.wide ? ' wide' : ''), r, 'รอยแยก ' + nameOf(r), function () { selectRift(k); });
-      if (r.calmed) e.textContent = '✓'; else if (!e.firstChild || e.getAttribute('data-sp') !== r.species) { e.innerHTML = alive(art(sp, r)); e.setAttribute('data-sp', r.species); }
-      e.classList.toggle('done', !!r.calmed); e.classList.toggle('sel', rf.sel === k);
+      // สำเร็จแล้วไม่ใช่แค่ ✓: ขุดแล้ว = ตัวที่ปลุกชีพในวงแสงทองมีประกายลอย · สงบแล้ว = ตัวนั้นในวงรุ้งมีหัวใจลอย (look.css .dt-rift-m.done)
+      var want = (r.calmed ? (r.mode === 'dig' ? 'dug:' : 'calm:') : '') + r.species;
+      if (!e.firstChild || e.getAttribute('data-sp') !== want) { e.innerHTML = r.calmed ? alive(ART.sprite(r.species)) + '<span class="dt-donebadge" aria-hidden="true">' + (r.mode === 'dig' ? '🦴' : '💖') + '</span>' : alive(art(sp, r)); e.setAttribute('data-sp', want); }
+      e.classList.toggle('done', !!r.calmed); e.classList.toggle('dug', !!r.calmed && r.mode === 'dig'); e.classList.toggle('calm', !!r.calmed && r.mode !== 'dig'); e.classList.toggle('sel', rf.sel === k);
     });
     Object.keys(rf.markers).forEach(function (id) { if (!keep[id]) { rf.markers[id].remove(); delete rf.markers[id]; } });
     w3Rifts(live);
@@ -1604,18 +1606,22 @@
       if (inR && !w3.near[k] && !calming) { setDinoMood(k, 'rampage'); clearTimeout(d.timer); d.timer = setTimeout(function () { if (!(rf.calm && rf.calm.r === r) && !r.calmed) setDinoMood(k, 'fierce'); }, 4000); }
       w3.near[k] = !!inR;
     });
-    Object.keys(w3.dinos).forEach(function (k) { if (!keep[k]) { w3.world.remove('rift:' + k); w3.world.remove('portal:' + k); clearTimeout(w3.dinos[k].timer); delete w3.dinos[k]; } });
+    Object.keys(w3.dinos).forEach(function (k) { if (!keep[k]) { w3.world.remove('rift:' + k); w3.world.remove('portal:' + k); w3.world.remove('bless:' + k); clearTimeout(w3.dinos[k].timer); delete w3.dinos[k]; } });
     // ทุกอย่างเป็น 3 มิติ: วงรอยแยกหมุนใต้ตัว · รอยเท้าตัวหายากกดลงพื้น · กระดูกฟอสซิลโผล่จากดิน (ขนาดจริง)
     var props = {};
     live.slice(0, 12).forEach(function (r) {
       var k = keyOf(r);
       if (r.kind === 'tracks') { r.tracks.forEach(function (t, i) { var id = 'print:' + k + '#' + i; props[id] = 1; if (!w3.world.get(id)) { var o = Props3D.build('print'); o.scale.setScalar(1.6); w3.world.add(id, { obj: o, lng: t.lng, lat: t.lat, heading: (i * 35) % 360, minZoom: 18.5 }); } }); return; }
-      if (r.mode === 'dig') { var id2 = 'bone:' + k; props[id2] = 1; if (!w3.world.get(id2)) { var b = Props3D.build('bone'); b.scale.setScalar(3); w3.world.add(id2, { obj: b, lng: r.lng, lat: r.lat, minZoom: 18 }); } }
+      // ขุดแล้ว = ศิลาปลุกชีพ (กระดูกทองลอยหมุน ลำแสง ผลึกอำพันโคจร โฮโลแกรมตัวที่ปลุกชีพ — Kelvin 25 ต.ค. "เอฟเฟกต์แปลกตาขึ้น")
+      if (r.mode === 'dig' && r.calmed) { var id3 = 'relic:' + k; props[id3] = 1; if (!w3.world.get(id3)) { var rl = Props3D.build('relic', { species: r.species }); rl.scale.setScalar(1.6); w3.world.add(id3, { obj: rl, lng: r.lng, lat: r.lat, minZoom: 17.2, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } }
+      else if (r.mode === 'dig') { var id2 = 'bone:' + k; props[id2] = 1; if (!w3.world.get(id2)) { var b = Props3D.build('bone'); b.scale.setScalar(3); w3.world.add(id2, { obj: b, lng: r.lng, lat: r.lat, minZoom: 18 }); } }
       var d = w3.dinos[k]; if (!d) return;
+      // สงบแล้ว = พรสายรุ้ง (วงแสงสายรุ้งหมุน ซุ้มรุ้ง หัวใจลอยขึ้น) แทนวงรอยแยก
+      if (r.calmed) { var bid = 'bless:' + k; props[bid] = 1; if (!w3.world.get(bid)) { var bl = Props3D.build('blessing'); bl.scale.setScalar(Math.max(1.4, d.obj.userData.len * 0.5)); w3.world.add(bid, { obj: bl, lng: r.lng, lat: r.lat, minZoom: d.z - 0.5, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } return; }
       var pid = 'portal:' + k; props[pid] = 1;
       if (!w3.world.get(pid)) { var pr = Props3D.build('portal', { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' }[r.rarity] || '#35f2ff'); pr.scale.setScalar(Math.max(1.2, d.obj.userData.len * 0.45)); w3.world.add(pid, { obj: pr, lng: r.lng, lat: r.lat, minZoom: d.z - 0.5, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); }
     });
-    w3.world.each(function (id) { if (/^(print|bone|portal):/.test(id) && !props[id]) w3.world.remove(id); });
+    w3.world.each(function (id) { if (/^(print|bone|portal|relic|bless):/.test(id) && !props[id]) w3.world.remove(id); });
     w3Zoom();
   }
   // ศิลาร่องรอยโบราณ (สูง 1.6 ม.) และสถานีวิจัย (เสาสูง 4 ม. ไฟสีทีมที่ถือสถานี) ขนาดจริงบนแผนที่

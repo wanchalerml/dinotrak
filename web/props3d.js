@@ -89,6 +89,64 @@ window.Props3D = (function () {
       return g;
     }
   };
+  // ── หลังสำเร็จ (Kelvin 25 ต.ค. "ปรับกระดูกที่ขุดพบแล้ว และสัตว์ที่สงบสำเร็จแล้วให้มีเอฟเฟกต์แปลกตาขึ้น") ──
+  // ทุกชิ้นขยับใน userData.spin(dt) (เรียกจาก tick ของ world3d ทุกเฟรมที่มองเห็น) · ไม่สร้างของใหม่ระหว่างเฟรม
+  var add = function (c) { return glow(c, { transparent: true, depthWrite: false }); }; // แผนที่สีอ่อน: แสงแบบบวกสีจะกลายเป็นขาว → ใช้สีเข้มโปร่งแสง
+  function rainbow(geo, alpha) { // ไล่สีรุ้งตามมุมรอบวง (vertex colors)
+    var pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new T.Color();
+    for (var i = 0; i < pos.count; i++) { var a = Math.atan2(pos.getY(i), pos.getX(i)); c.setHSL(((a / (Math.PI * 2)) + 1) % 1, 0.95, 0.55); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    return new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: alpha, depthWrite: false, side: T.DoubleSide }));
+  }
+  function heartGeo() { var h = new T.Shape(); h.moveTo(0, -0.1); h.bezierCurveTo(-0.16, 0.02, -0.1, 0.16, 0, 0.07); h.bezierCurveTo(0.1, 0.16, 0.16, 0.02, 0, -0.1); return new T.ShapeGeometry(h, 8); }
+  // ภาพโฮโลแกรมของสายพันธุ์ที่ปลุกชีพ: ตัวเดียวกับในเกม แต่เป็นเส้นแสงโปร่งสีฟ้า ยาว ~2.2 ม.
+  function hologram(sp) {
+    if (!sp || !window.Dino3D) return null;
+    var o; try { o = window.Dino3D.build(sp, 2.2, { hq: false }); } catch (e) { return null; }
+    var mat = add('#14c8e6'); mat.wireframe = true; mat.opacity = 0.7;
+    o.traverse(function (x) { if (x.isMesh) { x.material = mat; x.castShadow = false; } });
+    var P = o.userData.parts || {}; if (P.shadow) P.shadow.visible = false; if (P.cheeks) P.cheeks.visible = false; // โฮโลแกรมไม่มีเงาที่พื้น/แก้ม
+    o.userData.holoMat = mat; return o;
+  }
+  B.relic = function (o) { // กระดูกที่ขุดแล้ว → ศิลาปลุกชีพ: กระดูกทองลอยหมุน ลำแสงทอง ผลึกอำพันโคจร ประกายลอยขึ้น โฮโลแกรมตัวที่ปลุกชีพ
+    o = o || {}; var g = new T.Group(), gold = toon('#ffe7a3', { emissive: new T.Color('#7a5200'), emissiveIntensity: 0.6 });
+    var sig = new T.Mesh(new T.CircleGeometry(1.5, 48), add('#ffb300')); sig.rotation.x = -Math.PI / 2; sig.position.y = 0.02; sig.material.opacity = 0.35; g.add(sig);
+    var runes = new T.Group(); for (var i = 0; i < 8; i++) { var r = new T.Mesh(new T.TorusGeometry(1.25, 0.05, 6, 20, Math.PI / 6), add('#e08a00')); r.rotation.x = Math.PI / 2; r.rotation.z = i / 8 * Math.PI * 2; r.material.opacity = 0.9; runes.add(r); } runes.position.y = 0.04; g.add(runes);
+    var bone = B.bone(); bone.traverse(function (x) { if (x.isMesh) x.material = gold; }); bone.scale.setScalar(2.2); g.add(bone);
+    var beam = new T.Mesh(new T.CylinderGeometry(0.16, 0.42, 6, 24, 1, true), add('#ffc107')); beam.material.side = T.DoubleSide; beam.material.opacity = 0.3; beam.position.y = 3; g.add(beam);
+    var gems = [], sparks = [];
+    for (var j = 0; j < 5; j++) { var c = new T.Mesh(new T.OctahedronGeometry(0.12, 0), toon('#ff9f1a', { emissive: new T.Color('#7a3d00'), emissiveIntensity: 0.5 })); c.material.opacity = 0.95; g.add(c); gems.push(c); }
+    for (var k = 0; k < 14; k++) { var sk = new T.Mesh(new T.OctahedronGeometry(0.05, 0), add(k % 3 ? '#ffb300' : '#14c8e6')); sk.userData.ph = Math.random(); sk.userData.a = Math.random() * 6.28; g.add(sk); sparks.push(sk); }
+    var holo = hologram(o.species); if (holo) { holo.position.y = 1.35; g.add(holo); }
+    var t = Math.random() * 10;
+    g.userData.spin = function (dt) {
+      t += dt;
+      bone.position.y = 0.55 + Math.sin(t * 1.6) * 0.12; bone.rotation.y += dt * 0.9; bone.rotation.z = Math.sin(t * 1.1) * 0.15;
+      runes.rotation.y -= dt * 0.6; sig.material.opacity = 0.28 + Math.sin(t * 2.4) * 0.1; beam.material.opacity = 0.24 + Math.sin(t * 3.1) * 0.08;
+      for (var a = 0; a < gems.length; a++) { var an = t * 0.9 + a / gems.length * Math.PI * 2; gems[a].position.set(Math.cos(an) * 1.05, 0.75 + Math.sin(t * 2 + a) * 0.25, Math.sin(an) * 1.05); gems[a].rotation.y += dt * 3; }
+      for (var b = 0; b < sparks.length; b++) { var s = sparks[b].userData; s.ph = (s.ph + dt * 0.28) % 1; sparks[b].position.set(Math.cos(s.a + s.ph * 4) * 0.35, 0.3 + s.ph * 5.5, Math.sin(s.a + s.ph * 4) * 0.35); sparks[b].material.opacity = Math.sin(s.ph * Math.PI); }
+      if (holo) { holo.rotation.y += dt * 0.5; holo.position.y = 1.35 + Math.sin(t * 1.3) * 0.08; holo.userData.holoMat.opacity = 0.32 + Math.sin(t * 7) * 0.06 + (Math.sin(t * 23) > 0.96 ? 0.25 : 0); } // กระพริบแบบสัญญาณโฮโลแกรม
+    };
+    return g;
+  };
+  B.blessing = function () { // ตัวที่สงบแล้ว → พรสายรุ้ง: วงแสงสายรุ้งหมุนที่พื้น ซุ้มรุ้ง หัวใจลอยขึ้น ประกายดาว
+    var g = new T.Group();
+    var disc = rainbow(new T.RingGeometry(0.55, 1.15, 64, 1), 0.6); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.03; g.add(disc);
+    var inner = new T.Mesh(new T.CircleGeometry(0.55, 40), add('#ff8ad0')); inner.material.opacity = 0.3; inner.rotation.x = -Math.PI / 2; inner.position.y = 0.025; g.add(inner);
+    var arc = rainbow(new T.TorusGeometry(1.25, 0.07, 8, 64, Math.PI), 0.85); arc.position.y = 0.02; g.add(arc);
+    var hg = heartGeo(), hearts = [], stars = [];
+    for (var i = 0; i < 9; i++) { var h = new T.Mesh(hg, add(i % 2 ? '#ff2d9b' : '#ff5fb4')); h.material.side = T.DoubleSide; h.userData.ph = i / 9; h.userData.a = Math.random() * 6.28; h.userData.r = 0.4 + Math.random() * 0.6; g.add(h); hearts.push(h); }
+    for (var j = 0; j < 10; j++) { var s = new T.Mesh(new T.OctahedronGeometry(0.05, 0), add(j % 2 ? '#ffb300' : '#b07cff')); s.position.set((Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 1.6, (Math.random() - 0.5) * 2.4); s.userData.ph = Math.random() * 6.28; g.add(s); stars.push(s); }
+    var t = Math.random() * 10;
+    g.userData.spin = function (dt) {
+      t += dt;
+      disc.rotation.z += dt * 0.7; inner.material.opacity = 0.22 + Math.sin(t * 2) * 0.08;
+      arc.rotation.y = Math.sin(t * 0.4) * 0.6; arc.scale.setScalar(1 + Math.sin(t * 1.8) * 0.04);
+      for (var a = 0; a < hearts.length; a++) { var u = hearts[a].userData; u.ph = (u.ph + dt * 0.22) % 1; var y = u.ph * 2.6; hearts[a].position.set(Math.cos(u.a) * u.r + Math.sin(t * 2 + a) * 0.08, 0.2 + y, Math.sin(u.a) * u.r); hearts[a].rotation.y = t * 1.5 + a; hearts[a].scale.setScalar(0.6 + u.ph * 0.9); hearts[a].material.opacity = Math.sin(u.ph * Math.PI) * 0.95; }
+      for (var b = 0; b < stars.length; b++) { var v = 0.5 + 0.5 * Math.sin(t * 4 + stars[b].userData.ph); stars[b].material.opacity = v; stars[b].scale.setScalar(0.5 + v); stars[b].rotation.y += dt * 2; }
+    };
+    return g;
+  };
   function build(kind, color) { init(); var f = B[kind] || B.bone, g = f(color); g.traverse(function (o) { o.frustumCulled = false; }); return g; }
 
   // ── ภาพนิ่ง 3 มิติ (ใช้แทน SVG) ──

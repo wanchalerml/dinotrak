@@ -1246,6 +1246,9 @@ else {
     await pg.screenshot({ path: `${OUT}/p2-calmed.png` });
     await pg.click('#dt-calmclose');
     eq(/สงบแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
+    // Kelvin 25 ต.ค.: a calmed rift = the dinosaur in a turning rainbow ring with hearts (not just ✓) · on the 3D map a rainbow blessing replaces the rift ring
+    await pg.waitForSelector('.dt-rift-m.done.calm .dt-donebadge', { timeout: 5000 });
+    eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m.calm'), '::before').animationName), 'dt-portal');
     await pg.click('#dt-dexbtn');
     await pg.waitForFunction(() => /บันทึกแล้ว 1 จาก 35/.test(document.getElementById('dt-dexcount').textContent), null, { timeout: 10000 });
     eq(await pg.locator('#dt-dexlist li.unseen').count(), 34, '34 still unseen');
@@ -1273,6 +1276,10 @@ else {
     await pg.screenshot({ path: `${OUT}/p2b-dug.png` });
     await pg.click('#dt-digclose'); eq(/ปลุกชีพแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says revived');
     const dex = await (await get('/v1/dex', sessionOf('user-ui-dig').access_token)).json(); eq(dex.caught[r.species].dug, 1, 'server log: dug');
+    // Kelvin 25 ต.ค. "เอฟเฟกต์แปลกตา": the dug rift glows gold with 🦴 (not just ✓), the list row too, and on the 3D map a relic (floating golden bone, beam, hologram)
+    await pg.waitForSelector(`.dt-rift-m.done.dug .dt-donebadge`, { timeout: 5000 }); eq(await pg.locator(`${row} .e.dug`).count(), 1, 'list row gold');
+    eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m.dug'), '::after').animationName), 'dt-beam');
+    if (await pg.evaluate(() => !!window.__dt3d)) await pg.waitForFunction((k) => !!window.__dt3d.world.get('relic:' + k), r.id, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-27 UI: footprints of a rare one → follow them → it shows itself', async () => {
@@ -1619,6 +1626,8 @@ else {
     eq(await pg.textContent('#dt-calmmood'), '🥰 เชื่อง'); await sleep(800);
     await pg.screenshot({ path: `${OUT}/p7-calm-tame.png` });
     eq(await pg.evaluate((k) => window.__dt3d.dinos[k].obj.userData.mood, r.id), 'tame', 'the one on the map is tame too');
+    await pg.waitForFunction((k) => !!window.__dt3d.world.get('bless:' + k) && !window.__dt3d.world.get('portal:' + k), r.id, { timeout: 10000 }); // rainbow blessing instead of the rift ring
+    await pg.evaluate(() => { const m = window.__dtMap; m.jumpTo({ zoom: 20 }); }); await sleep(1200); await pg.screenshot({ path: `${OUT}/done-blessing.png` });
     await pg.click('#dt-calmclose');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
