@@ -156,7 +156,10 @@ async function relay(env: Env, req: Request, path: string): Promise<Response> {
   if (req.method === 'GET') return playerOf(env, u.id).fetch('https://player' + path, { headers: { 'x-player': u.id } });
   let body: string;
   try { body = JSON.stringify(await req.json()); } catch { throw new HttpError(400, 'bad_json'); }
-  return playerOf(env, u.id).fetch('https://player' + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-player': u.id } });
+  // DEV mode: only an admin's { dev: true } fix reaches the tracker as simulated (anyone else's flag is refused)
+  const dev = path === '/pos' && JSON.parse(body).dev === true;
+  if (dev && !isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+  return playerOf(env, u.id).fetch('https://player' + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-player': u.id, ...(dev ? { 'x-dev': '1' } : {}) } });
 }
 
 // DT-24: the species list (public; draft data until reviewed — every row says reviewed 0/1). Rhythm values stay on the server.
@@ -199,6 +202,13 @@ export default {
         const r = await partnerReport(env, url);
         if (r instanceof Response) { const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors(env, req))) h.set(k, v); return new Response(r.body, { status: 200, headers: h }); }
         return out(env, req, r);
+      }
+      // DEV mode (admins): start the tutorial again — players.tut = 0 + the tracker forgets its tutorial rift
+      if (req.method === 'POST' && url.pathname === '/v1/dev/tutorial') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        await env.DB.prepare('update players set tut = 0 where id = ?').bind(u.id).run();
+        await playerOf(env, u.id).fetch('https://player/dev/tutorial', { method: 'POST', headers: { 'x-player': u.id } });
+        return out(env, req, { ok: true, tutorial: 0 });
       }
       // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152) + ค่าโฆษณาต่อช่อง (DT-153)
       if (url.pathname === '/v1/admin/contest' && (req.method === 'GET' || req.method === 'POST')) {

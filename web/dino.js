@@ -145,7 +145,7 @@
       // DT-40: ยังไม่ยินยอม = ไม่ส่งตำแหน่ง ถามช่วงอายุ + ความยินยอมก่อน
       CONSENT_VER = j.consent && j.consent.version; consentOk = !(j.consent && j.consent.needed);
       if (!consentOk) openConsent(); else { refreshMissions(); refreshProgress(); }
-      $('dt-statslink').hidden = !j.admin; renderStickers(!!j.admin); installBtn(); setSheet(sheetMin);
+      $('dt-statslink').hidden = !j.admin; $('dt-devbtn').hidden = !j.admin; if (!j.admin && dv.on) devOff(); renderStickers(!!j.admin); installBtn(); setSheet(sheetMin);
       $('dt-dexbtn').hidden = false; $('dt-arbtn').hidden = !(window.DinoAR && window.DinoWorld); $('dt-bagbtn').hidden = false; $('dt-shopbtn').hidden = false; $('dt-socialbtn').hidden = false; refreshSocial(); loadEvent(); refreshStations(true); refreshShop(true); paidBack(session.access_token); $('dt-near').hidden = !!rf.sel; $('dt-traces').hidden = !!rf.sel; refreshRifts(true); refreshTraces(true); refreshBag();
       if (j.pos && !gps.last) { gps.server = j.pos; if (map) map.jumpTo({ center: [j.pos.lng, j.pos.lat], zoom: 15 }); }
       if (gps.last) sendPos(gps.last, true);
@@ -205,6 +205,7 @@
   var dist = function (a, b) { var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2); return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h))); };
   function onFix(p) {
     var f = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) };
+    if (dv.on) { dv.real = f; return; } // โหมด DEV: ใช้ตำแหน่งจำลอง (GPS จริงเก็บไว้ตอนปิด)
     gps.last = f; $('dt-gpsfixrow').hidden = true; try { localStorage.setItem('dino_gps_ok', '1'); } catch (e) {}
     var q = f.acc <= 20 ? ['ดี', 'ok'] : f.acc <= 60 ? ['พอใช้', 'warn'] : ['อ่อน', 'err'];
     stat('dt-gps', q[0] + ' (±' + f.acc + ' ม.)', q[1]);
@@ -251,17 +252,17 @@
   $('dt-gpshelpclose').addEventListener('click', function () { $('dt-gpshelp').close(); });
   // ส่งให้เซิร์ฟเวอร์เมื่อ: ล็อกอินแล้ว + ครบช่วงเวลา + ขยับเกิน POS_MIN_MOVE (หรือยังไม่เคยส่ง) · เซิร์ฟเวอร์ตอบ too_fast = รอแล้วส่งซ้ำเอง
   // คืน Promise ที่ไม่ reject (หน้าสงบสัตว์รอให้ส่งเสร็จก่อนเริ่ม)
-  function sendPos(f, force) {
+  function sendPos(f, force, extra) {
     if (!loggedIn || !consentOk) return Promise.resolve();
     var now = Date.now();
     if (!force && gps.sentFix && (now - gps.sentAt < POS_INTERVAL || dist(gps.sentFix, f) < POS_MIN_MOVE)) return Promise.resolve();
     gps.sentAt = now; gps.sentFix = f;
-    return token().then(function (tok) { if (!tok) throw Object.assign(new Error('login_required'), { code: 'login_required' }); return api('/v1/pos', tok, { lat: f.lat, lng: f.lng, acc: f.acc }); })
+    return token().then(function (tok) { if (!tok) throw Object.assign(new Error('login_required'), { code: 'login_required' }); var b = { lat: f.lat, lng: f.lng, acc: f.acc }; if (extra) Object.keys(extra).forEach(function (k) { b[k] = extra[k]; }); return api('/v1/pos', tok, b); })
       .then(function (j) {
         var first = !gps.server; gps.server = f; // ตำแหน่งแรกที่เซิร์ฟเวอร์รับ = โหลดรายการใหม่ทันที (รอบก่อนหน้าอาจถามตอนเซิร์ฟเวอร์ยังไม่รู้ว่าอยู่ไหน)
         var egg = j.egg ? (j.egg.counted || !j.moved_m ? ' · ไข่อุ่น ' + Math.round(j.egg.progress * 100) + '%' : ' · เร็วเกิน ไข่ไม่นับ') : '';
         if (j.fast) stat('dt-pos', 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', 'warn');
-        else stat('dt-pos', 'เครื่องรับรู้ตำแหน่ง ✓' + (j.moved_m ? ' เคลื่อนที่ ' + j.moved_m + ' ม.' : '') + egg, 'ok');
+        else stat('dt-pos', (j.dev ? '🛠 DEV ' : '') + 'เครื่องรับรู้ตำแหน่ง ✓' + (j.moved_m ? ' เคลื่อนที่ ' + j.moved_m + ' ม.' : '') + egg, 'ok');
         missBadgeSoon(); gotProgress(j.progress); tutDone(1);
         if (j.hatched_all && j.hatched_all.length) hatched(j.hatched_all); else if (j.hatched) hatched([j.hatched]);
         refreshRifts(first); refreshTraces(first); refreshStations(first); if (Date.now() - nb.at > 15000) refreshNearby();
@@ -1589,7 +1590,11 @@
     var moved = false;
     m.on('mousedown', function () { moved = false; }); m.on('touchstart', function () { moved = false; });
     m.on('dragstart', function () { moved = true; }); m.on('rotatestart', function () { moved = true; }); m.on('pitchstart', function () { moved = true; });
-    m.on('click', function (e) { var t = e.originalEvent && e.originalEvent.target; if (!moved && t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true); });
+    m.on('click', function (e) {
+      var t = e.originalEvent && e.originalEvent.target;
+      if (!moved && t === m.getCanvas() && dv.on && $('dt-devtap').checked) { devGo(e.lngLat.lat, e.lngLat.lng, false); return; } // DEV: แตะ = วาร์ป
+      if (!moved && t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true);
+    });
   }
   setInterval(function () { if (sheetMin) $('dt-griptext').textContent = gripText(); }, 5000);
   if (wideMq) { var onWide = function () { $('dt-griptext').textContent = gripText(); if (map) try { map.resize(); } catch (e) {} }; if (wideMq.addEventListener) wideMq.addEventListener('change', onWide); else if (wideMq.addListener) wideMq.addListener(onWide); }
@@ -2060,6 +2065,69 @@
   }
   $('dt-arbtn').addEventListener('click', function () { openAR(null); });
   $('dt-rar').addEventListener('click', function () { if (rf.sel) openAR('rift:' + rf.sel); });
+
+  // ── โหมด DEV (แอดมินเท่านั้น · Kelvin 26 ต.ค. "ทำโหมด DEV ให้ admin ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก") ──
+  // ตำแหน่งจำลองส่งเป็น { dev: true } → เซิร์ฟเวอร์รับเฉพาะ ADMIN_IDS · ไม่ตรวจวาร์ป/ความเร็ว · ไม่นับเข้าแผนที่ความร้อน คนเข้าร้าน "คนแถวนี้"
+  // แตะแผนที่ = วาร์ป · ปุ่มไปรอยแยก/ขุด/รอยเท้า/ร่องรอย/ศูนย์ที่ใกล้สุด · เมืองตัวอย่าง · เดินทีละ 20 ม. (นับเป็นเดินให้ทดสอบไข่/ภารกิจ) · เริ่มการสอนใหม่
+  var dv = { on: false, real: null, at: null };
+  function devMsg(t) { $('dt-devmsg').textContent = t || ''; }
+  function devOn() {
+    dv.on = true; dv.real = gps.last; devFold(false); document.body.classList.add('dt-devon'); $('dt-dev').hidden = false; $('dt-devbtn').setAttribute('aria-pressed', 'true');
+    try { sessionStorage.setItem('dino_dev', '1'); } catch (e) {}
+    stat('dt-gps', '🛠 DEV ตำแหน่งจำลอง', 'warn'); devMsg('แตะแผนที่หรือกดปุ่มเพื่อไปที่ใดก็ได้');
+  }
+  function devOff() {
+    dv.on = false; document.body.classList.remove('dt-devon'); $('dt-dev').hidden = true; $('dt-devbtn').setAttribute('aria-pressed', 'false');
+    try { sessionStorage.removeItem('dino_dev'); } catch (e) {}
+    if (dv.real) { gps.last = dv.real; drawMe(dv.real); sendPos(dv.real, true); stat('dt-gps', 'กลับมาใช้ GPS จริง', 'ok'); } else if (gps.watch == null) gpsAsk();
+  }
+  function devGo(lat, lng, walk) {
+    if (!dv.on) return;
+    var f = { lat: lat, lng: lng, acc: 5 }; dv.at = f; gps.last = f; drawMe(f); setFollow(true);
+    if (map) try { map.easeTo({ center: [lng, lat], duration: 600 }); } catch (e) {}
+    devMsg('ไปที่ ' + lat.toFixed(5) + ', ' + lng.toFixed(5));
+    if ((window.innerWidth || 384) < 700 && !walk) devFold(true); // จอมือถือ: พับแผงให้เห็นการ์ดรอยแยก (▴ เปิดอีกครั้ง)
+    return sendPos(f, true, { dev: true, dev_walk: !!walk });
+  }
+  function devNear(list, ok) { var p = gps.last, best = null, bd = 1e12; (list || []).forEach(function (x) { if (!ok(x)) return; var d = p ? dist(p, x) : 0; if (d < bd) { bd = d; best = x; } }); return best; }
+  // ไปยืนห่างของ 4 ม. (อยู่ในระยะสงบ/สแกน/ประจำการ)
+  function devBeside(x) { return devGo(x.lat - 4 / 111320, x.lng, false); }
+  var DEV_GO = {
+    rift: function () { return devNear(rf.list, function (r) { return r.kind !== 'tracks' && r.mode !== 'dig' && !r.calmed && left(r) > 0 && !(dv.last && keyOf(r) === dv.last); }); },
+    dig: function () { return devNear(rf.list, function (r) { return r.mode === 'dig' && left(r) > 0; }); },
+    tracks: function () { var r = devNear(rf.list, function (r) { return r.kind === 'tracks'; }); return r && r.tracks && r.tracks[0] ? { lat: r.tracks[0].lat, lng: r.tracks[0].lng, k: keyOf(r) } : null; },
+    trace: function () { return devNear(tr.list, function () { return true; }); },
+    station: function () { return devNear(stn.list, function () { return true; }); }
+  };
+  $('dt-devbtn').addEventListener('click', function () { if (dv.on) devOff(); else devOn(); });
+  function devFold(on) { $('dt-devbody').hidden = on; $('dt-devmin').textContent = on ? '▴' : '▾'; }
+  $('dt-devmin').addEventListener('click', function () { devFold(!$('dt-devbody').hidden); });
+  $('dt-devoff').addEventListener('click', devOff);
+  Array.prototype.forEach.call(document.querySelectorAll('#dt-dev [data-go]'), function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-go'), x = DEV_GO[k]();
+      if (!x) { devMsg('ไม่มีในรายการรอบตัว · วาร์ปไปเมืองอื่นหรือแตะแผนที่ใกล้ ๆ ก่อน'); return; }
+      if (k === 'rift') dv.last = keyOf(x);
+      Promise.resolve(k === 'tracks' ? devGo(x.lat, x.lng, false) : devBeside(x)).then(function () {
+        if ((k === 'rift' || k === 'dig') && x.lat) setTimeout(function () { try { selectRift(keyOf(x)); } catch (e) {} }, 600);
+      });
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#dt-dev [data-place]'), function (b) { b.addEventListener('click', function () { var c = b.getAttribute('data-place').split(','); devGo(+c[0], +c[1], false); }); });
+  Array.prototype.forEach.call(document.querySelectorAll('#dt-dev [data-step]'), function (b) {
+    b.addEventListener('click', function () {
+      var p = dv.at || gps.last; if (!p) { devMsg('วาร์ปไปที่ใดที่หนึ่งก่อน'); return; }
+      var a = +b.getAttribute('data-step') * Math.PI / 180, m = 20;
+      devGo(p.lat + Math.cos(a) * m / 111320, p.lng + Math.sin(a) * m / (111320 * Math.cos(p.lat * Math.PI / 180)), true);
+    });
+  });
+  $('dt-devtut').addEventListener('click', function () {
+    token().then(function (t) { return api('/v1/dev/tutorial', t, {}); }).then(function () {
+      devMsg('เริ่มการสอนใหม่แล้ว · ตัวแรกจะโผล่ข้างตำแหน่งจำลอง'); refreshProgress().then(function () { if (gps.last) sendPos(gps.last, true, dv.on ? { dev: true } : null); refreshRifts(true); });
+    }).catch(function (e) { devMsg('ไม่สำเร็จ: ' + (e.code || e.message)); });
+  });
+  try { if (sessionStorage.getItem('dino_dev') === '1') setTimeout(function () { if (!$('dt-devbtn').hidden) devOn(); }, 3000); } catch (e) {}
+
   $('dt-rnav').addEventListener('click', function () { var r = rf.sel && byId(rf.sel); if (!r) return; openNav(nameOf(r), r.kind === 'tracks' ? r.tracks[r.tracks.length - 1] : r); });
   $('dt-tnav').addEventListener('click', function () { var x = tr.list.filter(function (y) { return y.id === tr.sel; })[0]; if (x) openNav(x.name, x); });
 

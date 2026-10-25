@@ -17,8 +17,8 @@ import { bandOf, weekOf } from './clubs';
 import { type Biome, biomeOf, forget, zonesFor } from './zones';
 import { cellToParent, latLngToCell } from 'h3-js';
 
-export interface Fix { lat: number; lng: number; acc: number; t: number }
-interface PosIn { lat?: unknown; lng?: unknown; acc?: unknown }
+export interface Fix { lat: number; lng: number; acc: number; t: number; dev?: boolean }
+interface PosIn { lat?: unknown; lng?: unknown; acc?: unknown; dev_walk?: unknown }
 /** per rift this tracker has tried (key "r:<rift id>"), dropped an hour after the rift closes */
 interface Pending { id: string; started: number; mode: Mode; species: string; beats?: number[]; phases?: { start: number; end: number }[]; dur?: number; tol?: number; need?: number; bones?: number[]; allowed?: number; layers?: number }
 interface Mark { closes: number; used: number; calmed: boolean; pending?: Pending }
@@ -78,7 +78,9 @@ export class Player extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname, player = req.headers.get('x-player') ?? '';
     if (req.method === 'GET' && path === '/pos') return json({ pos: (await this.ctx.storage.get<Fix>('pos')) ?? null });
-    if (req.method === 'POST' && path === '/pos') return this.pos(await req.json<PosIn>(), player);
+    if (req.method === 'POST' && path === '/pos') return this.pos(await req.json<PosIn>(), player, req.headers.get('x-dev') === '1');
+    // DEV (admins only, checked in index.ts): start the tutorial again on this tracker
+    if (req.method === 'POST' && path === '/dev/tutorial') { await this.ctx.storage.delete(['tutOk', 'trift']); return json({ ok: true }); }
     if (req.method === 'POST' && path === '/share') return this.share(await req.json<Share>(), player);
     if (req.method === 'GET' && path === '/rifts') return this.rifts(player);
     // the rift decides whether it is calming (live animal) or digging (fossil)
@@ -732,7 +734,10 @@ export class Player extends DurableObject<Env> {
       .bind(player, +fix.lat.toFixed(5), +fix.lng.toFixed(5), new Date(fix.t).toISOString()).run().catch(() => {});
   }
 
-  private async pos(b: PosIn, player: string): Promise<Response> {
+  // DEV mode (Kelvin 26 ต.ค. "ทำโหมด DEV ให้ admin ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก"): an admin's simulated fix
+  // (index.ts lets x-dev through for ADMIN_IDS only) skips the too-soon / teleport / speed checks and counts nowhere —
+  // no heatmap, no shop footfall, no "near me" sharing, no walking (missions, eggs, XP) unless dev_walk (the walk pad: a 5 km/h step)
+  private async pos(b: PosIn, player: string, dev = false): Promise<Response> {
     const lat = num(b.lat), lng = num(b.lng), acc = num(b.acc);
     if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) || !(acc >= 0)) return json({ error: 'bad_position' }, 400);
     const maxAcc = +(this.env.POS_MAX_ACC_M ?? 300), minGap = +(this.env.POS_MIN_INTERVAL_MS ?? 8000);
@@ -741,7 +746,9 @@ export class Player extends DurableObject<Env> {
     const now = Date.now();
     const last = await this.ctx.storage.get<Fix>('pos');
     let moved = 0, kmh = 0, dt = 0;
-    if (last) {
+    if (dev) return this.devPos(lat, lng, acc, last, now, b.dev_walk === true, player);
+    if (last && last.dev) { /* back to the real GPS after DEV: the jump is not a teleport */ }
+    else if (last) {
       dt = now - last.t;
       if (dt < minGap) return json({ error: 'too_fast', retry_in_ms: minGap - dt }, 429);
       // distance beyond what the two accuracy radii could explain; after a long gap (phone was off, a flight) anything goes
@@ -783,5 +790,29 @@ export class Player extends DurableObject<Env> {
     if (counted) { const xm = ((await this.ctx.storage.get<number>('xpm')) ?? 0) + moved, k = Math.floor(xm / 100); await this.ctx.storage.put('xpm', xm - k * 100); gain += k * XP.walk100; await this.week(0, moved, player); }
     const progress = gain > 0 ? await this.addXp(gain) : undefined;
     return json({ ok: true, moved_m: Math.round(moved), speed_kmh: Math.round(kmh * 10) / 10, next_in_ms: minGap, fast: kmh > lock, egg: eggOut, hatched: hatchedNow[0] ?? null, hatched_all: hatchedNow, progress });
+  }
+  private async devPos(lat: number, lng: number, acc: number, last: Fix | undefined, now: number, walk: boolean, player: string): Promise<Response> {
+    const fix: Fix = { lat, lng, acc: Math.round(Math.min(acc, 30)), t: now, dev: true };
+    const moved = last ? metres(last, { lat, lng }) : 0;
+    await this.ctx.storage.put({ pos: fix, speed: { kmh: 0, t: now } });
+    if (!walk || !last || moved <= 0 || moved > 200) return json({ ok: true, dev: true, moved_m: Math.round(moved), speed_kmh: 0, next_in_ms: 0, fast: false, egg: null, hatched: null, hatched_all: [] });
+    // the walk pad: counted like walking at 5 km/h (eggs, the walk mission, XP) so egg and mission stages can be tried too
+    await this.bump('walk', moved, now);
+    const r = this.rules(), eggs = await this.eggs(), hatchedNow: Hatched[] = [];
+    for (const egg of eggs.filter((e) => e.inc)) {
+      egg.m += moved;
+      if (egg.m >= egg.km * r.mPerKm && player) {
+        await this.env.DB.prepare('insert or ignore into captures (player_id, species_id, rift_id, caught_at, score, how) values (?, ?, ?, ?, 1, ?)')
+          .bind(player, egg.species, 'egg:' + egg.id, new Date(now).toISOString(), 'egg').run();
+        hatchedNow.push({ species: egg.species, km: egg.km, at: now });
+      }
+    }
+    const left = eggs.filter((e) => !(e.inc && e.m >= e.km * r.mPerKm)), put: Record<string, unknown> = { eggs: left };
+    if (hatchedNow.length) put.hatched = [...((await this.ctx.storage.get<Hatched[]>('hatched')) ?? []), ...hatchedNow].slice(-5);
+    await this.ctx.storage.put(put);
+    const top = left.filter((e) => e.inc)[0];
+    const progress = hatchedNow.length ? await this.addXp(hatchedNow.length * XP.hatch) : undefined;
+    return json({ ok: true, dev: true, moved_m: Math.round(moved), speed_kmh: 5, next_in_ms: 0, fast: false, progress, hatched: hatchedNow[0] ?? null, hatched_all: hatchedNow,
+      egg: top ? { id: top.id, km: top.km, m: Math.round(top.m), need_m: top.km * r.mPerKm, progress: Math.min(1, top.m / (top.km * r.mPerKm)), counted: true, warming: left.filter((e) => e.inc).length } : null });
   }
 }

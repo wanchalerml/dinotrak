@@ -978,6 +978,23 @@ await t('DT-150…153 ad budget 26–28 Oct: the invite race counts new friends 
   eq((await rawPost('/v1/admin/adspend', adm, { source: 'tiktok_paid', baht: 300 })).status, 200);
   const st = await (await get('/v1/admin/stats', adm)).json(); eq(st.ad_spend.tiktok_paid, 300); eq(st.sources.some((x) => x.source === 'tiktok_paid' && x.consented >= 1), true, JSON.stringify(st.sources));
 });
+await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก"): a simulated fix jumps anywhere at once (no too-soon / teleport / speed) and counts no walking · the walk pad counts as walking · players cannot use it · real GPS after DEV is not a teleport · restart the tutorial', async () => {
+  const p = await adult('user-dev-p'); eq((await rawPost('/v1/pos', p, { ...BKK, dev: true })).status, 403, 'not for players');
+  const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 };
+  const a = await (await rawPost('/v1/pos', adm, { ...KK, dev: true })).json(); eq(a.ok && a.dev, true, JSON.stringify(a));
+  const b = await rawPost('/v1/pos', adm, { ...LP, dev: true }); eq(b.status, 200, '450 km a moment later ' + await b.clone().text());
+  eq(((await (await get('/v1/me', adm)).json()).pos || {}).lat, LP.lat, 'the server knows the simulated place');
+  eq((await (await get('/v1/rifts', adm)).json()).rifts.length > 0, true, 'rifts there');
+  const walk = async () => (await (await get('/v1/missions', adm)).json()).missions.find((x) => x.id === 'walk');
+  const w0 = (await walk()).progress;
+  await rawPost('/v1/pos', adm, { ...LP, lat: LP.lat + 50 / 111320, dev: true }); eq((await walk()).progress, w0, 'a jump is not walking');
+  const st = await (await rawPost('/v1/pos', adm, { ...LP, lat: LP.lat + 70 / 111320, dev: true, dev_walk: true })).json(); eq(st.moved_m, 20, JSON.stringify(st));
+  eq((await walk()).progress > w0, true, 'the walk pad counts');
+  eq((await rawPost('/v1/pos', adm, BKK)).status, 200, 'back to the real GPS at once, not a teleport');
+  eq((await rawPost('/v1/dev/tutorial', p, {})).status, 403);
+  eq((await rawPost('/v1/dev/tutorial', adm, {})).status, 200); eq((await (await get('/v1/progress', adm)).json()).tutorial, 0, 'tutorial from the start');
+  await rawPost('/v1/tutorial', adm, { step: 9 });
+});
 await t('DT-140…145 AaiixZ partner shops + Dino Day: admin only · a shop spot on a closed cell warns first · center = a rift always open at the shop (calm within 60 m) + a team center there · rare hours · dig tier = fossil · footfall once a day per tracker, numbers only, weekly report + CSV · coupon only for adults · Dino Day marks rifts in its circle', async () => {
   const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 }; // ห้าแยกลาดพร้าว
   const a = await adult('user-shop-a'), kid = await adult('user-shop-kid', '10_19');
@@ -1932,6 +1949,24 @@ else {
     const h = await pg.evaluate(() => window.__dtAR.heading()), e2 = await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), 'rift:' + pickId);
     eq(Math.abs((h - e2.deg + 540) % 360 - 180) <= 10, true, 'facing the rift ' + h + ' vs ' + e2.deg);
     await pg.click('#dt-arclose');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DEV mode UI (admins): 🛠 only for admins · on → a city button jumps there · 🦖 next rift = standing at one, its card open · 📍 back to real GPS', async () => {
+    const n = await page(sessionOf('user-ui-devp'), base); await n.pg.waitForSelector('#dt-player', { state: 'visible', timeout: BOOT }); await sleep(1500);
+    eq(await n.pg.isVisible('#dt-devbtn'), false, 'players have no DEV button'); await n.ctx.close();
+    const tok = es256(good('user-admin'));
+    const { pg, ctx, errors } = await page(sessionOf('user-admin'), base, { geo: { latitude: BKK.lat, longitude: BKK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-devbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-devbtn'); await pg.waitForSelector('#dt-dev', { state: 'visible' });
+    await pg.click('#dt-dev [data-place="16.4322,102.8236"]');
+    await pg.waitForFunction(() => /DEV/.test(document.getElementById('dt-pos').textContent), null, { timeout: 15000 });
+    eq(Math.abs(((await (await get('/v1/me', tok)).json()).pos || {}).lat - 16.4322) < 0.001, true, 'the server has Khon Kaen');
+    await pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0, null, { timeout: BOOT });
+    eq(await pg.isVisible('#dt-devbody'), false, 'folded after a jump on a phone screen (the rift card shows)'); await pg.click('#dt-devmin');
+    await pg.click('#dt-dev [data-go="rift"]');
+    await pg.waitForSelector('#dt-calmbtn', { state: 'visible', timeout: 20000 });
+    await pg.screenshot({ path: `${OUT}/dev-mode.png` });
+    await pg.click('#dt-devmin'); await pg.click('#dt-devoff'); eq(await pg.isVisible('#dt-dev'), false);
+    await pg.waitForFunction(() => /GPS จริง/.test(document.getElementById('dt-gps').textContent), null, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-121 UI 🦖 AR on the real ground (P12b WebXR, Kelvin 26 ต.ค.): phones with WebXR AR get the button · it asks for immersive-ar with hit-test + the overlay · a phone that refuses = message, compass AR and its camera come back · no WebXR (iPhone) = no button', async () => {

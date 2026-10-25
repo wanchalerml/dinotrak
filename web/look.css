@@ -538,3 +538,15 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-arxr[hidden] { display: none; }
 .dt-arxr button { pointer-events: auto; }
 .dt-arxrbar { position: absolute; left: 0; right: 0; bottom: calc(34px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 12px; }
+
+/* โหมด DEV (แอดมิน) */
+.dt-dev { position: fixed; z-index: 31; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 20px)); padding: 10px 12px; border-radius: 14px; background: rgba(40, 14, 48, .94); border: 2.5px dashed #ffb03a; color: #fff; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.dt-dev[hidden] { display: none; }
+.dt-devhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dt-devhead .dt-chipbtn { margin-left: auto; }
+.dt-devbody[hidden] { display: none; }
+.dt-devrow, .dt-devpad { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.dt-devpad .dt-dim { flex-basis: 100%; }
+.dt-dev .dt-chipbtn { padding: 5px 9px; font-size: 12.5px; min-height: 0; }
+.dt-dev .dt-check { font-size: 12.5px; }
+body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
