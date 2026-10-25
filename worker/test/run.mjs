@@ -1694,8 +1694,9 @@ else {
 
   await t('UI opened inside Messenger on an iPhone (Kelvin 24 ต.ค.): no Google sign-in in the chat app → open in Chrome / Safari buttons + copy link · Android chat apps jump to Chrome (same as /aaiixz/)', async () => {
     const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354 [FBAN/MessengerForiOS;FBAV/480.0.0.0;FBBV/1;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.0;FBSS/3;FBCR/;FBID/phone;FBLC/th_TH;FBOP/5]';
-    const { pg, ctx, errors } = await page(null, base, { ua });
+    const { pg, ctx, errors } = await page(null, base, { ua, query: '&ref=ABCDEFGH&utm_source=tiktok&utm_medium=paid' });
     await pg.waitForSelector('#dt-inapp:not([hidden])', { timeout: 10000 });
+    eq(/[?&]ref=ABCDEFGH&.*utm_medium=paid/.test(await pg.getAttribute('#dt-opensafari', 'href')), true, 'ref + utm go along to Safari (26 ต.ค.: they were lost) ' + await pg.getAttribute('#dt-opensafari', 'href'));
     eq(await pg.isVisible('#dt-google'), false, 'no Google button that would end on supabase.co');
     eq(/^googlechrome:\/\/127\.0\.0\.1:8800\//.test(await pg.getAttribute('#dt-openchrome', 'href')), true, await pg.getAttribute('#dt-openchrome', 'href'));
     eq(/^x-safari-http:\/\/127\.0\.0\.1:8800\//.test(await pg.getAttribute('#dt-opensafari', 'href')), true, 'Safari');

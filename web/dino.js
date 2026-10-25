@@ -48,6 +48,8 @@
 
   // แผนด่วน 25 ต.ค. ผู้เข้าชมก่อนเข้าสู่ระบบ (หน้าตัวเลข): เปิดหน้า → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · แต่ละขั้นส่งครั้งเดียวต่อวัน
   // ไม่มีคุกกี้ ไม่มีรหัสผู้เล่น · เซิร์ฟเวอร์นับคนไม่ซ้ำด้วย hash (IP + เบราว์เซอร์ + เกลือรายวันที่ทิ้งทุกวัน) ไม่เก็บ IP
+  // ที่อยู่ตอนเปิดหน้า (ก่อนลบ ref/utm ออก): ปุ่ม "เปิดใน Safari/Chrome" ในแอปแชทต้องพา ref + utm ไปด้วย (ที่เก็บในเครื่องของแอปแชทไม่ตามไป)
+  var URL0 = location.href;
   var V0 = (function () {
     var o = {}; try {
       var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname; if (q.get('utm_medium') === 'paid') o.medium = 'paid';
@@ -119,7 +121,7 @@
   var IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|\bLine\/|TikTok|musical_ly|BytedanceWebview|; wv\)/i.test(navigator.userAgent) && !window.rrevApp;
   function inApp() { return IN_APP && !/[?&]gis=1/.test(location.search); }
   function inAppBox() {
-    var u = new URL(location.href); u.searchParams.delete('inapp'); u.searchParams.delete('openExternalBrowser');
+    var u = new URL(URL0); u.searchParams.delete('inapp'); u.searchParams.delete('openExternalBrowser');
     var rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:', ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     // iPhone: googlechromes:// = Chrome · x-safari-https:// = Safari · Android (ไม่มี Chrome ตอน intent ครั้งแรก): ลอง intent อีกครั้งจากการแตะ
     $('dt-openchrome').href = ios ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
