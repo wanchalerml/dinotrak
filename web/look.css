@@ -293,6 +293,9 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 /* 📡 เน็ตหลุด */
 .dt-offline { position: fixed; z-index: 30; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 64px); transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 99px; background: #3a1630; color: #fff; border: 2px solid var(--pink); font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.4); text-align: center; }
 .dt-offline[hidden] { display: none; }
+/* 26 ต.ค. (Kelvin: ติดตั้งจาก dinotrak.com แล้วไม่ขึ้น GPS): ปุ่มเปิด GPS บนแผนที่ เมื่อยังไม่ได้เริ่ม (โดเมนใหม่ = ยังไม่เคยได้สิทธิ์ตำแหน่ง) */
+.dt-gpsfab { position: fixed; z-index: 29; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 112px); transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 99px; background: var(--neon, #35f2ff); color: #10163a; border: 3px solid #10163a; font: inherit; font-weight: 800; font-size: 16px; box-shadow: 0 4px 0 #10163a, 0 6px 18px rgba(0,0,0,.45); cursor: pointer; }
+.dt-gpsfab[hidden] { display: none; }
 /* สำเร็จแล้ว (Kelvin 25 ต.ค. "ปรับกระดูกที่ขุดพบแล้ว และสัตว์ที่สงบสำเร็จแล้วให้มีเอฟเฟกต์แปลกตาขึ้น")
    ขุดแล้ว = ตัวที่ปลุกชีพในวงแสงทองหมุน + ลำแสง + ประกายลอยขึ้น · สงบแล้ว = ตัวนั้นในวงรุ้งหมุน + หัวใจลอยขึ้น · ป้ายเล็ก 🦴 / 💖 */
 .dt-rift-m.done { filter: drop-shadow(0 0 8px rgba(255,201,77,.55)); }

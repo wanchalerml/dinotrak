@@ -1707,6 +1707,15 @@ else {
     const b = await page(null); await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 });
     eq(await b.pg.isVisible('#dt-inapp'), false, 'normal browser: no box'); await b.ctx.close();
   });
+  await t('UI a tracker who already played opens dinotrak.com / the installed app where the phone never gave the place (Kelvin 26 ต.ค. "กดติดตั้ง ไม่ขึ้น gps"): GPS asked after sign-in without hunting for a button', async () => {
+    const init = () => { const q = navigator.permissions && navigator.permissions.query; if (q) navigator.permissions.query = (d) => d && d.name === 'geolocation' ? Promise.resolve({ state: 'prompt' }) : q.call(navigator.permissions, d);
+      const w = navigator.geolocation.watchPosition.bind(navigator.geolocation); window.__watch = 0; navigator.geolocation.watchPosition = (a, b, c) => { window.__watch++; return w(a, b, c); }; };
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-gpsapp'), base, { init });
+    await pg.waitForFunction(() => window.__watch > 0, null, { timeout: BOOT });
+    await pg.waitForFunction(() => !/ยังไม่เปิด/.test(document.getElementById('dt-gps').textContent), null, { timeout: BOOT });
+    eq(await pg.isVisible('#dt-gpsfab'), false, 'no extra button once GPS is on');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('UI iPhone with location turned off (Kelvin 24 ต.ค.): steps to turn it on like /ride (Settings → Location Services → Safari Websites → aA → Allow) · ลองใหม่ asks again from a tap', async () => {
     const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
     const { pg, ctx, errors } = await page(sessionOf('user-ui-nogps'), base, { ua, noGeo: true });
@@ -1915,11 +1924,12 @@ else {
     await pg.waitForFunction(() => window.__dtAR.buddy(), null, { timeout: 10000 }); await pg.click('#dt-arclose');
     // 📷 ดูใน AR from the rift sheet turns the view to that dinosaur
     const listed = await pg.evaluate(() => [...document.querySelectorAll('#dt-riftlist button')].map((b) => b.getAttribute('data-id')));
-    const pick = ents.filter((x) => x.kind === 'dino').find((x) => listed.includes(x.id.slice(5))); eq(!!pick, true, 'a dinosaur from the list ' + JSON.stringify(listed));
-    await pg.click(`#dt-riftlist button[data-id="${pick.id.slice(5)}"]`); await pg.waitForSelector('#dt-rar', { state: 'visible', timeout: 5000 });
+    // the rifts change every 15 minutes and some are fossil digs (not in AR): ask the page which listed one AR shows now
+    const pickId = await pg.evaluate((ids) => ids.find((k) => window.__dtRifts.ar(k)), listed); eq(!!pickId, true, 'a dinosaur from the list ' + JSON.stringify(listed));
+    await pg.click(`#dt-riftlist button[data-id="${pickId}"]`); await pg.waitForSelector('#dt-rar', { state: 'visible', timeout: 5000 });
     await pg.click('#dt-rar'); await pg.waitForFunction(() => window.__dtAR.opened === 3 && window.__dtAR.ents().length > 0, null, { timeout: 15000 });
     await sleep(400);
-    const h = await pg.evaluate(() => window.__dtAR.heading()), e2 = await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), pick.id);
+    const h = await pg.evaluate(() => window.__dtAR.heading()), e2 = await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), 'rift:' + pickId);
     eq(Math.abs((h - e2.deg + 540) % 360 - 180) <= 10, true, 'facing the rift ' + h + ' vs ' + e2.deg);
     await pg.click('#dt-arclose');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

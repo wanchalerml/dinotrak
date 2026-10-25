@@ -279,13 +279,17 @@
   function gpsAuto() {
     var known = false; try { known = localStorage.getItem('dino_gps_ok') === '1'; } catch (e) {}
     if (known) { startGps(); return; }
-    stat('dt-gps', 'ยังไม่เปิด — กด "📍 เปิด GPS"', 'warn');
+    stat('dt-gps', 'ยังไม่เปิด — กด "📍 เปิด GPS"', 'warn'); gpsFab();
     if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function (p) { if (p.state === 'granted' || p.state === 'denied') startGps(); }).catch(function () {}); // ถูกปิดไว้ = เริ่มเลยเพื่อขึ้นวิธีเปิด
   }
   function gpsAsk() { stat('dt-gps', 'กำลังขอตำแหน่ง…', 'warn'); startGps(); }
+  // ปุ่มเปิด GPS บนแผนที่: เห็นเมื่อยังไม่ได้เริ่ม GPS และไม่มีปุ่มของการสอนให้กดแทน (ผู้เล่นที่จบการสอนแล้ว / เปิดจากแอปที่ติดตั้ง)
+  function gpsFab() { var b = $('dt-gpsfab'); if (b) b.hidden = !loggedIn || gps.watch != null || !navigator.geolocation || !$('dt-coachbtns').hidden; }
+  $('dt-gpsfab').addEventListener('click', function () { DT_TRACK('start'); gpsAsk(); });
   function startGps() {
     if (!navigator.geolocation) { stat('dt-gps', 'อุปกรณ์ไม่มี GPS', 'err'); return; }
     if (gps.watch != null) return;
+    $('dt-gpsfab').hidden = true;
     gps.watch = navigator.geolocation.watchPosition(onFix, onGpsErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   }
 
@@ -350,7 +354,7 @@
     if (follow && !w3.cam) map.easeTo({ center: [f.lng, f.lat], zoom: Math.max(map.getZoom(), 16), duration: 600 });
   }
   function setFollow(on) { follow = on; $('dt-follow').setAttribute('aria-pressed', on ? 'true' : 'false'); if (on && gps.last) drawMe(gps.last); }
-  $('dt-follow').addEventListener('click', function () { setFollow(!follow); });
+  $('dt-follow').addEventListener('click', function () { if (gps.watch == null) { gpsAsk(); setFollow(true); return; } setFollow(!follow); }); // ◎ ก่อนเปิด GPS = ขอตำแหน่ง
   function startMap() {
     var c = document.createElement('canvas');
     if (!(c.getContext('webgl2') || c.getContext('webgl'))) { stat('dt-mapstate', 'ไม่รองรับ (WebGL)', 'err'); $('dt-mapmsg').textContent = 'อุปกรณ์นี้แสดงแผนที่ไม่ได้ GPS และการบันทึกรอยยังทำงาน'; $('dt-mapmsg').hidden = false; return; }
@@ -518,7 +522,7 @@
     renderRifts();
   }
   $('dt-rclose').addEventListener('click', closeRift);
-  if (TEST) window.__dtRifts = { has: function (k) { return !!byId(k); }, select: function (k) { selectRift(k); } }; // ทดสอบในเครื่องเท่านั้น
+  if (TEST) window.__dtRifts = { has: function (k) { return !!byId(k); }, select: function (k) { selectRift(k); }, ar: function (k) { var r = byId(k); return !!r && r.kind !== 'tracks' && r.mode !== 'dig' && left(r) > 0 && here(r) <= 500; } }; // ทดสอบในเครื่องเท่านั้น
   function updateRift() {
     var r = rf.sel && byId(rf.sel); if (!r) return;
     var l = left(r), d = here(r), near = d <= range(r), dig = r.mode === 'dig';
@@ -2082,6 +2086,7 @@
     return token().then(function (t) { return api('/v1/progress', t); }).then(function (j) {
       pg.p = j; pg.tut = j.tutorial; pg.kids = !!j.kids;
       renderLevel(j); renderDaily(j.daily); renderInvite(j.invite); coach(); afterLogin(j);
+      if (pg.tut >= 1 && gps.watch == null) startGps(); else gpsFab(); // เคยเปิด GPS ในเกมแล้ว (เช่น ย้ายมา dinotrak.com / แอปที่ติดตั้ง) = ขอตำแหน่งเลย ไม่ต้องหาปุ่ม
       if (gps.server && pg.tut === 0) tutDone(1); // ตำแหน่งถึงเซิร์ฟเวอร์ก่อนรู้ขั้นสอนเล่น = นับขั้น GPS ตอนนี้ (ไม่งั้นรอรอบส่งตำแหน่งถัดไป)
       $('dt-fbbtn').hidden = pg.kids;
     }).catch(function () {});
