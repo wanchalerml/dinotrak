@@ -37,13 +37,27 @@ window.Props3D = (function () {
       [-0.6, 0, 0.6].forEach(function (a) { var t = m(sph(0.05), mat, Math.sin(a) * 0.17, 0.012, -0.12 - Math.cos(a) * 0.04, 1, 0.12, 2.2); t.rotation.y = -a; g.add(t); });
       return g;
     },
-    trace: function () { // ศิลาร่องรอยโบราณ: หินมนสูง 1.6 ม. มีลายแอมโมไนต์เรืองแสง
-      var g = new T.Group(), stone = toon('#b8ab92'), dark = toon('#8d8170');
-      g.add(m(new T.CylinderGeometry(0.62, 0.7, 0.18, 16), dark, 0, 0.09, 0));
-      var body = m(new T.CapsuleGeometry(0.42, 0.75, 6, 16), stone, 0, 0.82, 0, 1, 1, 0.55); g.add(body);
-      var spiral = new T.Mesh(new T.TorusGeometry(0.2, 0.035, 8, 40, Math.PI * 1.75), glow('#7fe8ff'));
-      spiral.position.set(0, 0.95, 0.24); g.add(spiral);
-      g.add(m(new T.TorusGeometry(0.09, 0.03, 8, 30), glow('#7fe8ff'), 0, 0.95, 0.24));
+    trace: function (c) { // ร่องรอยโบราณ = รอยแยกเวลาเรืองแสงตั้งอยู่กลางอากาศ สูง ~2 ม. (Kelvin 25 ต.ค. "ร่องรอยโบราณ เปลี่ยนเป็นรอยแยก และสัญลักษณ์แยก")
+      // c = สีตามประเภทสถานที่ (หรือ { color, sym } — sym = สัญลักษณ์ลอยเหนือรอยแยกบนแผนที่ 3 มิติ) · ภาพนิ่งไม่มีสัญลักษณ์ (หน้าเกมวางเป็นตัวอักษรคมชัดทับเอง)
+      var o = typeof c === 'object' && c ? c : { color: c }, col = o.color || '#7fe8ff', g = new T.Group();
+      var rock = toon('#8d8170'), rock2 = toon('#a99c84');
+      [[0.42, 0.1, 0.12, 0.22], [-0.38, 0.08, 0.2, 0.18], [0.1, 0.07, -0.4, 0.16], [-0.18, 0.06, 0.38, 0.13], [0.3, 0.05, -0.18, 0.11]].forEach(function (p, i) { var r = m(new T.DodecahedronGeometry(p[3], 0), i % 2 ? rock : rock2, p[0], p[1], p[2], 1, 0.7, 1); r.rotation.set(i, i * 1.7, 0); g.add(r); }); // เศษหินแตกรอบฐาน
+      var glowDisc = new T.Mesh(new T.CircleGeometry(0.62, 32), glow(col, { transparent: true, opacity: 0.35, depthWrite: false })); glowDisc.rotation.x = -Math.PI / 2; glowDisc.position.y = 0.015; g.add(glowDisc);
+      // รอยแยก: เส้นซิกแซกแนวตั้ง (หนาตรงกลาง แหลมหัวท้าย) สองชั้น — ขอบสีเข้มโปร่ง + แกนสว่าง · หันได้ทุกทาง (สองหน้า)
+      var pts = [[0, 0], [0.13, 0.35], [-0.07, 0.62], [0.16, 0.95], [-0.04, 1.22], [0.1, 1.5], [0, 1.78]];
+      function crack(w) { var sh = new T.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) sh.lineTo(pts[i][0] + w * Math.sin(i / (pts.length - 1) * Math.PI), pts[i][1]); for (var j = pts.length - 2; j > 0; j--) sh.lineTo(pts[j][0] - w * Math.sin(j / (pts.length - 1) * Math.PI), pts[j][1]); sh.closePath(); return new T.ShapeGeometry(sh); }
+      var outer = new T.Mesh(crack(0.34), glow(col, { transparent: true, opacity: 0.45, side: T.DoubleSide, depthWrite: false })); outer.position.y = 0.28; g.add(outer);
+      var mid = new T.Mesh(crack(0.18), glow(col, { side: T.DoubleSide })); mid.position.set(0, 0.28, 0.004); g.add(mid);
+      var core = new T.Mesh(crack(0.06), glow('#ffffff', { side: T.DoubleSide })); core.position.set(0, 0.28, 0.008); g.add(core);
+      var shards = new T.Group(); [[0.45, 1.1, 0.1], [-0.42, 0.75, -0.1], [0.3, 1.75, -0.15], [-0.35, 1.55, 0.12]].forEach(function (p, i) { var t = m(new T.TetrahedronGeometry(0.07 + i * 0.012, 0), glow(col), p[0], p[1], p[2]); t.rotation.set(i, i * 2, i); shards.add(t); }); g.add(shards);
+      if (o.sym && typeof document !== 'undefined') { // สัญลักษณ์ประเภทลอยเหนือรอยแยก (ป้ายกลมขอบสี หันเข้ากล้องเสมอ)
+        var cv = document.createElement('canvas'); cv.width = cv.height = 128; var x = cv.getContext('2d');
+        x.fillStyle = '#ffffff'; x.beginPath(); x.arc(64, 64, 58, 0, Math.PI * 2); x.fill(); x.lineWidth = 9; x.strokeStyle = col; x.stroke();
+        x.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(o.sym, 64, 70);
+        var tx = new T.CanvasTexture(cv); if (T.SRGBColorSpace) tx.colorSpace = T.SRGBColorSpace;
+        var badge = new T.Sprite(new T.SpriteMaterial({ map: tx, depthWrite: false })); badge.scale.set(0.62, 0.62, 1); badge.position.y = 2.45; g.add(badge);
+      }
+      g.userData.spin = function (dt) { shards.rotation.y += dt * 0.8; };
       return g;
     },
     brush: function () {
@@ -162,21 +176,32 @@ window.Props3D = (function () {
     R = { r: r, scene: scene, cam: cam, c: c, px: px };
     return R;
   }
+  // ขอบสติกเกอร์ (Kelvin 25 ต.ค. "รอยเท้า กระดูก และไดโนเสาร์คมชัดขึ้นตอนดูภาพรวม"): ภาพเล็กบนแผนที่สีอ่อนกลืนกับพื้น
+  // → ขอบขาวหนา + เส้นนอกสีเข้มบาง รอบเงาของตัว (ทำจากช่องโปร่งใสของภาพ) ให้ตัดกับแผนที่ชัดเจนทุกสี
+  function sticker(src) {
+    var n = src.width, out = document.createElement('canvas'), sil = document.createElement('canvas'); out.width = out.height = sil.width = sil.height = n;
+    var s = sil.getContext('2d'), o = out.getContext('2d'), w = Math.max(2, Math.round(n * 0.022)), k = Math.max(1, Math.round(n * 0.008));
+    function ring(color, r) { s.globalCompositeOperation = 'source-over'; s.clearRect(0, 0, n, n); s.drawImage(src, 0, 0); s.globalCompositeOperation = 'source-in'; s.fillStyle = color; s.fillRect(0, 0, n, n);
+      for (var i = 0; i < 16; i++) { var a = i / 16 * Math.PI * 2; o.drawImage(sil, Math.cos(a) * r, Math.sin(a) * r); } }
+    ring('rgba(40,30,60,.55)', w + k); ring('#ffffff', w); o.drawImage(src, 0, 0);
+    return out.toDataURL('image/png');
+  }
   // kind = 'dino' (id = สายพันธุ์) หรือชื่อของ · mood = อารมณ์ของไดโนเสาร์ในภาพ (ค่าเริ่มต้น เชื่อง = หน้ายิ้มตาโต)
   function snap(kind, id, mood, size) {
-    var key = kind + ':' + (id || '') + ':' + (mood || '') + ':' + (size || 192);
+    size = size || 256; // 192 → 256: หมุดบนจอความละเอียดสูง (3x) ยังคม
+    var key = kind + ':' + (id || '') + ':' + (mood || '') + ':' + size;
     if (cache[key]) return cache[key];
     try {
       init(); var X = renderer(size), obj;
-      if (kind === 'dino') { obj = window.Dino3D.build(id, 2, { show: true, face: 'buddy', hq: false }); window.Dino3D.setMood(obj, mood || 'tame'); for (var i = 0; i < 40; i++) window.Dino3D.animate(obj, 1 / 30, 0.3 + i / 30, 0); }
+      if (kind === 'dino') { obj = window.Dino3D.build(id, 2, { show: true, face: 'buddy', hq: false }); window.Dino3D.setMood(obj, mood || 'tame'); var sh = obj.userData.parts && obj.userData.parts.shadow; if (sh) sh.visible = false; /* ขอบสติกเกอร์รอบเงาจะกลายเป็นจาน */ for (var i = 0; i < 40; i++) window.Dino3D.animate(obj, 1 / 30, 0.3 + i / 30, 0); }
       else obj = build(kind, id);
       X.scene.add(obj);
-      var box = new T.Box3().setFromObject(obj), size = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3()), fit = Math.max(size.x, size.y, size.z);
-      var yaw = kind === 'dino' ? 0.85 : kind === 'print' ? 0 : 0.55, pitch = kind === 'print' ? 1.2 : 0.32, d = fit * (kind === 'dino' ? 1.75 : 2.1);
+      var box = new T.Box3().setFromObject(obj), dim = box.getSize(new T.Vector3()), ctr = box.getCenter(new T.Vector3()), fit = Math.max(dim.x, dim.y, dim.z);
+      var yaw = kind === 'dino' ? 0.85 : kind === 'print' ? 0 : kind === 'trace' ? 0.2 : 0.55, pitch = kind === 'print' ? 1.2 : 0.32, d = fit * (kind === 'dino' ? 1.85 : 2.2); // ห่างขึ้นนิด เผื่อที่ให้ขอบสติกเกอร์
       X.cam.position.set(ctr.x + Math.sin(yaw) * Math.cos(pitch) * d, ctr.y + Math.sin(pitch) * d, ctr.z + Math.cos(yaw) * Math.cos(pitch) * d);
       X.cam.lookAt(ctr); X.cam.updateProjectionMatrix();
       X.r.clear(); if (kind === 'dino' && window.Toon && Toon.render) Toon.render(X.r, X.scene, X.cam); else X.r.render(X.scene, X.cam); // ไดโนเสาร์: ตัวโชว์ หน้า ref-02 + เส้นขอบบาง (ART-STYLE.md §4.7)
-      cache[key] = X.c.toDataURL('image/png');
+      cache[key] = size <= 400 ? sticker(X.c) : X.c.toDataURL('image/png');
       X.scene.remove(obj);
       return cache[key];
     } catch (e) { return null; }

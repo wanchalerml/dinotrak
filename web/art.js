@@ -183,9 +183,10 @@
     egg: function (col) { var d = dark(col, 0.2); return ell(50, 56, 27, 36, col) + soft(40, 40, 7, 10, 'rgba(255,255,255,.55)') + spots([[42, 66, 5], [60, 52, 4], [56, 76, 3.5], [34, 54, 3]], d); },
     bone: function () { var b = '#f6efdc'; return path('M28 34 a 9 9 0 1 0 -8 16 l 32 32 a 9 9 0 1 0 16 -8 a 9 9 0 1 0 8 -16 l -32 -32 a 9 9 0 1 0 -16 8 z', b); },
     print: function (col) { var c = col || '#4a3a2a'; return soft(50, 68, 16, 15, c) + '<ellipse' + A({ cx: 28, cy: 44, rx: 7, ry: 15, fill: c, transform: 'rotate(-28 28 44)' }) + '/>' + soft(50, 34, 7, 17, c) + '<ellipse' + A({ cx: 72, cy: 44, rx: 7, ry: 15, fill: c, transform: 'rotate(28 72 44)' }) + '/>'; }, // รอยเท้าสามนิ้ว
-    trace: function () { // ศิลาร่องรอยโบราณ: หินมนมีลายก้นหอย (แอมโมไนต์)
-      return path('M30 92 L 26 40 Q 26 12 50 10 Q 74 12 74 40 L 70 92 Z', '#c9bca2') + line('M50 54 m 0 -1 a 1 1 0 0 1 2 2 a 3 3 0 0 1 -5 3 a 6 6 0 0 1 5 -9 a 9 9 0 0 1 8 11 a 13 13 0 0 1 -16 9 a 17 17 0 0 1 -9 -22', '#6b5a44', 2.6)
-        + path('M24 92 h 52 l 4 6 h -60 z', '#9c8f76');
+    trace: function (col) { // ร่องรอยโบราณ = รอยแยกเวลาเรืองแสง (สีตามประเภทสถานที่) บนกองหินแตก
+      var c = col || '#7fe8ff';
+      return '<ellipse' + A({ cx: 50, cy: 90, rx: 26, ry: 6, fill: c, opacity: 0.35 }) + '/>' + path('M24 92 l 8 -9 l 9 6 l 6 -5 l 9 5 l 8 -6 l 12 9 z', '#9c8f76')
+        + path('M50 8 L 62 26 L 52 40 L 66 58 L 54 72 L 58 88 L 46 88 L 44 74 L 36 60 L 46 44 L 34 28 Z', c) + path('M50 16 L 56 27 L 48 40 L 59 58 L 50 70 L 52 84 L 49 84 L 47 72 L 42 60 L 51 44 L 42 28 Z', '#ffffff');
     },
     brush: function () { return path('M18 82 l 40 -40 l 10 10 l -40 40 z', '#c98f1a') + path('M58 42 l 14 -14 l 10 10 l -14 14 z', '#e8d7b8') + line('M24 74 l 6 -6 M30 80 l 6 -6', '#7a5a14', 1.6); },
     hammer: function () { return path('M46 46 l 10 10 l -34 34 l -10 -10 z', '#a5783a') + path('M40 24 l 22 -12 l 24 24 l -12 22 z', '#8a9499'); },
@@ -200,6 +201,6 @@
   var img = function (url, cls, label) { return '<img' + A({ src: url, class: 'dt-art d3' + (cls ? ' ' + cls : ''), alt: label || '', draggable: 'false', decoding: 'async' }) + '>'; };
   var sprite2 = sprite, icon2 = icon;
   sprite = function (id, cls, label) { var u = D3 && window.Props3D && window.Props3D.snap('dino', S[id] ? id : '_unknown'); return u ? img(u, cls, label) : sprite2(id, cls, label); };
-  icon = function (kind, color, cls, label) { var u = D3 && KINDS3[kind] && window.Props3D && window.Props3D.snap(kind, kind === 'egg' || kind === 'print' ? color : ''); return u ? img(u, cls, label) : icon2(kind, color, cls, label); };
+  icon = function (kind, color, cls, label) { var u = D3 && KINDS3[kind] && window.Props3D && window.Props3D.snap(kind, kind === 'egg' || kind === 'print' || kind === 'trace' ? color : ''); return u ? img(u, cls, label) : icon2(kind, color, cls, label); };
   window.DinoArt = { use3d: function (on) { D3 = !!on && !!window.THREE && !!window.Props3D; return D3; }, is3d: function () { return D3; }, sprite: function (a, b, c) { return sprite(a, b, c); }, icon: function (a, b, c, d) { return icon(a, b, c, d); }, has: function (id) { return !!S[id]; }, color: function (id) { return (S[id] || S._unknown).main; }, cfg: function (id) { return S[id] || S._unknown; } }; // cfg = โครงร่าง+สี ให้ dino3d.js ใช้ชุดเดียวกัน
 })();

@@ -336,6 +336,10 @@
   var DIET = { plant: 'กินพืช', meat: 'กินเนื้อ', fish: 'กินปลา', omni: 'กินทั้งพืชและสัตว์' };
   var CALM_ERR = { stale_position: 'เครื่องยังไม่ได้รับตำแหน่งล่าสุด รอสัญญาณ GPS แล้วลองใหม่', no_attempts: 'ครบ 3 ครั้งแล้ว มันไม่ไว้ใจคุณอีก', rift_closed: 'รอยแยกปิดแล้ว มันจางหายกลับไปยุคของมัน', already_calmed: 'ตัวนี้สงบแล้ว อยู่ในสมุดแทร็กเกอร์', no_rift: 'ไม่พบรอยแยกนี้แล้ว', attempt_expired: 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง', too_early: 'ส่งเร็วเกินไป ลองใหม่อีกครั้ง', no_attempt: 'การสงบครั้งนี้หมดอายุ ลองใหม่อีกครั้ง', no_item: 'ไม่มีไอเทมนี้ในกระเป๋า', wrong_item: 'ไอเทมนี้ใช้กับรอยแยกแบบนี้ไม่ได้', bad_item: 'ไม่รู้จักไอเทมนี้', cooldown: 'เพิ่งสแกนไป รออีกสักครู่', no_trace: 'ไม่พบร่องรอยนี้แล้ว', incubator_busy: 'ตู้ฟักเต็มแล้ว รอให้ไข่ฟักก่อน หรือแลกตู้ฟักเพิ่มในร้านค้า', already_incubating: 'ไข่ใบนี้อยู่ในตู้ฟักแล้ว', no_egg: 'ไม่พบไข่ใบนี้', moving_fast: 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', not_enough_gems: 'อำพันไม่พอ', own_code: 'นี่คือรหัสของคุณเอง', bad_code: 'รหัสเพื่อนมี 8 ตัวอักษร', no_such_code: 'ไม่พบรหัสนี้', already_friends: 'เป็นเพื่อนกันอยู่แล้ว', too_many_friends: 'มีเพื่อนครบ 200 คนแล้ว', too_many_requests: 'ส่งคำขอค้างไว้ครบ 20 คนแล้ว', no_request: 'ไม่พบคำขอนี้แล้ว', gift_sent: 'วันนี้ส่งของขวัญให้คนนี้แล้ว', not_friends: 'ต้องเป็นเพื่อนกันก่อน', no_gift: 'ไม่มีของขวัญรอเปิดแล้ว', too_many_gifts: 'วันนี้เปิดของขวัญครบ 20 กล่องแล้ว', rename_tomorrow: 'เปลี่ยนชื่อได้วันละครั้ง', team_set: 'เลือกทีมไปแล้ว', bad_team: 'ไม่รู้จักทีมนี้', no_team: 'เลือกทีมวิจัยก่อน', no_station: 'ไม่พบสถานีนี้แล้ว', no_raid: 'รอยแยกใหญ่นี้ปิดไปแล้ว', raid_closed: 'รอยแยกใหญ่ปิดแล้ว', raid_full: 'รอยแยกใหญ่นี้มีคนครบ 10 แล้ว', raid_done: 'ตัวนี้สงบไปแล้ว', no_raid_pass: 'วันนี้ใช้สิทธิ์ฟรีไปแล้ว ต้องมีบัตรรอยแยกใหญ่ (แลกในร้านค้า)', need_more: 'ต้องมีอย่างน้อย 2 คนก่อนเริ่ม', raid_closing: 'รอยแยกใกล้ปิดแล้ว เริ่มรอบใหม่ไม่ทัน', trade_open: 'มีการแลกค้างอยู่แล้ว', offers_missing: 'ต้องเลือกไข่ทั้งสองฝ่ายก่อน', not_together: 'ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) ถึงจะแลกได้', egg_incubating: 'ไข่ที่กำลังฟักแลกไม่ได้', egg_gone: 'ไข่ใบนั้นไม่อยู่แล้ว การแลกถูกยกเลิก', trade_done: 'แลกเสร็จแล้ว', trade_cancelled: 'การแลกถูกยกเลิกแล้ว', trade_failed: 'การแลกไม่สำเร็จ', no_trade: 'ไม่พบการแลกนี้แล้ว', max_owned: 'มีครบจำนวนสูงสุดแล้ว', shop_closed: 'ยังไม่เปิดขายอำพัน', shop_country: 'ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย', age_not_allowed: 'ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้', guardian_required: 'ติ๊กว่าผู้ปกครองอนุญาตก่อน', daily_cap: 'วันนี้ซื้อครบวงเงินสำหรับผู้เล่นอายุต่ำกว่า 20 ปีแล้ว', stripe_error: 'ระบบชำระเงินขัดข้อง ลองใหม่ภายหลัง', consent_required: 'ยืนยันช่วงอายุและความยินยอมก่อน', no_pack: 'ไม่พบแพ็กนี้', not_done: 'ภารกิจนี้ยังไม่เสร็จ', already_claimed: 'รับรางวัลไปแล้ว', too_many_reports: 'วันนี้ส่งรายงานครบแล้ว ขอบคุณที่ช่วยกัน' };
   var KIND = { worship: 'ศาสนสถาน', temple: 'วัด', museum: 'พิพิธภัณฑ์', monument: 'อนุสาวรีย์', historic: 'โบราณสถาน', nature: 'สวน/ธรรมชาติ', plaza: 'ลาน', fun: 'สวนสัตว์/สวนสนุก', fossil: 'แหล่งฟอสซิลจริง' };
+  // ร่องรอยโบราณ = รอยแยกเวลา สีและสัญลักษณ์ตามประเภทสถานที่ (Kelvin 25 ต.ค. "ร่องรอยโบราณ เปลี่ยนเป็นรอยแยก และสัญลักษณ์แยก")
+  var TLOOK = { temple: ['#ffc94d', '🛕'], worship: ['#ffb36b', '🙏'], museum: ['#b07cff', '🏛️'], monument: ['#9f8cff', '🗽'], historic: ['#d08cff', '🏯'], nature: ['#4fd67f', '🌳'], plaza: ['#35d2ff', '⛲'], fun: ['#ff6fc8', '🎡'], fossil: ['#ff9f1a', '🦴'] };
+  var tlook = function (x) { return x.special ? TLOOK.fossil : TLOOK[x.kind] || ['#7fe8ff', '✨']; };
+  var traceArt = function (x) { var l = tlook(x); return ART.icon('trace', l[0]) + '<span class="dt-tsym" style="--tc:' + l[0] + '">' + l[1] + '</span>'; };
   var ITEM = { food_plant: ['อาหารพืช', 'leaf'], food_meat: ['อาหารเนื้อ', 'meat'], brush: ['แปรง', 'brush'], hammer: ['ค้อน', 'hammer'] };
   var BIOME = { w: 'ริมน้ำ', f: 'ป่าทึบ', o: 'ทุ่งโล่ง', h: 'ที่สูง', g: 'ทั่วไป' };
   var ART = window.DinoArt;
@@ -436,7 +440,7 @@
         r.tracks.forEach(function (t, i) {
           keep[k + '#' + i] = 1;
           var e = marker(k + '#' + i, 'dt-print', t, 'รอยเท้าตัวหายาก', function () { selectRift(k); });
-          if (!e.firstChild) e.innerHTML = ART.icon('print', '#4a3a2a'); e.style.opacity = String(0.45 + i * 0.18); e.classList.toggle('sel', rf.sel === k);
+          if (!e.firstChild) e.innerHTML = ART.icon('print', '#4a3a2a'); e.style.opacity = String(0.7 + i * 0.1); e.classList.toggle('sel', rf.sel === k);
         });
         return;
       }
@@ -675,7 +679,7 @@
     live.slice(0, 3).forEach(function (x) {
       var li = document.createElement('li'), b = el('button', 'row' + (tr.sel === x.id ? ' sel' : '')), d = there(x), cd = Math.max(0, x.until - Date.now());
       b.type = 'button'; b.setAttribute('data-id', x.id);
-      b.appendChild(box('e', ART.icon(x.special ? 'bone' : 'trace')));
+      b.appendChild(box('e', traceArt(x)));
       b.appendChild(el('span', 'n', x.name + ' · ' + (KIND[x.kind] || x.kind)));
       var dd = b.appendChild(el('span', 'd', cd > 0 ? 'สแกนได้ใน ' + mmss(cd) : d <= trange(x) ? 'ถึงแล้ว' : d + ' ม.')); if (d <= trange(x) && cd <= 0) dd.classList.add('ok');
       b.addEventListener('click', function () { selectTrace(x.id); });
@@ -696,7 +700,7 @@
       keep[x.id] = 1;
       var m = tr.markers[x.id];
       if (!m) {
-        var b = el('button', 'dt-trace-m'); b.type = 'button'; b.innerHTML = ART.icon(x.special ? 'bone' : 'trace');
+        var b = el('button', 'dt-trace-m'); b.type = 'button'; b.innerHTML = traceArt(x);
         b.addEventListener('click', function (ev) { ev.stopPropagation(); selectTrace(x.id); });
         m = tr.markers[x.id] = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
       }
@@ -1624,7 +1628,7 @@
     w3.world.each(function (id) { if (/^(print|bone|portal|relic|bless):/.test(id) && !props[id]) w3.world.remove(id); });
     w3Zoom();
   }
-  // ศิลาร่องรอยโบราณ (สูง 1.6 ม.) และสถานีวิจัย (เสาสูง 4 ม. ไฟสีทีมที่ถือสถานี) ขนาดจริงบนแผนที่
+  // รอยแยกร่องรอยโบราณ (สูง ~2 ม. สีตามประเภท + ป้ายสัญลักษณ์) และสถานีวิจัย (เสาสูง 4 ม. ไฟสีทีมที่ถือสถานี) ขนาดจริงบนแผนที่
   var TEAM_COL = { field: '#ffc94d', lab: '#35f2ff', museum: '#ff4fb8' };
   function w3Traces(live) {
     if (!w3Ready() || !window.Props3D) return;
@@ -1635,7 +1639,7 @@
       keep[id] = 1;
       var e = w3.world.get(id);
       if (e && sx && e.col !== col) { w3.world.remove(id); e = null; }
-      if (!e) { var o = Props3D.build(sx ? 'station' : 'trace', col); w3.world.add(id, { obj: o, lng: x.lng, lat: x.lat, minZoom: sx ? 17 : 17.8, col: col, heading: 180 }); }
+      if (!e) { var l = tlook(x), o = sx ? Props3D.build('station', col) : Props3D.build('trace', { color: l[0], sym: l[1] }); w3.world.add(id, { obj: o, lng: x.lng, lat: x.lat, minZoom: sx ? 17 : 17.8, col: col, heading: 180, tick: sx ? null : function (dt, t, e) { e.obj.userData.spin(dt); } }); }
     });
     w3.world.each(function (id) { if (/^(trace|stn):/.test(id) && !keep[id]) w3.world.remove(id); });
   }

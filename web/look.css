@@ -310,3 +310,26 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 @keyframes dt-beam { 0%, 100% { opacity: .35; transform: scaleY(.85); } 50% { opacity: 1; transform: scaleY(1.1); } }
 @keyframes dt-hearts { 0% { opacity: 0; transform: translateY(8px) scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .dt-rift-m.done::before, .dt-rift-m.done::after, .dt-rift-m.dug .dt-art, .dt-rift-m.calm .dt-art { animation: none; } }
+
+/* ── ภาพรวมคมชัดขึ้น + ร่องรอยโบราณเป็นรอยแยก (Kelvin 25 ต.ค. ภาพหน้าจอ) ──
+   ภาพ 3 มิติมีขอบสติกเกอร์ขาว+เส้นนอกเข้มในตัวแล้ว (props3d.js sticker) → เลิกใช้ filter drop-shadow บนหมุด
+   (filter บนหมุดที่มีลูกขยับ = เบราว์เซอร์มือถือวาดเป็นภาพความละเอียดต่ำแล้วยืด จึงเบลอ) · หมุดใหญ่ขึ้น 44 → 52 พิกเซล */
+.dt-3dart .dt-rift-m, .dt-3dart .dt-rift-m.done, .dt-3dart .dt-rift-m.calm { filter: none; opacity: 1; } /* สำเร็จแล้วเคยจาง .55 */
+.dt-3dart .dt-rift-m img.dt-art { filter: none; }
+.dt-3dart .dt-rift-m.dug .dt-art { filter: sepia(.35) saturate(1.5) hue-rotate(-10deg); }
+.dt-rift-m { width: 64px; height: 70px; }
+.dt-rift-m .dt-art { left: 6px; width: 52px; height: 52px; }
+.dt-rift-m.calm::after { bottom: 52px; }
+.dt-print { width: 34px; height: 34px; filter: none; }
+.dt-print .dt-art { width: 100%; height: 100%; }
+/* ร่องรอยโบราณ: รอยแยกเรืองแสงสีตามประเภท + ป้ายสัญลักษณ์ (ตัวอักษรจริง คมทุกความละเอียด) */
+.dt-trace-m { width: 46px; height: 54px; position: relative; filter: none; }
+.dt-trace-m .dt-art { width: 46px; height: 46px; position: absolute; left: 0; bottom: 0; }
+.dt-tsym { position: absolute; right: -8px; top: -6px; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2.5px solid var(--tc, #7fe8ff);
+  display: grid; place-items: center; font-size: 13px; line-height: 1; box-shadow: 0 1px 3px rgba(0,0,0,.3); pointer-events: none; }
+.dt-trace-m.cd .dt-art { filter: grayscale(.85); opacity: .6; }
+.dt-trace-m.cd { opacity: 1; }
+.dt-trace-m.sel { outline: 0; }
+.dt-trace-m.sel::after { content: ''; position: absolute; left: -2px; right: -2px; bottom: -4px; height: 14px; border-radius: 50%; border: 3px solid var(--ol); }
+.dt-tracelist .e { position: relative; overflow: visible; }
+.dt-tracelist .dt-tsym { right: -4px; top: -4px; width: 18px; height: 18px; font-size: 10px; border-width: 2px; }
