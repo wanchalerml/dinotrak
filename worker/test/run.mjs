@@ -788,6 +788,9 @@ await t('DT-63 teams + stations: choose once · stations near with team points �
 const RAIDERS = [];
 await t('DT-64 giant rift: listed at the station · join = first one free, same raid again free · another raid today needs a pass · bad ticket refused', async () => {
   const A = await ME('user-raid-0'); eq((await post('/v1/pos', A.tok, at(KK))).status, 200);
+  // test raids last one 10-minute slot: starting with < 90 s left made the 10-tracker fight below refused (raid_closing, CI 26 ต.ค.)
+  // → wait for the next slot first
+  const slotLeft = 600_000 - (Date.now() % 600_000); if (slotLeft < 90_000) await sleep(slotLeft + 1500);
   const st = await sjson('/v1/stations', A.tok), s0 = st.stations.find((x) => x.id === 't:temple'), raid = s0.raid; eq(!!raid, true, 'raid open');
   const j = await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json(); eq(j.entry, 'free'); eq(typeof j.ticket, 'string'); eq(j.count, 1);
   eq((await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json()).entry, 'again');
