@@ -1316,9 +1316,12 @@ else {
     await pg.click('#dt-tracelist button[data-scan="t:temple"]');
     // the scan is a mini-game now (radar decode, games.js): the dialog opens with 3 symbols; the test plays it through the test hook
     await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 5000 }); eq(await pg.locator('#dt-game .dt-radar .mark').count(), 3, 'three symbols');
+    // the cooldown here is only 3 s (test vars) and a slow CI runner can poll later than that: watch the list as it is redrawn
+    // and remember whether the button was off at the moment the result showed
+    await pg.evaluate(() => { window.__sawCd = false; const ok = () => { const b = document.querySelector('#dt-tracelist button[data-scan="t:temple"]'); if (/^ได้ /.test(document.getElementById('dt-tracemsg').textContent) && b && b.disabled) window.__sawCd = true; };
+      new MutationObserver(ok).observe(document.getElementById('dt-traces'), { subtree: true, childList: true, attributes: true, characterData: true }); });
     eq(await pg.evaluate(() => window.DinoGames._win()), true, 'won');
-    // the cooldown here is only a few seconds (test vars): check the button in the same instant the result shows, not after
-    await pg.waitForFunction(() => /^ได้ /.test(document.getElementById('dt-tracemsg').textContent) && document.querySelector('#dt-tracelist button[data-scan="t:temple"]').disabled, null, { timeout: 10000, polling: 50 })
+    await pg.waitForFunction(() => window.__sawCd, null, { timeout: 10000 })
       .catch(async (e) => { throw new Error(e.message + ' · message: ' + await pg.textContent('#dt-tracemsg')); }); // flaky in the full run: say what the page showed
     eq(/อาหารพืช/.test(await pg.textContent('#dt-tracemsg')), true, 'plant food'); eq(/ไข่/.test(await pg.textContent('#dt-tracemsg')), true, 'an egg');
     await pg.waitForSelector('#dt-gamereward .dt-gcard.gold', { timeout: 5000 }); // the egg card glows gold
