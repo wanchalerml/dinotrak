@@ -80,6 +80,8 @@ export class Player extends DurableObject<Env> {
     if (req.method === 'GET' && path === '/pos') return json({ pos: (await this.ctx.storage.get<Fix>('pos')) ?? null });
     if (req.method === 'POST' && path === '/pos') return this.pos(await req.json<PosIn>(), player, req.headers.get('x-dev') === '1');
     // DEV (admins only, checked in index.ts): start the tutorial again on this tracker
+    if (req.method === 'POST' && path === '/dev/pv/start') return this.pvStart(await req.json());
+    if (req.method === 'POST' && path === '/dev/pv/finish') return this.pvFinish(await req.json<CalmIn>());
     if (req.method === 'POST' && path === '/dev/tutorial') { await this.ctx.storage.delete(['tutOk', 'trift']); return json({ ok: true }); }
     if (req.method === 'POST' && path === '/share') return this.share(await req.json<Share>(), player);
     if (req.method === 'GET' && path === '/rifts') return this.rifts(player);
@@ -492,6 +494,56 @@ export class Player extends DurableObject<Env> {
       beats, phases, duration_ms: duration, tol_ms: tol, need: 0.4, near: true, food: null, tutorial: true });
   }
 
+  /** DT-23/28: score a calm (taps in ms) or a dig ([ms, cell]) against what the server handed out */
+  private judge(p: Pending, taps: unknown, elapsed: number, dur: number): { error?: Response; score: number; calmed: boolean; extra: Record<string, unknown> } {
+    let score: number, calmed: boolean, extra: Record<string, unknown> = {};
+    if (p.mode === 'dig') {
+      // [ms, cell] in order, inside the time limit, never ahead of the server's clock (a dig may end early)
+      const cells = DIG.cols * DIG.rows;
+      const ok = Array.isArray(taps) && taps.length <= 400 && taps.every((x, i, a) => Array.isArray(x) && x.length === 2
+        && typeof x[0] === 'number' && Number.isFinite(x[0]) && x[0] >= 0 && x[0] <= Math.min(dur + 500, elapsed + 1000) && (i === 0 || x[0] >= a[i - 1][0])
+        && Number.isInteger(x[1]) && x[1] >= 0 && x[1] < cells);
+      if (!ok) return { error: json({ error: 'bad_taps' }, 400), score: 0, calmed: false, extra };
+      const bones = p.bones ?? [], res = scoreDig(bones, taps as [number, number][], p.layers ?? DIG.layers);
+      calmed = res.cleared === bones.length && res.cracks <= (p.allowed ?? 0);
+      score = Math.round(Math.max(0, res.cleared / Math.max(1, bones.length) - 0.2 * res.cracks) * 100) / 100;
+      extra = { cleared: res.cleared, bones: bones.length, cracks: res.cracks, cracks_ok: p.allowed ?? 0 };
+    } else {
+      const beats = p.beats ?? [];
+      if (!Array.isArray(taps) || taps.length > beats.length * 3 + 5 || !taps.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && t <= dur + 1000))
+        return { error: json({ error: 'bad_taps' }, 400), score: 0, calmed: false, extra };
+      score = Math.round(scoreTaps(beats, taps as number[], p.tol ?? 0) * 100) / 100; calmed = score >= (p.need ?? 1);
+      // how each phase went (the page shows it on the result screen) — the catch itself is the whole fight's score
+      if (p.phases && p.phases.length > 1) extra = { phase_scores: p.phases.map((ph) => Math.round(scoreTaps(beats.filter((b) => b >= ph.start && b <= ph.end), (taps as number[]).filter((t) => t >= ph.start - 400 && t <= ph.end + 400), p.tol ?? 0) * 100) / 100) };
+    }
+    return { score, calmed, extra };
+  }
+
+  // ── DEV ฉากตัวอย่างด่าน (แอดมิน · Kelvin 26 ต.ค. "ทำโหมด dev เพื่อดูฉากตัวอย่างด่านต่างๆในเกม") ──
+  // สงบ/ขุด สายพันธุ์ไหนก็ได้ ที่ไหนก็ได้: จังหวะ/กระดูกจากตัวสร้างจริง ตัดสินผลจริง แต่ไม่บันทึกลงสมุด ไม่ได้ XP/ภารกิจ ไม่ใช้ครั้ง ไม่ใช้ไอเทม
+  private async pvStart(b: { species?: unknown; mode?: unknown }): Promise<Response> {
+    const sp = (await speciesAll(this.env)).find((x) => x.id === str(b.species)); if (!sp) return json({ error: 'bad_species' }, 400);
+    const r = this.rules(), now = Date.now(), mode: Mode = b.mode === 'dig' ? 'dig' : 'calm', attempt = crypto.randomUUID();
+    const base = { attempt, rift: 'pv:' + mode + ':' + sp.id, species: sp.id, mode, dist_m: 0, attempts_left: 99, used: null, inv: await this.inv(), preview: true };
+    if (mode === 'dig') {
+      const bones = makeBones(BONES[sp.rarity]);
+      await this.ctx.storage.put('pv', { id: attempt, started: now, mode: 'dig', species: sp.id, bones, allowed: CRACKS_OK[sp.rarity], layers: DIG.layers } as Pending);
+      return json({ ...base, grid: { cols: DIG.cols, rows: DIG.rows, layers: DIG.layers }, bones, cracks_ok: CRACKS_OK[sp.rarity], duration_ms: r.digMs });
+    }
+    const tol = TOL_MS[sp.rarity] + NEAR_BONUS_MS, { beats, phases, duration } = makePhased(sp, r.calmMs, r.calmPhases || phaseCount(sp.rarity), r.calmGap);
+    await this.ctx.storage.put('pv', { id: attempt, started: now, mode: 'calm', species: sp.id, beats, phases, dur: duration, tol, need: NEED[sp.rarity] } as Pending);
+    return json({ ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: NEED[sp.rarity], near: true, food: null });
+  }
+  private async pvFinish(b: CalmIn): Promise<Response> {
+    const p = await this.ctx.storage.get<Pending>('pv'), now = Date.now(), r = this.rules();
+    if (!p || p.id !== b.attempt) return json({ error: 'no_attempt' }, 404);
+    const elapsed = now - p.started, dur = p.mode === 'dig' ? r.digMs : p.dur ?? r.calmMs;
+    if (p.mode === 'calm' && elapsed < dur - 300) return json({ error: 'too_early', wait_ms: dur - elapsed }, 400);
+    const j = this.judge(p, b.taps, elapsed, dur); if (j.error) return j.error;
+    await this.ctx.storage.delete('pv');
+    return json({ ok: true, mode: p.mode, calmed: j.calmed, score: j.score, need: p.need, ...j.extra, species: p.species, attempts_left: 99, preview: true });
+  }
+
   // DT-23: score the taps on the server; calmed = into the tracker's log (D1 captures), once per rift
   private async calmFinish(b: CalmIn, player: string): Promise<Response> {
     const id = str(b.rift), now = Date.now(), r = this.rules();
@@ -500,27 +552,9 @@ export class Player extends DurableObject<Env> {
     const elapsed = now - p.started, dur = p.mode === 'dig' ? r.digMs : p.dur ?? r.calmMs;
     if (p.mode === 'calm' && elapsed < dur - 300) return json({ error: 'too_early', wait_ms: dur - elapsed }, 400);
     if (elapsed > dur + 60_000) { delete m.pending; await this.ctx.storage.put(key, m); return json({ error: 'attempt_expired', attempts_left: r.attempts - m.used }, 410); }
-    const taps = b.taps;
-    let score: number, calmed: boolean, extra: Record<string, unknown> = {};
-    if (p.mode === 'dig') {
-      // [ms, cell] in order, inside the time limit, never ahead of the server's clock (a dig may end early)
-      const cells = DIG.cols * DIG.rows;
-      const ok = Array.isArray(taps) && taps.length <= 400 && taps.every((x, i, a) => Array.isArray(x) && x.length === 2
-        && typeof x[0] === 'number' && Number.isFinite(x[0]) && x[0] >= 0 && x[0] <= Math.min(dur + 500, elapsed + 1000) && (i === 0 || x[0] >= a[i - 1][0])
-        && Number.isInteger(x[1]) && x[1] >= 0 && x[1] < cells);
-      if (!ok) return json({ error: 'bad_taps' }, 400);
-      const bones = p.bones ?? [], res = scoreDig(bones, taps as [number, number][], p.layers ?? DIG.layers);
-      calmed = res.cleared === bones.length && res.cracks <= (p.allowed ?? 0);
-      score = Math.round(Math.max(0, res.cleared / Math.max(1, bones.length) - 0.2 * res.cracks) * 100) / 100;
-      extra = { cleared: res.cleared, bones: bones.length, cracks: res.cracks, cracks_ok: p.allowed ?? 0 };
-    } else {
-      const beats = p.beats ?? [];
-      if (!Array.isArray(taps) || taps.length > beats.length * 3 + 5 || !taps.every((t) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && t <= dur + 1000))
-        return json({ error: 'bad_taps' }, 400);
-      score = Math.round(scoreTaps(beats, taps as number[], p.tol ?? 0) * 100) / 100; calmed = score >= (p.need ?? 1);
-      // how each phase went (the page shows it on the result screen) — the catch itself is the whole fight's score
-      if (p.phases && p.phases.length > 1) extra = { phase_scores: p.phases.map((ph) => Math.round(scoreTaps(beats.filter((b) => b >= ph.start && b <= ph.end), (taps as number[]).filter((t) => t >= ph.start - 400 && t <= ph.end + 400), p.tol ?? 0) * 100) / 100) };
-    }
+    const j = this.judge(p, b.taps, elapsed, dur);
+    if (j.error) return j.error;
+    const { score, calmed, extra } = j;
     let caught_at: string | undefined;
     if (calmed) {
       if (!player) return json({ error: 'server_error' }, 500);

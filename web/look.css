@@ -551,6 +551,7 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-devpad .dt-dim { flex-basis: 100%; }
 .dt-dev .dt-chipbtn { padding: 5px 9px; font-size: 12.5px; min-height: 0; }
 .dt-dev .dt-check { font-size: 12.5px; }
+.dt-devsp { flex: 1; min-width: 150px; padding: 4px 8px; font-size: 12.5px; }
 body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 
 /* รูป/วิดีโอ AR: เลือกกรอบ + สัดส่วน · เส้นนำสัดส่วน (นอกกรอบมืดลง) */

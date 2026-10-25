@@ -203,6 +203,13 @@ export default {
         if (r instanceof Response) { const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors(env, req))) h.set(k, v); return new Response(r.body, { status: 200, headers: h }); }
         return out(env, req, r);
       }
+      // DEV ฉากตัวอย่างด่าน (admins): calm/dig any species anywhere, judged for real, recorded nowhere
+      if (req.method === 'POST' && (url.pathname === '/v1/dev/preview/start' || url.pathname === '/v1/dev/preview/finish')) {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        let body: string; try { body = JSON.stringify(await req.json()); } catch { throw new HttpError(400, 'bad_json'); }
+        const r = await playerOf(env, u.id).fetch('https://player/dev/pv/' + url.pathname.split('/').pop(), { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-player': u.id } });
+        return out(env, req, await r.json(), r.status);
+      }
       // DEV mode (admins): start the tutorial again — players.tut = 0 + the tracker forgets its tutorial rift
       if (req.method === 'POST' && url.pathname === '/v1/dev/tutorial') {
         const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');

@@ -994,6 +994,16 @@ await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่
   const st = await (await rawPost('/v1/pos', adm, { ...LP, lat: LP.lat + 70 / 111320, dev: true, dev_walk: true })).json(); eq(st.moved_m, 20, JSON.stringify(st));
   eq((await walk()).progress > w0, true, 'the walk pad counts');
   eq((await rawPost('/v1/pos', adm, BKK)).status, 200, 'back to the real GPS at once, not a teleport');
+  // ฉากตัวอย่างด่าน: any species, judged for real, nothing recorded
+  eq((await rawPost('/v1/dev/preview/start', p, { mode: 'calm', species: 'tyrannosaurus' })).status, 403, 'previews are for admins');
+  const dex0 = (await (await get('/v1/dex', adm)).json()).species_caught;
+  const pc = await (await rawPost('/v1/dev/preview/start', adm, { mode: 'calm', species: 'tyrannosaurus' })).json(); eq(pc.preview && pc.beats.length > 1, true, JSON.stringify(pc).slice(0, 200));
+  eq((await rawPost('/v1/dev/preview/finish', adm, { attempt: pc.attempt, taps: pc.beats })).status, 400, 'too early, like a real calm');
+  await sleep(pc.duration_ms); const pf = await (await rawPost('/v1/dev/preview/finish', adm, { attempt: pc.attempt, taps: pc.beats })).json(); eq(pf.calmed, true, JSON.stringify(pf));
+  const pd = await (await rawPost('/v1/dev/preview/start', adm, { mode: 'dig', species: 'tyrannosaurus' })).json(); eq(Array.isArray(pd.bones) && !!pd.grid, true);
+  const dt = []; let ms = 10; for (const bn of pd.bones) for (let l = 0; l < pd.grid.layers; l++) dt.push([ms += 10, bn]);
+  eq((await (await rawPost('/v1/dev/preview/finish', adm, { attempt: pd.attempt, taps: dt })).json()).calmed, true, 'dug');
+  eq((await (await get('/v1/dex', adm)).json()).species_caught, dex0, 'nothing went into the log');
   eq((await rawPost('/v1/dev/tutorial', p, {})).status, 403);
   eq((await rawPost('/v1/dev/tutorial', adm, {})).status, 200); eq((await (await get('/v1/progress', adm)).json()).tutorial, 0, 'tutorial from the start');
   await rawPost('/v1/tutorial', adm, { step: 9 });
@@ -1968,6 +1978,11 @@ else {
     await pg.click('#dt-dev [data-go="rift"]');
     await pg.waitForSelector('#dt-calmbtn', { state: 'visible', timeout: 20000 });
     await pg.screenshot({ path: `${OUT}/dev-mode.png` });
+    // 🎬 stage preview: the real calm screen for the chosen species, here and now
+    await pg.click('#dt-devmin'); await pg.selectOption('#dt-devsp', 'tyrannosaurus'); await pg.click('#dt-dev [data-pv="calm"]');
+    await pg.waitForSelector('#dt-calm[open]', { timeout: 10000 }); await pg.waitForFunction(() => !document.getElementById('dt-heart').disabled, null, { timeout: 15000 });
+    eq(/ไทรันโน|Tyranno/i.test(await pg.textContent('#dt-calmtitle')), true, await pg.textContent('#dt-calmtitle'));
+    await pg.screenshot({ path: `${OUT}/dev-preview-calm.png` }); await pg.keyboard.press('Escape'); await sleep(500);
     await pg.click('#dt-devmin'); await pg.click('#dt-devoff'); eq(await pg.isVisible('#dt-dev'), false);
     await pg.waitForFunction(() => /GPS จริง/.test(document.getElementById('dt-gps').textContent), null, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

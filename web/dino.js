@@ -70,6 +70,9 @@
   if (sb) sb.auth.onAuthStateChange(function (ev, e) { if (ev === 'SIGN_IN_ERROR') msg('เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง', true); });
 
   function api(path, token, body) {
+    // DEV ฉากตัวอย่างด่าน: รอยแยกจำลอง "pv:<mode>:<species>" → เซิร์ฟเวอร์ตัดสินจริงแต่ไม่บันทึก (แอดมินเท่านั้น)
+    var pvm = body && typeof body.rift === 'string' && body.rift.indexOf('pv:') === 0 && /^\/v1\/rifts\/(start|finish)$/.exec(path);
+    if (pvm) { var pp = body.rift.split(':'); path = '/v1/dev/preview/' + pvm[1]; body = pvm[1] === 'start' ? { mode: pp[1], species: pp[2] } : { attempt: body.attempt, taps: body.taps }; }
     var opt = { headers: { 'x-dt-sid': SID, 'x-dt-app': APP } };
     if (token) opt.headers.Authorization = 'Bearer ' + token;
     if (body) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
@@ -257,7 +260,7 @@
     var now = Date.now();
     if (!force && gps.sentFix && (now - gps.sentAt < POS_INTERVAL || dist(gps.sentFix, f) < POS_MIN_MOVE)) return Promise.resolve();
     gps.sentAt = now; gps.sentFix = f;
-    return token().then(function (tok) { if (!tok) throw Object.assign(new Error('login_required'), { code: 'login_required' }); var b = { lat: f.lat, lng: f.lng, acc: f.acc }; if (extra) Object.keys(extra).forEach(function (k) { b[k] = extra[k]; }); return api('/v1/pos', tok, b); })
+    return token().then(function (tok) { if (!tok) throw Object.assign(new Error('login_required'), { code: 'login_required' }); var b = { lat: f.lat, lng: f.lng, acc: f.acc }; if (dv.on) b.dev = true; if (extra) Object.keys(extra).forEach(function (k) { b[k] = extra[k]; }); return api('/v1/pos', tok, b); })
       .then(function (j) {
         var first = !gps.server; gps.server = f; // ตำแหน่งแรกที่เซิร์ฟเวอร์รับ = โหลดรายการใหม่ทันที (รอบก่อนหน้าอาจถามตอนเซิร์ฟเวอร์ยังไม่รู้ว่าอยู่ไหน)
         var egg = j.egg ? (j.egg.counted || !j.moved_m ? ' · ไข่อุ่น ' + Math.round(j.egg.progress * 100) + '%' : ' · เร็วเกิน ไข่ไม่นับ') : '';
@@ -405,7 +408,7 @@
     return Math.round(dist(p, r));
   };
   var keyOf = function (r) { return r.kind === 'tracks' ? 't:' + r.track : r.id; };
-  var byId = function (k) { return rf.list.filter(function (r) { return keyOf(r) === k; })[0]; };
+  var byId = function (k) { return rf.list.filter(function (r) { return keyOf(r) === k; })[0] || (typeof dv !== 'undefined' && dv.pv && dv.pv[k]) || undefined; };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   var nameOf = function (r) { var sp = rf.species[r.species] || {}; return r.kind === 'tracks' ? 'รอยเท้าตัวหายาก' : (r.tutorial ? '🎓 ตัวแรกของคุณ: ' : '') + (r.shop ? '🏪 ' + r.shop.name + (r.shop.rare ? ' ✨ชั่วโมงตัวหายาก' : '') + ': ' : '') + (r.dinoday ? '🦖 ' : '') + (r.wide ? '⭐ ' : '') + (r.mode === 'dig' ? 'ฟอสซิล ' : '') + (sp.name_th || r.species); };
 
@@ -2126,6 +2129,37 @@
       devMsg('เริ่มการสอนใหม่แล้ว · ตัวแรกจะโผล่ข้างตำแหน่งจำลอง'); refreshProgress().then(function () { if (gps.last) sendPos(gps.last, true, dv.on ? { dev: true } : null); refreshRifts(true); });
     }).catch(function (e) { devMsg('ไม่สำเร็จ: ' + (e.code || e.message)); });
   });
+  // ฉากตัวอย่างด่าน (Kelvin 26 ต.ค. "ทำโหมด dev เพื่อดูฉากตัวอย่างด่านต่างๆในเกม"): เปิดหน้าจอจริงของด่านกับสายพันธุ์ที่เลือก ไม่ต้องอยู่ที่จุด ไม่บันทึกลงบัญชี
+  function devSpecies() {
+    var s0 = $('dt-devsp'); if (s0.options.length || !rf.order.length) return;
+    var R0 = { common: 'ทั่วไป', uncommon: 'ไม่บ่อย', rare: 'หายาก' };
+    rf.order.forEach(function (sp) { var o = document.createElement('option'); o.value = sp.id; o.textContent = (sp.name_th || sp.id) + ' · ' + (R0[sp.rarity] || sp.rarity || ''); s0.appendChild(o); });
+  }
+  function devPreview(mode) {
+    var id = $('dt-devsp').value; if (!id) { devMsg('รอโหลดรายชื่อสายพันธุ์…'); return; }
+    var sp = rf.species[id] || {}, p = gps.last || { lat: 13.7563, lng: 100.5018 }, k = 'pv:' + mode + ':' + id, now = Date.now() + rf.offset;
+    dv.pv = dv.pv || {};
+    dv.pv[k] = { id: k, species: id, rarity: sp.rarity || 'common', mode: mode, lat: p.lat, lng: p.lng, opens_at: now, closes_at: now + 3600e3, attempts_left: 99, biome: 'g', preview: true };
+    devFold(true); rf.busy = false; selectRift(k); startCalm();
+    devMsg('ฉากตัวอย่าง: ' + (sp.name_th || id) + ' · ผลไม่บันทึกลงสมุด');
+  }
+  var DEV_PV = {
+    calm: function () { devPreview('calm'); },
+    dig: function () { devPreview('dig'); },
+    hatch: function () { var id = $('dt-devsp').value; if (id) hatched([{ species: id, km: 2, at: Date.now() }]); },
+    level: function () { var p = pg.p || { level: 1, xp: 0, title: '', prev: 0, next: 100 }; gotProgress({ level: p.level, xp: p.xp, title: p.title, prev: p.prev, next: p.next, up: [{ level: p.level + 1, title: p.title, items: { food_plant: 1, food_meat: 1 } }] }); },
+    demo: function () { if (window.DinoGames && DinoGames.practice) DinoGames.practice({ art: ART.sprite($('dt-devsp').value || 'minimocursor', 'alive') }); },
+    ar: function () {
+      if (!window.DinoAR) return; var id = $('dt-devsp').value, p = gps.last || { lat: 13.7563, lng: 100.5018 }, items = [];
+      // ไดโนเสาร์ตัวอย่างรอบตัว 4 ทิศ (ตัวที่เลือก + อีก 3 ตัว) · ไม่ต้องมีรอยแยกจริง
+      [id].concat(rf.order.slice(0, 3).map(function (x) { return x.id; })).forEach(function (sid, i) {
+        var a = i * Math.PI / 2, d = 12 + i * 6; items.push({ id: 'pv:' + i, kind: 'dino', species: sid, len: lenOf(sid), name: (rf.species[sid] || {}).name_th || sid, lat: p.lat + Math.cos(a) * d / 111320, lng: p.lng + Math.sin(a) * d / (111320 * Math.cos(p.lat * Math.PI / 180)), mood: i % 2 ? 'tame' : 'fierce', color: '#35f2ff' });
+      });
+      DinoAR.open({ fix: function () { return p; }, items: function () { return items; }, buddy: { id: id, len: lenOf(id) }, saver: sv.on });
+    }
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('#dt-dev [data-pv]'), function (b) { b.addEventListener('click', function () { devSpecies(); DEV_PV[b.getAttribute('data-pv')](); }); });
+  $('dt-devbtn').addEventListener('click', devSpecies);
   try { if (sessionStorage.getItem('dino_dev') === '1') setTimeout(function () { if (!$('dt-devbtn').hidden) devOn(); }, 3000); } catch (e) {}
 
   $('dt-rnav').addEventListener('click', function () { var r = rf.sel && byId(rf.sel); if (!r) return; openNav(nameOf(r), r.kind === 'tracks' ? r.tracks[r.tracks.length - 1] : r); });
