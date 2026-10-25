@@ -173,7 +173,8 @@ window.DinoMusic = (function () {
     // เสียงก้อง: impulse response สร้างเอง (สัญญาณรบกวนสเตอริโอค่อย ๆ จาง 1.8 วิ)
     var sr = ctx.sampleRate, n = Math.floor(sr * 1.8), ir = ctx.createBuffer(2, n, sr);
     for (var ch = 0; ch < 2; ch++) { var d = ir.getChannelData(ch); for (var i = 0; i < n; i++) { var k = i / n; d[i] = (Math.random() * 2 - 1) * Math.pow(1 - k, 3.2) * (i < sr * 0.012 ? i / (sr * 0.012) : 1); } }
-    E.verb = ctx.createConvolver(); E.verb.buffer = ir; var vo = ctx.createGain(); vo.gain.value = 0.55; E.verb.connect(vo); vo.connect(E.mix);
+    // แผนด่วน 25 ต.ค.: บางเครื่องโยน "ConvolverNode sample rate 48000 vs 32000" → ใช้อัตราของเครื่องเสมอ (unlock) และถ้ายังพัง = ไม่มีเสียงก้อง (เพลงยังเล่น)
+    E.verb = null; try { E.verb = ctx.createConvolver(); E.verb.buffer = ir; var vo = ctx.createGain(); vo.gain.value = 0.55; E.verb.connect(vo); vo.connect(E.mix); } catch (e) { E.verb = ctx.createGain(); E.verb.gain.value = 0; }
     // สัญญาณรบกวนชุดเดียวใช้ซ้ำทุกเสียงกลอง
     var nn = sr * 4; E.noise = ctx.createBuffer(1, nn, sr); var nd = E.noise.getChannelData(0); for (var j = 0; j < nn; j++) nd[j] = Math.random() * 2 - 1;
     E.state = 'off'; E.cueName = null; E.chain = null; E.pending = null; E.s = 0; E.loop = 0; E.next = 0; E.L = 0; E.target = 0; E.bpm = 100; E.hitN = 0; E.cur = null;
@@ -322,8 +323,8 @@ window.DinoMusic = (function () {
   function unlock() {
     if (!AC || !on) return;
     if (!ctx) {
-      // 32 kHz พอสำหรับดนตรีบนลำโพงมือถือ (เบาเครื่องกว่า 48 kHz ราว 1/3) · Safari รุ่นเก่าไม่รับตัวเลือก → ค่าเริ่มต้น
-      try { ctx = new AC({ sampleRate: 32000, latencyHint: 'balanced' }); } catch (e) { try { ctx = new AC(); } catch (x) { return; } }
+      // (เดิมขอ 32 kHz ให้เบาเครื่อง — เลิกแล้ว: บางเครื่องได้บัฟเฟอร์ 48 kHz ไม่ตรงบริบท ConvolverNode พัง) · latency 'playback' ประหยัดแบตกว่า (เบาเครื่องกว่า 48 kHz ราว 1/3) · Safari รุ่นเก่าไม่รับตัวเลือก → ค่าเริ่มต้น
+      try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { try { ctx = new AC(); } catch (x) { return; } }
       E = new Engine(ctx); E.target = E.L = lvl; E.setState(want, ctx.currentTime);
       if (ducked) E.master.gain.value = VOL * 0.35;
     }

@@ -15,6 +15,7 @@ import { type Env, HttpError } from './env';
 import { speciesAll } from './rifts';
 import { buy, checkout, shop, verify, webhook } from './shop';
 import { clientError, heat, isAdmin, seen, stats } from './stats';
+import { visit, visitors } from './visits';
 import { readAvatar, saveAvatar } from './avatar';
 import { claimClub, claimLeague, club, createClub, joinClub, league, leaveClub, weekOf } from './clubs';
 import { claimMedal, medalsOf, TIERS } from './medals';
@@ -28,8 +29,8 @@ export { Player } from './player';
 export { Raid } from './raid';
 export { Trade } from './trade';
 
-const VERSION = 'p11'; // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
-const CONSENT_VER = '2026-10-25'; // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
+const VERSION = 'p12'; // p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
+const CONSENT_VER = '2026-10-26'; // 2026-10-26: AR camera (stays on the phone), visitor counting without cookies, pioneer medal · // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
 
 function cors(env: Env, req: Request): Record<string, string> {
   const origin = req.headers.get('Origin') ?? '';
@@ -63,12 +64,22 @@ async function me(env: Env, req: Request) {
     env.DB.prepare('insert into players (id, created_at, last_seen_at) values (?, ?, ?) on conflict (id) do update set last_seen_at = excluded.last_seen_at').bind(u.id, now, now),
     ...seen(env, req, u.id), // DT-52: active today + one session
   ]);
-  const p = await env.DB.prepare('select id, created_at, name, age_band, consent_at, consent_ver, guardian, avatar from players where id = ?').bind(u.id).first<Record<string, unknown>>();
+  const p = await env.DB.prepare('select id, created_at, name, age_band, consent_at, consent_ver, guardian, avatar, pioneer from players where id = ?').bind(u.id).first<Record<string, unknown>>();
   const { pos } = await (await playerOf(env, u.id).fetch('https://player/pos')).json<{ pos: unknown }>();
   const avatar = readAvatar(p?.avatar); // P7: null until the tracker dresses their character (the page uses a default from the id)
   if (p) delete p.avatar;
   const sh = await shareOf(env, u.id);
   return { player: p, pos, avatar, share: { friends: sh.friends, near: sh.near }, consent: { needed: !p?.consent_at || p.consent_ver !== CONSENT_VER, version: CONSENT_VER }, admin: isAdmin(env, u.id), beta: await betaStatus(env, req, u.id) };
+}
+
+// DT-121: how many pioneer medals are left (the first page shows it — no login, cached a minute)
+let pioCache: { at: number; v: { cap: number; taken: number; left: number } } | null = null;
+async function pioneers(env: Env) {
+  if (pioCache && Date.now() - pioCache.at < 60_000) return pioCache.v;
+  const r = await env.DB.prepare("select (select count(*) from players where pioneer is not null) as taken, (select cast(value as integer) from config where key = 'pioneer_cap') as cap").first<{ taken: number; cap: number | null }>();
+  const cap = r?.cap ?? 1000, taken = r?.taken ?? 0, v = { cap, taken, left: Math.max(0, cap - taken) };
+  pioCache = { at: Date.now(), v };
+  return v;
 }
 
 // DT-40: consent (PDPA) before any position is taken — age band (no birthday), and a parent/guardian's agreement under 20
@@ -85,7 +96,12 @@ async function consent(env: Env, req: Request) {
   await env.DB.prepare('insert into players (id, created_at, last_seen_at) values (?, ?, ?) on conflict (id) do nothing').bind(u.id, now, now).run();
   await env.DB.prepare('update players set age_band = ?, guardian = ?, consent_at = ?, consent_ver = ? where id = ?').bind(band, band === '20p' ? 0 : 1, now, CONSENT_VER, u.id).run();
   consented.set(u.id, Date.now());
-  return { ok: true, age_band: band, consent_at: now, version: CONSENT_VER };
+  // แผนด่วน (DT-121): the first PIONEER_CAP trackers to agree get the pioneer medal (not sold, no effect on play) — numbered in order
+  await env.DB.prepare('update players set pioneer = (select coalesce(max(pioneer), 0) + 1 from players) where id = ? and pioneer is null and (select count(*) from players where pioneer is not null) < (select cast(value as integer) from config where key = \'pioneer_cap\')')
+    .bind(u.id).run().catch(() => {});
+  const pio = await env.DB.prepare('select pioneer from players where id = ?').bind(u.id).first<{ pioneer: number | null }>();
+  pioCache = null;
+  return { ok: true, age_band: band, consent_at: now, version: CONSENT_VER, pioneer: pio?.pioneer ?? null };
 }
 async function hasConsent(env: Env, id: string): Promise<boolean> {
   const t = consented.get(id);
@@ -134,7 +150,7 @@ async function wipe(env: Env, req: Request) {
 // and runs calming attempts (DT-22/23). The Worker only checks the login and passes the JSON on.
 async function relay(env: Env, req: Request, path: string): Promise<Response> {
   const u = await gameUser(env, req);
-  if (req.method === 'GET') return playerOf(env, u.id).fetch('https://player' + path);
+  if (req.method === 'GET') return playerOf(env, u.id).fetch('https://player' + path, { headers: { 'x-player': u.id } });
   let body: string;
   try { body = JSON.stringify(await req.json()); } catch { throw new HttpError(400, 'bad_json'); }
   return playerOf(env, u.id).fetch('https://player' + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-player': u.id } });
@@ -165,6 +181,13 @@ export default {
       if (req.method === 'GET' && url.pathname === '/v1/species') return out(env, req, await species(env), 200, 'public, max-age=600');
       if (req.method === 'GET' && url.pathname === '/v1/dex') return out(env, req, await dex(env, req));
       if (req.method === 'POST' && url.pathname === '/v1/me/consent') return out(env, req, await consent(env, req));
+      // แผนด่วน 1,000 ผู้เล่น: pioneer medals left · visitors before sign-in (no login, no cookie) · the admin view of them
+      if (req.method === 'GET' && url.pathname === '/v1/pioneers') return out(env, req, await pioneers(env), 200, 'public, max-age=60');
+      if (req.method === 'POST' && url.pathname === '/v1/visit') return out(env, req, await visit(env, req));
+      if (req.method === 'GET' && url.pathname === '/v1/admin/visitors') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await visitors(env, url));
+      }
       if (req.method === 'POST' && url.pathname === '/v1/me/delete') return out(env, req, await wipe(env, req));
       // P5 (DT-50…53)
       if (req.method === 'POST' && url.pathname === '/v1/stripe/webhook') return out(env, req, await webhook(env, req));

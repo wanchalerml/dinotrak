@@ -42,7 +42,7 @@
 </head>
 <body>
 <main class="st">
-  <h1>DinoTrak · ตัวเลข</h1>
+  <h1>AaiixZ : DinoTrak · ตัวเลข</h1>
   <p class="dt-dim" id="st-range">กำลังโหลด…</p>
   <p class="dt-msg" id="st-msg" role="status"></p>
   <div id="st-body" hidden>
@@ -76,6 +76,15 @@
     <h2>Cloudflare ของเกม (วันตามเวลา UTC)</h2>
     <div class="wrap"><table id="st-usage"><thead><tr><th>วัน</th><th>คำขอ Worker</th><th>คำขอ Durable Objects</th><th>DO GB-s</th><th>D1 อ่าน (แถว)</th><th>D1 เขียน (แถว)</th><th>หมายเหตุ</th></tr></thead><tbody></tbody></table></div>
     <p class="note" id="st-costnote"></p>
+    <h2>ผู้เข้าชม (ก่อนเข้าสู่ระบบ) <span class="note" id="st-vnote"></span></h2>
+    <div class="brow"><label>ช่วง <select id="st-vdays"><option value="1">วันนี้</option><option value="3">3 วัน</option><option value="7" selected>7 วัน</option><option value="30">30 วัน</option></select></label><label><input type="checkbox" id="st-vhours"> รายชั่วโมง 72 ชม.</label></div>
+    <div class="wrap"><table id="st-vsrc"><thead><tr><th>แหล่ง (utm_source)</th><th>ผู้เข้าชม</th><th>เปิดหน้า</th><th>กดเริ่ม</th><th>เข้าสู่ระบบ</th><th>ยินยอม</th><th>จบการสอน</th></tr></thead><tbody></tbody></table></div>
+    <div class="wrap"><table id="st-vday"><thead><tr><th>วัน</th><th>ผู้เข้าชม</th><th>เปิดหน้า</th><th>กดเริ่ม</th><th>เข้าสู่ระบบ</th><th>ยินยอม</th><th>จบการสอน</th></tr></thead><tbody></tbody></table></div>
+    <div class="wrap"><table id="st-vdev"><thead><tr><th>เครื่อง</th><th>ผู้เข้าชม</th><th>เข้าสู่ระบบได้</th></tr></thead><tbody></tbody></table></div>
+    <div class="wrap"><table id="st-vapp"><thead><tr><th>เปิดจาก (เบราว์เซอร์ในแอป)</th><th>ผู้เข้าชม</th><th>เข้าสู่ระบบได้</th></tr></thead><tbody></tbody></table></div>
+    <div class="wrap"><table id="st-vcamp"><thead><tr><th>แหล่ง</th><th>แคมเปญ</th><th>เว็บที่ส่งมา</th><th>ผู้เข้าชม</th></tr></thead><tbody></tbody></table></div>
+    <div class="wrap" id="st-vhourwrap" hidden><table id="st-vhour"><thead><tr><th>ชั่วโมง (เวลาไทย)</th><th>ผู้เข้าชม</th><th>กดเริ่ม</th><th>เข้าสู่ระบบ</th><th>แหล่งที่มีตั้งแต่ 3 คน</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">ไม่ใช้คุกกี้ ไม่เก็บ IP: นับคนไม่ซ้ำต่อวันด้วยรหัสที่คำนวณจาก IP + เบราว์เซอร์ + ค่าสุ่มของวันนั้น (ทิ้งวันถัดไป จึงตามคนข้ามวันไม่ได้) · กลุ่มที่มีไม่ถึง 3 คนรวมเป็น "อื่น ๆ" · กลับมาวันถัดไปดูได้ในตาราง "มาจากไหน → อยู่ต่อไหม" (นับจากผู้เล่นที่สมัคร)</p>
     <h2>มาจากไหน → อยู่ต่อไหม (ผู้เล่นใหม่ในช่วงนี้)</h2>
     <div class="wrap"><table id="st-sources"><thead><tr><th>แหล่ง</th><th>สมัคร</th><th>ยินยอม</th><th>จบการสอน</th><th>กลับมาวันถัดไป</th><th>กลับมาวันที่ 7</th></tr></thead><tbody></tbody></table></div>
     <h2>การสอนเล่น: หยุดที่ขั้นไหน</h2>
@@ -87,7 +96,7 @@
   </div>
   <p class="note"><a href="/">← กลับไปหน้าเกม</a></p>
 </main>
-<script src="/gauth.js?v=79f98acf"></script>
-<script src="/stats.js?v=e5f40470"></script>
+<script src="/gauth.js?v=91cfe6ad"></script>
+<script src="/stats.js?v=79b685a0"></script>
 </body>
 </html>

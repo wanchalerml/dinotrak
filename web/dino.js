@@ -42,8 +42,26 @@
     sentErr[m] = 1; nErr++;
     try { fetch(API + '/v1/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: SID, app: APP, msg: m, src: src || '' }), keepalive: true }).catch(function () {}); } catch (e) {}
   }
-  window.addEventListener('error', function (e) { if (e && e.message) report(e.message, (e.filename || '') + ':' + (e.lineno || 0)); });
+  // "Script error." = สคริปต์ข้ามโดเมนที่ไม่ใช่ของเกม (ปุ่ม Google / แอปแชทฉีดโค้ดเอง) เบราว์เซอร์ซ่อนรายละเอียด → ส่งพร้อมบอกว่าเปิดในแอปไหน (หน้าตัวเลขไม่นับเป็นข้อผิดพลาดของเกม)
+  window.addEventListener('error', function (e) { if (!e || !e.message) return; var x = /^Script error\.?$/.test(e.message) && !e.filename; report(x ? 'Script error. (' + ((navigator.userAgent.match(/FBAN|FBAV|Instagram|Line\/|TikTok|MicroMessenger|GSA/) || ['browser'])[0]) + ')' : e.message, x ? '' : (e.filename || '') + ':' + (e.lineno || 0)); });
   window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report('unhandled: ' + (r && (r.message || r.code) || String(r))); });
+
+  // แผนด่วน 25 ต.ค. ผู้เข้าชมก่อนเข้าสู่ระบบ (หน้าตัวเลข): เปิดหน้า → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · แต่ละขั้นส่งครั้งเดียวต่อวัน
+  // ไม่มีคุกกี้ ไม่มีรหัสผู้เล่น · เซิร์ฟเวอร์นับคนไม่ซ้ำด้วย hash (IP + เบราว์เซอร์ + เกลือรายวันที่ทิ้งทุกวัน) ไม่เก็บ IP
+  var V0 = (function () {
+    var o = {}; try {
+      var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname;
+      var r = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : ''; if (r && r !== location.hostname) o.refdom = r;
+    } catch (e) {} return o;
+  })();
+  window.DT_TRACK = function (step) {
+    if (TEST && !/[?&]track=1/.test(location.search)) return;
+    var day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), k = 'dino_v_' + step;
+    try { if (localStorage.getItem(k) === day) return; localStorage.setItem(k, day); } catch (e) {}
+    var b = { step: step }; Object.keys(V0).forEach(function (x) { b[x] = V0[x]; });
+    try { fetch(API + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), keepalive: true }).catch(function () {}); } catch (e) {}
+  };
+  DT_TRACK('open');
 
   var sb = null;
   try { sb = window.DTAuth.client(API); } catch (e) { sb = null; } // gauth.js: Google ตรง ไม่ใช้ Supabase (หน้าตาเหมือน supabase.auth)
@@ -84,8 +102,19 @@
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: ให้ไปเปิดใน Chrome/Safari ก่อน (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
-    if (window.DTAuth) window.DTAuth.mount(b, { onStart: function () { msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    if (window.DTAuth) window.DTAuth.mount(b, { onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    pioneersLeft();
+    // ย้ายโดเมนหลักเป็น dinotrak.com (Kelvin 25 ต.ค. 23:09): ล็อกอินเก็บแยกตามโดเมน → คนที่เคยเล่นที่ .app ต้องเข้าสู่ระบบใหม่ 1 ครั้ง (บัญชี Google เดิม = ผู้เล่นเดิม)
+    $('dt-moved').hidden = !/(^|\.)dinotrak\.com$/.test(location.hostname) || Date.now() > Date.parse('2026-12-31T17:00:00Z');
   }
+  // DT-121 เหรียญแทร็กเกอร์ผู้บุกเบิก: 1,000 คนแรกที่ยินยอม (ไม่ขาย ไม่มีผลต่อการเล่น) · ตัวนับที่เหลือบนหน้าแรก
+  function pioneersLeft() {
+    api('/v1/pioneers').then(function (j) {
+      var e = $('dt-pioleft'); e.hidden = false;
+      e.textContent = j.left > 0 ? '🏅 เหรียญ "แทร็กเกอร์ผู้บุกเบิก" เหลืออีก ' + j.left.toLocaleString('th-TH') + ' จาก ' + j.cap.toLocaleString('th-TH') + ' เหรียญ · ให้ ' + j.cap.toLocaleString('th-TH') + ' คนแรกที่เริ่มเล่น' : '🏅 เหรียญผู้บุกเบิกครบ ' + j.cap.toLocaleString('th-TH') + ' คนแล้ว ขอบคุณทุกคน!';
+    }).catch(function () {});
+  }
+  function pioBadge(n) { var b = $('dt-piobadge'); b.hidden = !n; if (n) { b.textContent = '🏅 ผู้บุกเบิก #' + n; b.title = 'แทร็กเกอร์ผู้บุกเบิก 1,000 คนแรก'; } }
   // เปิดจากเบราว์เซอร์ในแอปแชท (Messenger/Facebook/IG/LINE/TikTok หรือ Android WebView) → ปุ่มเปิดใน Chrome / Safari + คัดลอกลิงก์
   var IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|\bLine\/|TikTok|musical_ly|BytedanceWebview|; wv\)/i.test(navigator.userAgent) && !window.rrevApp;
   function inApp() { return IN_APP && !/[?&]gis=1/.test(location.search); }
@@ -106,7 +135,7 @@
       if (j.beta && !j.beta.access) { msg(''); showBeta(j.beta, session, j.player); return; } // P9: ทดสอบแบบปิด ยังไม่มีสิทธิ์
       $('dt-beta').hidden = true;
       loggedIn = true; $('dt-login').hidden = true; $('dt-player').hidden = false;
-      $('dt-pid').textContent = String(j.player.id).slice(0, 8);
+      $('dt-pid').textContent = String(j.player.id).slice(0, 8); pioBadge(j.player.pioneer); DT_TRACK('login');
       w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
       pg.band = j.player.age_band || null; nb.share = j.share || { friends: false, near: false }; shareUI(); nbStart(); // P9 (DT-98/99)
       $('dt-since').textContent = new Date(j.player.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -174,7 +203,7 @@
   var dist = function (a, b) { var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2); return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h))); };
   function onFix(p) {
     var f = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) };
-    gps.last = f; $('dt-gpsfixrow').hidden = true;
+    gps.last = f; $('dt-gpsfixrow').hidden = true; try { localStorage.setItem('dino_gps_ok', '1'); } catch (e) {}
     var q = f.acc <= 20 ? ['ดี', 'ok'] : f.acc <= 60 ? ['พอใช้', 'warn'] : ['อ่อน', 'err'];
     stat('dt-gps', q[0] + ' (±' + f.acc + ' ม.)', q[1]);
     drawMe(f);
@@ -244,6 +273,14 @@
         stat('dt-pos', 'ส่งตำแหน่งไม่สำเร็จ จะลองใหม่', 'err'); gps.sentFix = null;
       });
   }
+  // แผนด่วน 25 ต.ค.: ไม่ขอ GPS ทันทีที่เปิดหน้า (คนใหม่หลุดตรงนี้) — เริ่มเองเฉพาะเครื่องที่เคยอนุญาตแล้ว ไม่งั้นรอผู้เล่นกด "📍 เปิด GPS"
+  function gpsAuto() {
+    var known = false; try { known = localStorage.getItem('dino_gps_ok') === '1'; } catch (e) {}
+    if (known) { startGps(); return; }
+    stat('dt-gps', 'ยังไม่เปิด — กด "📍 เปิด GPS"', 'warn');
+    if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: 'geolocation' }).then(function (p) { if (p.state === 'granted' || p.state === 'denied') startGps(); }).catch(function () {}); // ถูกปิดไว้ = เริ่มเลยเพื่อขึ้นวิธีเปิด
+  }
+  function gpsAsk() { stat('dt-gps', 'กำลังขอตำแหน่ง…', 'warn'); startGps(); }
   function startGps() {
     if (!navigator.geolocation) { stat('dt-gps', 'อุปกรณ์ไม่มี GPS', 'err'); return; }
     if (gps.watch != null) return;
@@ -363,7 +400,7 @@
   var keyOf = function (r) { return r.kind === 'tracks' ? 't:' + r.track : r.id; };
   var byId = function (k) { return rf.list.filter(function (r) { return keyOf(r) === k; })[0]; };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  var nameOf = function (r) { var sp = rf.species[r.species] || {}; return r.kind === 'tracks' ? 'รอยเท้าตัวหายาก' : (r.wide ? '⭐ ' : '') + (r.mode === 'dig' ? 'ฟอสซิล ' : '') + (sp.name_th || r.species); };
+  var nameOf = function (r) { var sp = rf.species[r.species] || {}; return r.kind === 'tracks' ? 'รอยเท้าตัวหายาก' : (r.tutorial ? '🎓 ตัวแรกของคุณ: ' : '') + (r.wide ? '⭐ ' : '') + (r.mode === 'dig' ? 'ฟอสซิล ' : '') + (sp.name_th || r.species); };
 
   function loadSpecies() {
     if (rf.order.length) return Promise.resolve();
@@ -900,7 +937,8 @@
   $('dt-consentok').addEventListener('click', function () {
     $('dt-consentok').disabled = true; $('dt-consenterr').textContent = '';
     token().then(function (t) { return api('/v1/me/consent', t, { age_band: cs.age, guardian: cs.age !== '20p' ? $('dt-guardian').checked : false, version: CONSENT_VER }); })
-      .then(function () { consentOk = true; pg.band = cs.age; shareUI(); $('dt-consent').close(); stat('dt-pos', 'รอสัญญาณ GPS', ''); if (gps.last) sendPos(gps.last, true); refreshMissions(); refreshProgress(); })
+      .then(function (r) { consentOk = true; pg.band = cs.age; DT_TRACK('consent');
+        if (r && r.pioneer) { pioBadge(r.pioneer); setTimeout(function () { FX.celebrate(null, '🏅'); FX.banner('🏅 แทร็กเกอร์ผู้บุกเบิก #' + r.pioneer, 'เหรียญของ 1,000 คนแรก · อยู่ในการ์ดผู้เล่นตลอดไป', '#ffc94d', 2600); }, 400); } shareUI(); $('dt-consent').close(); stat('dt-pos', 'รอสัญญาณ GPS', ''); if (gps.last) sendPos(gps.last, true); refreshMissions(); refreshProgress(); })
       .catch(function (e) { $('dt-consenterr').textContent = e.code === 'guardian_required' ? 'ผู้เล่นอายุต่ำกว่า 20 ปีต้องให้ผู้ปกครองยินยอม' : calmErr(e); consentState(); });
   });
 
@@ -1973,7 +2011,9 @@
     try {
       var u = new URL(location.href), q = u.searchParams, ref = (q.get('ref') || '').toUpperCase(), src = {};
       ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) { if (q.get(k)) src[k.slice(4)] = q.get(k); });
-      if (/^[A-Z2-9]{8}$/.test(ref)) { keep.set('dino_ref', ref); if (!src.source) src.source = 'friend'; }
+      if (/^[A-Z2-9]{8}$/.test(ref)) { keep.set('dino_ref', ref); if (!src.source) src.source = 'ref'; }
+      // ไม่มี utm: เดาจากแอปแชทที่เปิดอยู่ หรือเว็บที่ส่งมา (แผนด่วน "/stats แยกแหล่งที่มา")
+      if (!src.source) { var ua = navigator.userAgent, rd = V0.refdom || ''; var g = /\bLine\//.test(ua) || /line\.me/.test(rd) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/.test(ua) || /facebook\.com|fb\.com/.test(rd) ? 'facebook' : /Instagram/.test(ua) || /instagram/.test(rd) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) || /tiktok/.test(rd) ? 'tiktok' : /youtube|youtu\.be/.test(rd) ? 'youtube' : /google\.|bing\./.test(rd) ? 'search' : ''; if (g) { src.source = g; src.medium = 'auto'; } }
       if (Object.keys(src).length && !keep.get('dino_src')) keep.set('dino_src', JSON.stringify(src));
       if (q.has('ref') || q.has('utm_source')) { ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(function (k) { q.delete(k); }); history.replaceState(null, '', u.pathname + (q.toString() ? '?' + q : '') + u.hash); }
     } catch (e) {}
@@ -2027,20 +2067,21 @@
     }).catch(function (e) { b.disabled = false; msg(CALM_ERR[e.code] || 'เช็กอินไม่สำเร็จ ลองใหม่อีกครั้ง', true); refreshProgress(); });
   });
   // DT-82 ลิงก์ชวนเพื่อน (แชร์ / LINE / คัดลอก) · รางวัลเมื่อเพื่อนถึงเลเวล 3
-  var INV_TEXT = 'มาเล่น DinoTrak เกมเดินตามรอยไดโนเสาร์บนแผนที่จริงกัน (อยู่ระหว่างทดสอบ) กดลิงก์นี้แล้วเราเป็นเพื่อนกันทันที ';
+  var INV_TEXT = 'มาเล่น AaiixZ : DinoTrak เกมเดินตามรอยไดโนเสาร์บนแผนที่จริงกัน (อยู่ระหว่างทดสอบ) 1,000 คนแรกได้เหรียญผู้บุกเบิก กดลิงก์นี้แล้วเราเป็นเพื่อนกันทันที ';
   // ลิงก์ชวนเพื่อนใช้โดเมนเกม (Kelvin 24 ต.ค. "www.dinotrak.com และ www.dinotrak.app ใช้งานได้แล้ว"): dinotrak.com ส่งต่อไป rrevx.com/dino/ พร้อม ?ref= (ตรวจแล้ว)
-  function inviteLink() { return 'https://dinotrak.com/?ref=' + ((pg.p && pg.p.invite.code) || '') + '&utm_source=friend&utm_medium=invite'; }
+  // แผนด่วน 25 ต.ค.: ลิงก์ชวนไปโดเมนหลัก dinotrak.com (Kelvin 25 ต.ค. 23:09 · ส่งต่อคง path/query) · utm_source=ref (หน้าตัวเลขแยกแหล่ง) · utm_content = ช่องทางที่แชร์
+  function inviteLink(via) { return 'https://dinotrak.com/?ref=' + ((pg.p && pg.p.invite.code) || '') + '&utm_source=ref&utm_medium=invite&utm_campaign=pioneer' + (via ? '&utm_content=' + via : ''); }
   function renderInvite(inv) {
     var box = $('dt-invite'); box.hidden = !inv || pg.kids; if (box.hidden) return;
-    $('dt-invline').href = 'https://line.me/R/share?text=' + encodeURIComponent(INV_TEXT + inviteLink());
+    $('dt-invline').href = 'https://line.me/R/share?text=' + encodeURIComponent(INV_TEXT + inviteLink('line'));
     var ol = $('dt-invlist'); ol.textContent = '';
     inv.list.forEach(function (x) { var li = el('li'); li.appendChild(el('span', '', x.name + ' · เลเวล ' + x.level)); li.appendChild(el('b', x.rewarded ? 'ok' : '', x.rewarded ? '✓ ได้รางวัลแล้ว' : 'รอถึงเลเวล ' + inv.rules.level)); ol.appendChild(li); });
     var bt = pg.beta && pg.beta.mode === 'closed' && pg.beta.friend_invites_left != null ? 'ช่วงทดสอบแบบปิด: ลิงก์ของคุณพาเพื่อนเข้าทดสอบได้อีก ' + pg.beta.friend_invites_left + ' คน · ' : '';
     $('dt-invnote').textContent = bt + (inv.list.length ? 'ชวนแล้ว ' + inv.list.length + ' คน · ' : '') + 'ได้รางวัลสูงสุด ' + inv.rules.max + ' คน · ลิงก์มีแค่รหัสเพื่อนของคุณ ไม่มีข้อมูลอื่น';
   }
   function copyText(t, ok, where) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $(where || 'dt-socialmsg').textContent = ok; }).catch(function () { $(where || 'dt-socialmsg').textContent = t; }); }
-  $('dt-invshare').addEventListener('click', function () { if (navigator.share) navigator.share({ title: 'DinoTrak', text: INV_TEXT, url: inviteLink() }).catch(function () {}); else copyText(INV_TEXT + inviteLink(), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
-  $('dt-invcopy').addEventListener('click', function () { copyText(INV_TEXT + inviteLink(), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
+  $('dt-invshare').addEventListener('click', function () { if (navigator.share) navigator.share({ title: 'AaiixZ : DinoTrak', text: INV_TEXT, url: inviteLink('share') }).catch(function () {}); else copyText(INV_TEXT + inviteLink(), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
+  $('dt-invcopy').addEventListener('click', function () { copyText(INV_TEXT + inviteLink('copy'), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
   function afterLogin(j) {
     var ref = keep.get('dino_ref');
     if (ref && j.invite && j.invite.can_claim && ref !== j.invite.code) {
@@ -2087,25 +2128,29 @@
   }
   $('dt-sharecard').addEventListener('click', shareCard);
   // DT-85 สอนเล่น 5 ขั้น (เซิร์ฟเวอร์จำ เดินหน้าอย่างเดียว) · ไฮไลต์ปุ่มที่ต้องกด
+  // แผนด่วน 25 ต.ค. "การสอนจบได้ใน 1 นาที": 4 ขั้น (เซิร์ฟเวอร์ยังนับถึง 5 — ขั้นสุดท้ายส่ง 5 เลย) · ตัวแรกเกิดข้างตัว (เซิร์ฟเวอร์ tutRift)
+  // ไม่ต้องเดิน สงบ 15 วิ · สแกนร่องรอยไม่อยู่ในการสอนแล้ว (บางที่ไม่มีร่องรอยใกล้ ๆ = จบไม่ได้) · ยังไม่เปิด GPS = ปุ่มเปิด GPS + เล่นตัวอย่าง
   var TUT = [null,
-    ['เปิด GPS ให้เกมรู้ตำแหน่ง (กด "อนุญาต" เมื่อถาม) รอจน "บันทึกรอย ✓"', '#dt-gps'],
-    ['แตะตัวที่ใกล้ที่สุดในรายการ "ไดโนเสาร์ใกล้คุณ"', '#dt-riftlist button'],
-    ['เดินเข้าไปไม่เกิน 40 ม. กด "สงบสัตว์" แล้วแตะหัวใจตามจังหวะ (พลาด = มันอาละวาด)', '#dt-calmbtn'],
-    ['เปิดสมุดแทร็กเกอร์ 📖 ดูตัวที่คุณบันทึก (ลูบหัวได้!)', '#dt-dexbtn'],
-    ['สแกนร่องรอยโบราณใกล้ ๆ (วัด สวน พิพิธภัณฑ์) รับไอเทม', '#dt-tracelist .scan']];
+    ['เปิด GPS ให้เกมรู้ตำแหน่ง แล้วไดโนเสาร์ตัวแรกจะโผล่ข้างตัวคุณ', '#dt-coachgps'],
+    ['ไดโนเสาร์ตัวแรกโผล่ข้างตัวคุณแล้ว! แตะมันในรายการ "ไดโนเสาร์ใกล้คุณ"', '#dt-riftlist button'],
+    ['กด "สงบสัตว์" แล้วแตะหัวใจตามจังหวะ 15 วิ (ตัวแรกง่าย ไม่ต้องเดิน)', '#dt-calmbtn'],
+    ['เปิดสมุดแทร็กเกอร์ 📖 ดูตัวที่คุณบันทึก แล้วรับของขวัญจบการสอน', '#dt-dexbtn']];
   function coach() {
-    var on = loggedIn && consentOk && pg.tut < 5, c = $('dt-coach');
+    var on = loggedIn && consentOk && pg.tut < 4, c = $('dt-coach');
     Array.prototype.forEach.call(document.querySelectorAll('.coach-hl'), function (x) { x.classList.remove('coach-hl'); });
     c.hidden = !on; if (!on) return;
-    var s = TUT[pg.tut + 1]; $('dt-coachstep').textContent = 'สอนเล่น ' + (pg.tut + 1) + '/5'; $('dt-coachtext').textContent = s[0];
+    var s = TUT[pg.tut + 1]; $('dt-coachstep').textContent = 'สอนเล่น ' + (pg.tut + 1) + '/4'; $('dt-coachtext').textContent = s[0];
+    $('dt-coachbtns').hidden = !(pg.tut === 0 && !gps.last);
     var pic = $('dt-coachpic'); if (ART.is3d && ART.is3d() && pic.getAttribute('data-3d') !== '1') { pic.innerHTML = ART.sprite('minimocursor', 'alive'); pic.setAttribute('data-3d', '1'); }
     var t = document.querySelector(s[1]); if (t) t.classList.add('coach-hl');
   }
   function tutDone(step) {
-    if (!loggedIn || pg.tut !== step - 1) return;
+    if (step === 4) step = 5; // ขั้นสุดท้าย (เปิดสมุด) = จบการสอนเลย
+    if (!loggedIn || !(pg.tut === step - 1 || (step === 5 && pg.tut === 3))) return;
     pg.tut = step; coach();
     token().then(function (t) { return api('/v1/tutorial', t, { step: step }); }).then(function (j) {
       pg.tut = j.tutorial; coach();
+      if (j.tutorial >= 5) DT_TRACK('tutorial');
       if (j.gift) { FX.celebrate($('dt-coach'), '🎓'); msg('จบการสอนแล้ว! ได้ ' + grantText(j.gift) + ' 🎉'); if (j.inv) bag.inv = j.inv; if (typeof j.gems === 'number') setGems(j.gems); }
     }).catch(function () {});
   }
@@ -2113,7 +2158,18 @@
     if (!confirm('ข้ามการสอน? จะไม่ได้ของขวัญจบการสอน')) return;
     pg.tut = 9; coach(); token().then(function (t) { return api('/v1/tutorial', t, { step: 9 }); }).catch(function () {});
   });
-  setInterval(function () { if (pg.tut < 5 && !$('dt-coach').hidden) coach(); }, 3000); // ปุ่มเป้าหมายอาจเพิ่งโผล่ (รายการใหม่)
+  $('dt-coachgps').addEventListener('click', function () { gpsAsk(); });
+  $('dt-coachdemo').addEventListener('click', function () { demo(); });
+  $('dt-demo').addEventListener('click', function () { demo(); });
+  // เล่นตัวอย่าง (ไม่ต้องสมัคร/เปิด GPS) → ชนะแล้วชวนเข้าสู่ระบบหรือเปิด GPS
+  function demo() {
+    if (!window.DinoGames || !DinoGames.practice) return;
+    DT_TRACK('start');
+    var o = { art: ART.sprite('minimocursor', 'alive') };
+    o.then = function (win) { if (!win) return; setTimeout(function () { DinoGames.close(); if (!loggedIn) { msg('ชอบไหม? เข้าสู่ระบบด้วย Google แล้วไปตามหาตัวจริงรอบตัวคุณ'); var g = $('dt-google'); if (g) { g.classList.add('coach-hl'); g.focus(); } } else if (!gps.last) gpsAsk(); }, 1600); };
+    DinoGames.practice(o).then(o.then);
+  }
+  setInterval(function () { if (pg.tut < 4 && !$('dt-coach').hidden) coach(); }, 3000); // ปุ่มเป้าหมายอาจเพิ่งโผล่ (รายการใหม่)
   // DT-86 แจ้งปัญหา/ไอเดีย พร้อมข้อมูลเครื่อง (ไม่มีพิกัด)
   var fbKind = 'bug';
   $('dt-fbbtn').addEventListener('click', function () { $('dt-fbmsg').textContent = ''; if (!$('dt-fb').open) $('dt-fb').showModal(); });
@@ -2189,6 +2245,7 @@
     sb.auth.getSession().then(function (r) { var s = r.data && r.data.session; if (s) showPlayer(s); else showLogin(); });
   }
   $('dt-retry').addEventListener('click', start);
-  start(); startGps(); startMap(); setTimeout(look3d, 1200);
+  setTimeout(function () { var sp = $('dt-splash'); if (sp) { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 700); } }, TEST ? 0 : 1400); // หน้าโหลด AaiixZ
+  start(); gpsAuto(); startMap(); setTimeout(look3d, 1200);
   if (sb) sb.auth.onAuthStateChange(function (ev, s) { if (ev === 'SIGNED_IN' && s) showPlayer(s); if (ev === 'SIGNED_OUT') showLogin(); });
 })();

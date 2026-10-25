@@ -22,6 +22,8 @@
     $('st-tiles').textContent = '';
     tile('เล่นวันนี้', n(today.dau));
     tile('เล่นใน 7 วัน', n(T.wau));
+    // Kelvin 25 ต.ค.: ร้านค้าบนเว็บเปิดให้ทุกคนเมื่อผู้เล่นใน 7 วันล่าสุดครบ 1,000 คน (จนกว่านั้น shop_open = admin)
+    if (j.shop) tile('ร้านค้าเปิดเมื่อเล่นใน 7 วันครบ ' + n(j.shop.target) + ' · ตอนนี้ ' + (j.shop.open === '1' ? 'เปิดทุกคน' : j.shop.open === 'admin' ? 'เฉพาะแอดมิน' : 'ปิด'), n(j.shop.wau) + ' / ' + n(j.shop.target) + (j.shop.wau >= j.shop.target ? ' ✓ ถึงเกณฑ์' : ''), j.shop.wau >= j.shop.target ? 'ok' : '');
     tile('เล่นใน 30 วัน', n(T.mau));
     tile('กลับมาวันถัดไป (D1)', pct(T.d1));
     tile('กลับมาวันที่ 7 (D7) · เป้า ' + pct(tg.d7, 0), pct(T.d7), T.d7 == null ? '' : T.d7 >= tg.d7 ? 'ok' : 'bad');
@@ -53,14 +55,33 @@
     if (!(j.errors || []).length) { var tr2 = document.createElement('tr'); cell(tr2, 'ไม่มีข้อผิดพลาดในช่วงนี้', true); eb.appendChild(tr2); }
     // P8 (DT-84/85/86): แหล่งที่มา · การสอนเล่น · แจ้งปัญหา
     var sbody = $('st-sources').tBodies[0]; sbody.textContent = '';
-    (j.sources || []).forEach(function (x) { var tr = document.createElement('tr'); var r = function (k) { return x.n ? n(x[k]) + ' (' + pct(x[k] / x.n, 0) + ')' : '—'; }; cell(tr, x.source); cell(tr, n(x.n)); cell(tr, r('consented')); cell(tr, r('tut_done')); cell(tr, r('d1')); cell(tr, r('d7')); sbody.appendChild(tr); });
-    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่เปิดรอยแยก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสมุด', 4: 'หยุดที่สแกนร่องรอย', 5: 'จบการสอน', 9: 'ข้าม' };
+    (j.sources || []).forEach(function (x) { var tr = document.createElement('tr'); var r = function (k) { return x.n ? n(x[k]) + ' (' + pct(x[k] / x.n, 0) + ')' : '—'; }; cell(tr, SRC[x.source] || x.source); cell(tr, n(x.n)); cell(tr, r('consented')); cell(tr, r('tut_done')); cell(tr, r('d1')); cell(tr, r('d7')); sbody.appendChild(tr); });
+    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสมุด', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
     var tb = $('st-tut').tBodies[0]; tb.textContent = '';
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
     $('st-body').hidden = false;
-    loadFeedback(); loadBeta(); loadHeat();
+    loadFeedback(); loadBeta(); loadHeat(); loadVisitors();
   }
+  // แผนด่วน 25 ต.ค. ผู้เข้าชม: แหล่ง → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · เครื่อง · แอปแชท · รายชั่วโมง
+  var SRC = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
+  function loadVisitors() {
+    var hrs = $('st-vhours').checked;
+    fetch(API + '/v1/admin/visitors?days=' + $('st-vdays').value + (hrs ? '&hours=72' : ''), { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
+      var f = function (x, k) { return x.visitors ? n(x[k]) + ' (' + pct(x[k] / x.visitors, 0) + ')' : '—'; };
+      var fill = function (id, rows, cols) { var b = $(id).tBodies[0]; b.textContent = ''; (rows || []).forEach(function (x) { var tr = document.createElement('tr'); cols.forEach(function (c) { cell(tr, typeof c === 'function' ? c(x) : x[c] == null ? '' : x[c]); }); b.appendChild(tr); }); if (!(rows || []).length) { var tr = document.createElement('tr'); cell(tr, 'ยังไม่มีข้อมูล', true); b.appendChild(tr); } };
+      var fun = [function (x) { return n(x.visitors); }, function (x) { return n(x.opens); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }, function (x) { return f(x, 'tutorial'); }];
+      fill('st-vsrc', j.sources, [function (x) { return SRC[x.source] || x.source; }].concat(fun));
+      fill('st-vday', j.days, ['day'].concat(fun));
+      fill('st-vdev', j.devices, [function (x) { return x.device + (x.os ? ' · ' + x.os : ''); }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'signed_in'); }]);
+      fill('st-vapp', j.apps, [function (x) { return x.app === 'browser' ? 'เบราว์เซอร์ปกติ' : SRC[x.app] || x.app; }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'signed_in'); }]);
+      fill('st-vcamp', j.campaigns, [function (x) { return SRC[x.source] || x.source; }, 'campaign', 'refdom', function (x) { return n(x.visitors); }]);
+      $('st-vhourwrap').hidden = !hrs;
+      if (hrs) fill('st-vhour', j.hours, [function (x) { return x.day + ' ' + String(x.hour).padStart(2, '0') + ':00'; }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return Object.keys(x.sources || {}).map(function (k) { return (SRC[k] || k) + ' ' + x.sources[k]; }).join(' · '); }]);
+      $('st-vnote').textContent = j.from + ' ถึง ' + j.to;
+    }).catch(function () { $('st-vnote').textContent = 'โหลดไม่ได้'; });
+  }
+  $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
   var TOK = null, KIND = { bug: '🐞 บั๊ก', idea: '💡 ไอเดีย', other: '💬 อื่น ๆ' };
   function loadFeedback() {
     if (!TOK) return;

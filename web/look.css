@@ -482,3 +482,31 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-arresult img, .dt-arresult video { max-width: 100%; max-height: 68vh; border-radius: 14px; border: 3px solid #35f2ff; box-shadow: 0 0 24px rgba(53,242,255,.5); }
 .dt-arres-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .dt-arres-btns .dt-btn { width: auto; margin: 0; padding-left: 18px; padding-right: 18px; }
+
+/* เล่นตัวอย่าง (games.js practice) */
+.dt-practice { position: relative; display: grid; place-items: center; height: 210px; cursor: pointer; touch-action: manipulation; }
+.dt-practice .pic { width: 150px; height: 150px; display: grid; place-items: center; font-size: 96px; }
+.dt-practice .pic svg, .dt-practice .pic img { width: 100%; height: 100%; }
+.dt-practice .pic.calm { animation: dt-pcalm .45s ease; }
+@keyframes dt-pcalm { 40% { transform: scale(1.08) rotate(-4deg); filter: drop-shadow(0 0 14px #ff8ad0); } }
+.dt-practice .heart { position: absolute; right: 18%; top: 14px; font-size: 42px; color: #ff4fb8; text-shadow: 0 0 14px rgba(255,79,184,.8); }
+.dt-practice .heart.beat { animation: dt-pbeat .32s ease-out; }
+@keyframes dt-pbeat { 30% { transform: scale(1.45); } }
+.dt-coachbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.dt-coachbtns .dt-btn { width: auto; flex: 1 1 140px; margin: 0; }
+
+/* แผนด่วน 1,000 ผู้เล่น: ตัวนับเหรียญผู้บุกเบิก + ป้ายในการ์ดผู้เล่น */
+.dt-pioneer { margin: 4px 0 8px; padding: 8px 12px; border-radius: 12px; background: linear-gradient(90deg, rgba(255,201,77,.22), rgba(255,79,184,.14)); border: 2px solid #ffc94d; font-weight: 700; font-size: 13.5px; }
+.dt-piobadge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: linear-gradient(#ffe08a, #ffc94d); color: #4a2c00; font-weight: 800; font-size: 12px; border: 2px solid #fff; }
+
+/* หน้าโหลดมีโลโก้ค่าย AaiixZ (เลขา 25 ต.ค. งานค่ายเกม AaiixZ ข้อ 1) — ไม่บังการแตะ หายเองใน ~1.5 วิ */
+.dt-splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #1b2a66, #070b1f); pointer-events: none; transition: opacity .5s ease, visibility .5s; }
+.dt-splash.out { opacity: 0; visibility: hidden; }
+.dt-splash .sp-in { display: grid; justify-items: center; gap: 6px; animation: dt-spin .7s cubic-bezier(.2,1.3,.4,1) both; }
+.dt-splash .sp-aaiixz { font: 800 46px/1 inherit; color: #ffc93c; letter-spacing: 1px; -webkit-text-stroke: 6px #5a3110; paint-order: stroke fill; text-shadow: 0 5px 0 #5a3110; }
+.dt-splash .sp-pres { font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: #cfd8ff; margin-bottom: 12px; }
+.dt-splash img { filter: drop-shadow(0 0 18px rgba(53,242,255,.6)); }
+.dt-splash .sp-dino { font-size: 30px; color: #fff; text-shadow: 0 0 14px rgba(53,242,255,.7); }
+.dt-splash .sp-tag { font-size: 13px; color: #9fb0e8; }
+@keyframes dt-spin { from { transform: scale(.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dt-splash .sp-in { animation: none; } }

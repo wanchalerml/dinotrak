@@ -13,7 +13,7 @@ routes = [{ pattern = "dino-api.rrevx.com", custom_domain = true }]
 SUPABASE_URL = "https://lqqkbvnceaicqsrmmrku.supabase.co"
 # public anon key (already in every rrevx.com page) — only for the HS256 fallback, which asks Supabase who a token belongs to
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxxcWtidm5jZWFpY3Fzcm1tcmt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0ODkzMzYsImV4cCI6MjEwNjA2NTMzNn0.XLzwtShH5Lbe6QyY3BwLVUrsdyEt2Hi10bzqNP671hw"
-ALLOWED_ORIGINS = "https://dinotrak.app,https://www.dinotrak.app,https://rrevx.com,https://www.rrevx.com"
+ALLOWED_ORIGINS = "https://dinotrak.com,https://www.dinotrak.com,https://dinotrak.app,https://www.dinotrak.app,https://rrevx.com,https://www.rrevx.com"
 # Google OAuth client "DinoTrak web" (Google Cloud project "dinotrak", public id, not a secret — Cowork #dino-oauth 25 ต.ค.)
 GOOGLE_CLIENT_IDS = "1059567098768-c9oo9sclnrbuspvtgmg8rvurrnkhmkr7.apps.googleusercontent.com"
 # P5 numbers page (DT-52): player ids (Kelvin's = his old rrevx Supabase user id, kept by the account link) allowed to read /v1/admin/stats (Kelvin) — an id, not a secret

@@ -109,6 +109,40 @@ window.DinoGames = (function () {
     });
   }
 
+  // ── เล่นตัวอย่าง (แผนด่วน 25 ต.ค. "ไม่เปิด GPS ก็เล่นตัวอย่างได้แล้วค่อยขอ GPS") ──
+  // สงบไดโนเสาร์ตัวอย่างในเครื่อง ~15 วิ: แตะตอนหัวใจเต้น ให้ตรง 6 ครั้ง · ไม่เรียกเซิร์ฟเวอร์ ไม่ได้ของ ไม่บันทึกอะไร
+  function practice(o) {
+    o = o || {};
+    return new Promise(function (resolve) {
+      stop();
+      var stage = open('🦖 ลองสงบไดโนเสาร์ (ตัวอย่าง)', 'แตะจอตอนหัวใจเต้น ให้ตรงจังหวะ 6 ครั้ง · ไม่ต้องเปิด GPS', '#ff4fb8');
+      var box = stage.appendChild(el('div', 'dt-practice')), pic = box.appendChild(el('div', 'pic')), heart = box.appendChild(el('b', 'heart', '❤'));
+      if (o.art) pic.innerHTML = o.art; else pic.textContent = '🦖';
+      var MS = 15000, tbar = timeBar(stage, MS), gap = 750, tol = 230, t0 = performance.now() + 900, need = 6, got = 0, lastBeat = -1;
+      var c = cur = { kind: 'practice', done: false, resolve: resolve };
+      fb('เตรียมตัว… หัวใจจะเริ่มเต้น');
+      function frame(t) {
+        if (c.done) return;
+        var k = Math.floor((t - t0) / gap);
+        if (t >= t0 && k !== lastBeat) { lastBeat = k; heart.classList.remove('beat'); void heart.offsetWidth; heart.classList.add('beat'); FX.sfx('beat'); FX.vib(12); }
+        var left = MS - (t - t0 + 900); tbar(left);
+        if (left <= 0) return end(false, 'ยังสงบไม่ได้ ลองอีกครั้งได้เลย (ตัวอย่าง ไม่เสียอะไร)');
+        c.raf = requestAnimationFrame(frame);
+      }
+      c.raf = requestAnimationFrame(frame);
+      c.tap = function () {
+        if (c.done) return;
+        var t = performance.now(); if (t < t0 - tol) return;
+        var off = (t - t0) % gap, d = Math.min(off, gap - off);
+        if (d <= tol) {
+          got++; FX.sfx(d <= tol * 0.45 ? 'perfect' : 'great'); FX.rumble('great'); pic.classList.remove('calm'); void pic.offsetWidth; pic.classList.add('calm');
+          fb((d <= tol * 0.45 ? 'PERFECT! ' : 'GREAT! ') + got + '/' + need, 'hit');
+          if (got >= need) { FX.banner('🥰 สงบได้แล้ว!', 'ตัวจริงรออยู่รอบตัวคุณ', '#ff4fb8', 1500); end(true, 'เก่งมาก! ไดโนเสาร์ตัวจริงหลุดมาอยู่รอบตัวคุณ เปิด GPS แล้วไปตามหาได้เลย'); }
+        } else { FX.sfx('miss'); FX.rumble('miss'); FX.shake(pic); fb('พลาดจังหวะ! รอหัวใจเต้นแล้วแตะ', 'miss'); }
+      };
+    });
+  }
+
   // ของที่ได้: การ์ดเด้งทีละใบ (ไข่ = แสงทอง) · ข้อความสรุปใต้การ์ด
   function reveal(cards, text, big) {
     var box = $('dt-gamereward'); box.textContent = '';
@@ -128,7 +162,7 @@ window.DinoGames = (function () {
   var inited = false;
   function init() {
     if (inited || !$('dt-game')) return; inited = true;
-    $('dt-gamestage').addEventListener('pointerdown', function (e) { if (cur && cur.kind === 'scan' && !cur.done) { e.preventDefault(); cur.tap(); } });
+    $('dt-gamestage').addEventListener('pointerdown', function (e) { if (cur && (cur.kind === 'scan' || cur.kind === 'practice') && !cur.done) { e.preventDefault(); cur.tap(); } });
     $('dt-gameclose').addEventListener('click', function () { dlg().close(); });
     dlg().addEventListener('close', function () { if (cur && !cur.done) { stop(); cur.resolve(false); } cur = null; });
     $('dt-gameagain').addEventListener('click', function () { if (again) again(); });
@@ -137,6 +171,7 @@ window.DinoGames = (function () {
     // o.onAgain = ทำอะไรเมื่อกด "ลองอีกครั้ง" หลังแพ้ (ปกติ = เรียกเกมเดิมอีกรอบพร้อมขั้นต่อไป)
     scan: function (o) { again = o && o.onAgain; return scan(o); },
     sync: function (o) { again = o && o.onAgain; return sync(o); },
+    practice: function (o) { again = function () { practice(o).then(o && o.then); }; return practice(o); },
     reveal: reveal, fail: fail,
     close: function () { if (dlg() && dlg().open) dlg().close(); },
     // ทดสอบในเครื่องเท่านั้น: ผ่านเกมที่เล่นอยู่ทันที

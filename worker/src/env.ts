@@ -71,6 +71,9 @@ export interface Env {
   RAID_FIGHT_MS?: string;
   RAID_COUNTDOWN_MS?: string;
   TRADE_RANGE_M?: string;
+  /** the 1-minute tutorial (urgent plan 25 ต.ค.): the first rift this far beside a new tracker · its one calm phase */
+  TUT_NEAR_M?: string;
+  TUT_CALM_MS?: string;
 }
 
 export class HttpError extends Error {

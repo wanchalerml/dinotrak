@@ -4,6 +4,7 @@
 import type { Env } from './env';
 import { HttpError } from './env';
 import { cellToBoundary, cellToLatLng, cellToParent } from 'h3-js';
+import { bucket } from './visits';
 
 export const bkkDay = (t: number) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 const okSid = (v: string | null) => (v && /^[\w-]{8,64}$/.test(v) ? v : null);
@@ -46,6 +47,15 @@ export function isAdmin(env: Env, id: string) { return (env.ADMIN_IDS ?? '').spl
 export const PRICE_USD = { worker_req: 0.30 / 1e6, do_req: 0.15 / 1e6, do_gbs: 12.50 / 1e6, d1_read: 0.001 / 1e6, d1_write: 1.00 / 1e6 };
 
 type Row = Record<string, number | string | null>;
+function mergeSources(rows: Row[]): Row[] {
+  const m = new Map<string, Row>();
+  for (const r of rows) {
+    const k = bucket(r.source as string), o = m.get(k) ?? { source: k };
+    for (const [f, v] of Object.entries(r)) if (typeof v === 'number') o[f] = ((o[f] as number) ?? 0) + v;
+    m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => (b.n as number) - (a.n as number));
+}
 export async function stats(env: Env, url: URL) {
   const days = Math.min(90, Math.max(7, Math.floor(+(url.searchParams.get('days') ?? 30)) || 30));
   const now = Date.now(), to = bkkDay(now), from = bkkDay(now - (days - 1) * 86_400_000);
@@ -55,7 +65,9 @@ export async function stats(env: Env, url: URL) {
     all("select day, count(*) as n from active_days where day between ? and ? group by day", from, to),
     all("select date(created_at, '+7 hours') as day, count(*) as n from players where date(created_at, '+7 hours') between ? and ? group by 1", from, to),
     all("select day, count(*) as n from sessions where day between ? and ? group by day", from, to),
-    all("select day, count(distinct sid) as n from client_errors where day between ? and ? and sid is not null group by day", from, to),
+    // "Script error." with no file = a cross-origin script that is not ours (Google sign-in, a chat app's in-app browser
+    // injecting its own code) — browsers hide its details; still listed below, not counted against crash-free (แผนด่วน 25 ต.ค.)
+    all("select day, count(distinct sid) as n from client_errors where day between ? and ? and sid is not null and not (msg like 'Script error%' and coalesce(src, '') in ('', ':0')) group by day", from, to),
     all("select date(caught_at, '+7 hours') as day, count(*) as n from captures where date(caught_at, '+7 hours') between ? and ? group by 1", from, to),
     all("select date(paid_at, '+7 hours') as day, count(*) as n, sum(amount_satang) as satang, count(distinct player_id) as buyers from purchases where status in ('paid', 'refunded') and date(paid_at, '+7 hours') between ? and ? group by 1", from, to),
     all("select date(refunded_at, '+7 hours') as day, count(*) as n, sum(amount_satang) as satang from purchases where status = 'refunded' and date(refunded_at, '+7 hours') between ? and ? group by 1", from, to),
@@ -109,7 +121,9 @@ export async function stats(env: Env, url: URL) {
       month_thb: monthUsd === null ? null : Math.round(monthUsd * usd * 100) / 100,
       per_mau_thb: monthUsd === null || !mauN ? null : Math.round(monthUsd * usd / mauN * 1000) / 1000 },
     errors: errs,
-    sources, tutorial: tut, feedback: fb,
+    // แผนด่วน 25 ต.ค. "/stats แยกแหล่งตาม utm": spellings grouped (fb → facebook, friend → ref …) — raw values stay in campaign rows
+    sources: mergeSources(sources as Row[]), tutorial: tut, feedback: fb,
+    shop: { open: (await env.DB.prepare("select value from config where key = 'shop_open'").first<{ value: string }>())?.value ?? null, target: 1000, wau: (wau as Row | null)?.n ?? 0 },
     targets: { d7: 0.15, crash_free: 0.995 },
   };
 }

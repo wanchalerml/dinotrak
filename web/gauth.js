@@ -7,7 +7,7 @@
    signInWithOAuth) — dino.js กับ stats.js เลยไม่ต้องรื้อ · DTAuth.mount(ปุ่มเดิม, { onStart, onError }) = วางปุ่มของ Google แทน */
 window.DTAuth = (function () {
   'use strict';
-  // OAuth Client "DinoTrak" ใน Google Cloud (ค่าสาธารณะ ไม่ใช่ความลับ) · origin: https://dinotrak.app, https://www.dinotrak.app
+  // OAuth Client "DinoTrak" ใน Google Cloud (ค่าสาธารณะ ไม่ใช่ความลับ) · origin: https://dinotrak.com, https://www.dinotrak.com (โดเมนหลักตั้งแต่ 25 ต.ค. — #dino-oauth-com) + https://dinotrak.app, https://www.dinotrak.app
   var CLIENT_ID = window.DT_GOOGLE_CLIENT || '1059567098768-c9oo9sclnrbuspvtgmg8rvurrnkhmkr7.apps.googleusercontent.com'; // โปรเจกต์ Google Cloud "dinotrak" (#dino-oauth 25 ต.ค.)
   var KEY = 'dt_session', GIS = 'https://accounts.google.com/gsi/client', REFRESH_DAYS = 30;
   var api = '', subs = [], gisP = null;

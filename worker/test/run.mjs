@@ -107,7 +107,7 @@ const SITE = { lat: 16.4376, lng: 102.8236 };
 const dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
   '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
   // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
-  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAP_MS:500', '--var', 'POS_FRESH_MS:10000',
+  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
   // P2b: hotspots 2× (= every hot cell) · no night cut (tests run at any hour) · a dig lasts 6 s
   '--var', 'HOT_BOOST:2', '--var', 'NIGHT_FACTOR:1', '--var', 'DIG_MS:6000',
   // P3: every scan drops an egg · 1 km = 5 m of walking · scan again after 3 s
@@ -193,9 +193,9 @@ await t('unknown path = 404', async () => eq((await get('/v1/nope')).status, 404
 // DT-11/12: positions
 const rawPost = (path, token, body) => fetch(base + path, { method: 'POST', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 // DT-40: no position before consent — the helper agrees (as an adult) once per token before its first /v1/pos; the consent tests use rawPost
-const CONSENT_VER = '2026-10-25', agreed = new Set();
+const CONSENT_VER = '2026-10-26', agreed = new Set(), tutKeep = new Set();
 const post = async (path, token, body) => {
-  if (path === '/v1/pos' && token && !agreed.has(token)) { const c = await rawPost('/v1/me/consent', token, { age_band: '20p', version: CONSENT_VER }); if (c.ok) agreed.add(token); }
+  if (path === '/v1/pos' && token && !agreed.has(token)) { const c = await rawPost('/v1/me/consent', token, { age_band: '20p', version: CONSENT_VER }); if (c.ok) { agreed.add(token); if (!tutKeep.has(token)) await rawPost('/v1/tutorial', token, { step: 9 }); } }
   return rawPost(path, token, body);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -588,7 +588,8 @@ await t('DT-44 delete my game data: confirm needed · log, bag, position and con
 
 // DT-50…53 (P5): the shop, refunds, the numbers page
 const cfgSet = (k, v) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', `update config set value = '${v}' where key = '${k}'`], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
-const adult = async (sub, band = '20p') => { const tok = es256(good(sub)); await get('/v1/me', tok); eq((await rawPost('/v1/me/consent', tok, { age_band: band, guardian: band !== '20p', version: CONSENT_VER })).status, 200, 'consent'); return tok; };
+// test players skip the tutorial (DT-125 would put their own first rift beside them in every list) — tut = true keeps it
+const adult = async (sub, band = '20p', tut = false) => { const tok = es256(good(sub)); await get('/v1/me', tok); eq((await rawPost('/v1/me/consent', tok, { age_band: band, guardian: band !== '20p', version: CONSENT_VER })).status, 200, 'consent'); if (!tut) await rawPost('/v1/tutorial', tok, { step: 9 }); return tok; };
 const hook = (event, secret = WHSEC, at = now()) => {
   const body = JSON.stringify(event), sig = createHmac('sha256', secret).update(`${at}.${body}`).digest('hex');
   return fetch(base + '/v1/stripe/webhook', { method: 'POST', headers: { 'Stripe-Signature': `t=${at},v1=${sig}`, 'Content-Type': 'application/json' }, body });
@@ -864,7 +865,7 @@ await t('DT-68 buddy: a species not in my log = 403 · one I calmed = saved · b
 // P8 (DT-80…86): systems from AaiixZ — levels, daily check-in, invite links, tutorial, sources, feedback
 const prog = async (tok) => (await get('/v1/progress', tok)).json();
 await t('DT-80/81 levels + daily check-in: level 1 at start · day 1 = plant + meat food (+5 XP) · twice a day = 409 · 162 XP more = level 3, every level pays 2 items · titles', async () => {
-  const tok = await adult('user-lv-1'); eq((await get('/v1/progress')).status, 401);
+  const tok = await adult('user-lv-1', '20p', true); eq((await get('/v1/progress')).status, 401);
   const p0 = await prog(tok); eq(p0.level, 1); eq(p0.xp, 0); eq(p0.title, 'แทร็กเกอร์ฝึกหัด'); eq(p0.daily.next, 1); eq(p0.daily.done_today, false); eq(p0.tutorial, 0); eq(/^[A-Z2-9]{8}$/.test(p0.invite.code), true);
   const d = await (await rawPost('/v1/daily', tok, {})).json(); eq(d.day, 1); eq(d.items.food_plant, 1); eq(d.items.food_meat, 1); eq(d.progress.xp, 5);
   eq((await (await rawPost('/v1/daily', tok, {})).json()).error, 'already_claimed');
@@ -891,7 +892,7 @@ await t('DT-82 invite link: friends at once + 2 food · twice / self / back-and-
   const kid = await adult('user-inv-kid', 'u10'); eq((await rawPost('/v1/referral', kid, { code: a.code })).status, 403);
 });
 await t('DT-84/85 where trackers came from (once, cleaned) · tutorial forward only, finished = food + brush + 10 amber once · the numbers page shows sources and where the tutorial stops', async () => {
-  const tok = await adult('user-tut-1');
+  const tok = await adult('user-tut-1', '20p', true);
   eq((await (await rawPost('/v1/me/source', tok, { source: 'Facebook Group!!', medium: 'post', campaign: 'bkk-1' })).json()).saved, true);
   eq((await (await rawPost('/v1/me/source', tok, { source: 'line' })).json()).saved, false, 'first one stays');
   eq((await (await rawPost('/v1/tutorial', tok, { step: 1 })).json()).tutorial, 1);
@@ -901,8 +902,52 @@ await t('DT-84/85 where trackers came from (once, cleaned) · tutorial forward o
   eq((await (await rawPost('/v1/tutorial', tok, { step: 5 })).json()).gift, undefined, 'the gift once');
   eq((await (await rawPost('/v1/tutorial', tok, { step: 9 })).json()).tutorial, 5, 'skip after finishing = still finished');
   const st = await (await get('/v1/admin/stats', await adult('user-admin'))).json();
-  eq(st.sources.some((x) => x.source === 'facebookgroup' && x.tut_done >= 1), true, JSON.stringify(st.sources));
+  eq(st.sources.some((x) => x.source === 'facebook' && x.tut_done >= 1), true, 'grouped: facebookgroup → facebook ' + JSON.stringify(st.sources));
   eq(st.tutorial.some((x) => x.step === 5), true);
+});
+await t('DT-125 1-minute tutorial (urgent plan 25 ต.ค.): a new tracker\'s first rift opens beside them (≤ 10 m, calm), one short phase, unlimited tries, nobody else sees it · calmed + tutorial ≥ 3 = gone', async () => {
+  const tok = await adult('user-tut-rift', '20p', true), other = await adult('user-tut-other'); tutKeep.add(tok);
+  await sleep(GAP); eq((await post('/v1/pos', tok, KK)).status, 200); eq((await post('/v1/pos', other, KK)).status, 200);
+  const j = await (await get('/v1/rifts', tok)).json(), tr = j.rifts[0];
+  eq(tr.tutorial, true, 'first in the list'); eq(tr.dist_m <= 10, true, 'beside me ' + tr.dist_m); eq(tr.mode, 'calm'); eq(tr.rarity, 'common');
+  eq((await (await get('/v1/rifts', other)).json()).rifts.some((x) => x.id === tr.id), false, 'not in anyone else\'s list');
+  eq((await post('/v1/rifts/calm/start', other, { rift: tr.id })).status, 404, 'nobody else can calm it');
+  const miss = await (await post('/v1/rifts/calm/start', tok, { rift: tr.id })).json(); eq(miss.phases.length, 1); eq(miss.tutorial, true); eq(miss.duration_ms <= 3000, true);
+  await sleep(miss.duration_ms); const f0 = await (await post('/v1/rifts/calm/finish', tok, { rift: tr.id, attempt: miss.attempt, taps: [] })).json(); eq(f0.calmed, false); eq(f0.attempts_left, 99, 'try again as often as needed');
+  const s = await (await post('/v1/rifts/calm/start', tok, { rift: tr.id })).json();
+  await sleep(s.duration_ms); const f = await (await post('/v1/rifts/calm/finish', tok, { rift: tr.id, attempt: s.attempt, taps: s.beats })).json(); eq(f.calmed, true, JSON.stringify(f));
+  for (const step of [1, 2, 3]) await rawPost('/v1/tutorial', tok, { step });
+  eq((await (await get('/v1/rifts', tok)).json()).rifts.some((x) => x.tutorial), false, 'gone after the tutorial');
+});
+await t('DT-126 pioneer medal: numbered in order of consent, shown in /v1/me, counter of medals left (no login) · DT-127 visitors: one per (IP + browser) a day, steps OR-ed, sources grouped (fb → facebook), groups < 3 folded, admins only · DT-128 open mode keeps a seat cap', async () => {
+  const before = await (await get('/v1/pioneers')).json(); eq(before.cap, 1000); eq(before.left, before.cap - before.taken);
+  const a = es256(good('user-pio-a')); await get('/v1/me', a);
+  const c = await (await rawPost('/v1/me/consent', a, { age_band: '20p', version: CONSENT_VER })).json(); eq(typeof c.pioneer, 'number');
+  const me = await (await get('/v1/me', a)).json(); eq(me.player.pioneer, c.pioneer);
+  const again = await (await rawPost('/v1/me/consent', a, { age_band: '20p', version: CONSENT_VER })).json(); eq(again.pioneer, c.pioneer, 'same number on a second consent');
+  // visitors
+  const v = (step, ua, b = {}) => fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua }, body: JSON.stringify({ step, ...b }) });
+  eq((await v('jump', 'x')).status, 400);
+  for (let i = 0; i < 3; i++) eq((await v('open', 'UA-fb-' + i + ' FBAN/FBIOS', { source: 'fb', campaign: 'group-1', landing: '/' })).status, 200);
+  await v('start', 'UA-fb-0 FBAN/FBIOS', { source: 'fb' }); await v('login', 'UA-fb-0 FBAN/FBIOS', { source: 'fb' }); await v('open', 'UA-fb-0 FBAN/FBIOS', { source: 'fb' });
+  await v('open', 'UA-line-1 Line/13.1', {});
+  eq((await get('/v1/admin/visitors', a)).status, 403, 'admins only');
+  const vs = await (await get('/v1/admin/visitors?days=1&hours=24', await adult('user-admin'))).json();
+  const fb = vs.sources.find((x) => x.source === 'facebook'); eq(!!fb, true, JSON.stringify(vs.sources));
+  eq([fb.visitors, fb.opens, fb.started, fb.signed_in].join(), '3,4,1,1', 'one row per visitor, opens counted, steps OR-ed');
+  eq(vs.sources.some((x) => x.source === 'line'), false, 'a single LINE visitor is folded, not shown');
+  eq(vs.apps.some((x) => x.app === 'facebook' && x.visitors === 3), true, JSON.stringify(vs.apps));
+  eq(Array.isArray(vs.hours) && vs.hours.length >= 1, true);
+  // open mode with a seat cap: full → newcomers wait, whoever has a seat keeps playing
+  const adm = await adult('user-admin'), bs = await (await get('/v1/admin/beta', adm)).json();
+  try {
+    eq((await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'open', countries: '*', cap: bs.testers })).status, 200);
+    const late = es256(good('user-seat-late')); await get('/v1/me', late);
+    await rawPost('/v1/me/consent', late, { age_band: '20p', version: CONSENT_VER });
+    const m = await (await get('/v1/me', late)).json(); eq(m.beta.access, false, 'full'); eq(m.beta.full, true);
+    eq((await get('/v1/rifts', late)).status, 403);
+    eq((await get('/v1/rifts', a)).status, 200, 'a tracker with a seat keeps it');
+  } finally { await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'open', countries: '*', cap: 100000 }); }
 });
 await t('DT-86 feedback: kind + text (≤ 500) + device context (only known keys, no position) · 5 a day · under 10 cannot · admin sees and marks done · deleting game data removes it', async () => {
   const tok = await adult('user-fb-1'), adm = await adult('user-admin');
@@ -1123,7 +1168,7 @@ else {
     await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
     await ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
     await ctx.route('**/lqqkbvnceaicqsrmmrku.supabase.co/**', (r) => r.fulfill({ status: 404, body: '{}' }));
-    if (session && !opts.noConsent) await rawPost('/v1/me/consent', session.access_token, { age_band: '20p', version: CONSENT_VER });
+    if (session && !opts.noConsent) { await rawPost('/v1/me/consent', session.access_token, { age_band: '20p', version: CONSENT_VER }); if (!opts.tut) await rawPost('/v1/tutorial', session.access_token, { step: 9 }); }
     // no music in the automated tests (P9 music.js): nothing checks it, and on CI it competes with the software 3D for the CPU
     if (!process.env.TEST_MUSIC) await ctx.addInitScript(() => { try { if (!localStorage.getItem('dino_music')) localStorage.setItem('dino_music', '0'); } catch (e) {} });
     if (session) await ctx.addInitScript((v) => localStorage.setItem('dt_session', v), JSON.stringify(session));
@@ -1973,7 +2018,7 @@ else {
   });
   await t('DT-80…87 UI: an invite link → friends after login · level bar · 7-day check-in card → claimed · tutorial coach moves on (GPS, then a rift) · feedback sent · share picture made', async () => {
     const inviter = await ME('user-ui-inv-a');
-    const { pg, ctx, errors } = await page(sessionOf('user-ui-inv-b'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, query: `&ref=${inviter.code}&utm_source=line` });
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-inv-b'), base, { tut: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, query: `&ref=${inviter.code}&utm_source=line` });
     await pg.waitForFunction(() => /เป็นเพื่อนกับ/.test(document.getElementById('dt-msg').textContent), null, { timeout: BOOT });
     eq(/[?&]ref=/.test(pg.url()), false, 'ref taken out of the address');
     eq((await sjson('/v1/social', inviter.tok)).friends.length >= 1, true, 'the inviter has a new friend');
@@ -1981,9 +2026,9 @@ else {
     await pg.waitForSelector('#dt-daily:not([hidden])'); await pg.screenshot({ path: `${OUT}/p8-daily-coach.png` });
     await pg.click('#dt-dailybtn'); await pg.waitForFunction(() => /เช็กอินวันที่ 1/.test(document.getElementById('dt-msg').textContent), null, { timeout: 10000 });
     await pg.waitForSelector('#dt-daily', { state: 'hidden', timeout: 10000 });
-    await pg.waitForFunction(() => /สอนเล่น 2\/5/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: BOOT }); // GPS done
+    await pg.waitForFunction(() => /สอนเล่น 2\/4/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: BOOT }); // GPS done
     await pg.waitForSelector('#dt-riftlist button.coach-hl', { timeout: 10000 });
-    await pg.click('#dt-riftlist button'); await pg.waitForFunction(() => /สอนเล่น 3\/5/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: 10000 });
+    await pg.click('#dt-riftlist button'); await pg.waitForFunction(() => /สอนเล่น 3\/4/.test(document.getElementById('dt-coachstep').textContent), null, { timeout: 10000 });
     await pg.click('#dt-rclose');
     await pg.click('#dt-fbbtn'); await pg.click('#dt-fbkinds button[data-kind="idea"]'); await pg.fill('#dt-fbtext', 'อยากให้มีไดโนเสาร์บินได้มากขึ้น');
     await pg.click('#dt-fbsend'); await pg.waitForFunction(() => /ส่งแล้ว/.test(document.getElementById('dt-fbmsg').textContent), null, { timeout: 10000 }); await pg.click('#dt-fbclose');

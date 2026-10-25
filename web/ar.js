@@ -214,7 +214,7 @@ window.DinoAR = (function () {
     var u = Math.max(2, Math.round(Math.min(w, h) / 160));
     c.strokeStyle = 'rgba(53,242,255,.9)'; c.lineWidth = u * 2; c.strokeRect(u * 3, u * 3, w - u * 6, h - u * 6);
     c.font = 'bold ' + u * 9 + 'px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    c.fillStyle = 'rgba(8,14,40,.55)'; var label = '🦖 DinoTrak · dinotrak.app', tw = c.measureText(label).width;
+    c.fillStyle = 'rgba(8,14,40,.55)'; var label = '🦖 DinoTrak · dinotrak.com', tw = c.measureText(label).width;
     c.fillRect(u * 7, h - u * 22, tw + u * 8, u * 13); c.fillStyle = '#fff'; c.fillText(label, u * 11, h - u * 12);
   }
   function stamp() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
@@ -255,7 +255,7 @@ window.DinoAR = (function () {
     st.file = file; $('dt-arresult').hidden = false;
   }
   function save() { var a = document.createElement('a'); a.href = st.url; a.download = st.name; document.body.appendChild(a); a.click(); a.remove(); }
-  function share() { if (!st.file) return; navigator.share({ files: [st.file], title: 'DinoTrak', text: 'เจอไดโนเสาร์ใน DinoTrak · dinotrak.app' }).catch(function () {}); }
+  function share() { if (!st.file) return; navigator.share({ files: [st.file], title: 'DinoTrak', text: 'เจอไดโนเสาร์ใน DinoTrak · dinotrak.com' }).catch(function () {}); }
 
   // ── กล้อง ──
   function camera(selfie) {

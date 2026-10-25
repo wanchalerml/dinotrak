@@ -13,7 +13,7 @@ import { isStation, TEAMS } from './social';
 import { traceById, type Trace, tracesNear } from './traces';
 import { hourOf, WX_TH, wxAt, wxNote } from './weather';
 import { bandOf, weekOf } from './clubs';
-import { biomeOf, forget, zonesFor } from './zones';
+import { type Biome, biomeOf, forget, zonesFor } from './zones';
 import { cellToParent, latLngToCell } from 'h3-js';
 
 export interface Fix { lat: number; lng: number; acc: number; t: number }
@@ -68,6 +68,7 @@ function trail(x: Rift): { lat: number; lng: number }[] {
   }));
 }
 
+interface TutRift { id: string; species: string; lat: number; lng: number; opens: number; closes: number }
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
@@ -78,7 +79,7 @@ export class Player extends DurableObject<Env> {
     if (req.method === 'GET' && path === '/pos') return json({ pos: (await this.ctx.storage.get<Fix>('pos')) ?? null });
     if (req.method === 'POST' && path === '/pos') return this.pos(await req.json<PosIn>(), player);
     if (req.method === 'POST' && path === '/share') return this.share(await req.json<Share>(), player);
-    if (req.method === 'GET' && path === '/rifts') return this.rifts();
+    if (req.method === 'GET' && path === '/rifts') return this.rifts(player);
     // the rift decides whether it is calming (live animal) or digging (fossil)
     if (req.method === 'POST' && path === '/calm/start') return this.calmStart(await req.json<CalmIn>());
     if (req.method === 'POST' && path === '/calm/finish') return this.calmFinish(await req.json<CalmIn>(), player);
@@ -364,9 +365,10 @@ export class Player extends DurableObject<Env> {
   private async eggs(): Promise<Egg[]> { return (await this.ctx.storage.get<Egg[]>('eggs')) ?? []; }
 
   // DT-21: rifts open around the tracker's server-known position (never a position the page names), nearest first
-  private async rifts(): Promise<Response> {
+  private async rifts(player = ''): Promise<Response> {
     const pos = await this.ctx.storage.get<Fix>('pos'), now = Date.now(), r = this.rules();
     if (!pos) return json({ pos: null, rifts: [], range_m: r.range, wide_range_m: r.wide, server_time: now });
+    const first = await this.tutRift(pos, now, player);
     const marks = await this.ctx.storage.list<Mark>({ prefix: 'r:' }), hide = await this.hidden();
     const rifts = (await riftsNear(this.env, pos.lat, pos.lng, now))
       .filter((x) => x.wide || !hide.has(x.id.split('.')[0]))
@@ -385,9 +387,35 @@ export class Player extends DurableObject<Env> {
     const isWide = (x: (typeof all)[number]) => x.kind === 'rift' && x.wide;
     const all = rifts, wide = all.filter(isWide);
     const shown = [...wide, ...all.filter((x) => !isWide(x)).slice(0, 40 - wide.length)].sort((a, b) => a.dist_m - b.dist_m);
+    if (first) shown.unshift(first);
     const wx = await wxAt(this.env, pos.lat, pos.lng, hourOf(now), now); // P10 (DT-104): the weather here this hour (the page shows it)
     return json({ pos, pos_age_ms: now - pos.t, range_m: r.range, wide_range_m: r.wide, server_time: now, rifts: shown,
       weather: wx ? { kind: wx.kind, temp: wx.temp, th: WX_TH[wx.kind], note: wxNote(wx) } : null });
+  }
+
+  // ── แผนด่วน 1,000 ผู้เล่น (25 ต.ค.): การสอนจบได้ใน 1 นาที ──
+  // Until the tracker has calmed their first dinosaur (tutorial step < 3), a rift of their own opens TUT_NEAR_M beside them
+  // (a common species, always calm mode, never hidden) — no walking needed for the first catch. One short phase, a wider
+  // timing window and unlimited tries. Only this tracker sees it (kept in their Player object, never in the shared cells).
+  private async tutLeft(player: string): Promise<boolean> {
+    if (!player || (await this.ctx.storage.get<boolean>('tutOk'))) return false;
+    const row = await this.env.DB.prepare('select tut from players where id = ?').bind(player).first<{ tut: number }>().catch(() => null);
+    if (row && row.tut >= 3) { await this.ctx.storage.put('tutOk', true); return false; }
+    return !!row;
+  }
+  private async tutRift(pos: Fix, now: number, player: string) {
+    if (!(await this.tutLeft(player))) return null;
+    let t = await this.ctx.storage.get<TutRift>('trift');
+    if (!t || now >= t.closes || metres(pos, t) > 150) {
+      const list = (await speciesAll(this.env)).filter((s) => s.rarity === 'common' && (s.length_m ?? 9) <= 6);
+      const sp = list[Math.floor(Math.random() * list.length)] ?? (await speciesAll(this.env))[0];
+      const a = Math.random() * 2 * Math.PI, d = +(this.env.TUT_NEAR_M ?? 6);
+      t = { id: 'tut~' + crypto.randomUUID().slice(0, 8), species: sp.id, lat: +(pos.lat + (d * Math.cos(a)) / 111_320).toFixed(6), lng: +(pos.lng + (d * Math.sin(a)) / (111_320 * Math.cos((pos.lat * Math.PI) / 180))).toFixed(6), opens: now, closes: now + 30 * 60_000 };
+      await this.ctx.storage.put('trift', t);
+    }
+    const sp = (await speciesAll(this.env)).find((x) => x.id === t!.species), m = await this.ctx.storage.get<Mark>('r:' + t.id);
+    return { kind: 'rift' as const, id: t.id, species: t.species, rarity: sp?.rarity ?? 'common', lat: t.lat, lng: t.lng, opens_at: t.opens, closes_at: t.closes, mode: 'calm' as const,
+      biome: 'g' as Biome, hot: false, wide: false, tutorial: true, dist_m: Math.round(metres(pos, t)), attempts_left: 99, calmed: !!m?.calmed };
   }
 
   // DT-22: start one calming attempt — the rift must be open, the tracker's fix fresh and within range; uses up an attempt
@@ -395,6 +423,7 @@ export class Player extends DurableObject<Env> {
   // allowed) or hammer (digging starts with the top layer gone)
   private async calmStart(b: CalmIn): Promise<Response> {
     const id = str(b.rift), now = Date.now(), r = this.rules();
+    if (id.startsWith('tut~')) return this.tutStart(id, now);
     const look = await riftById(this.env, id, now);
     if (look.state !== 'open') {
       const [error, status] = look.state === 'bad' ? ['bad_rift', 400] : look.state === 'closed' ? ['rift_closed', 410] : ['no_rift', 404];
@@ -436,6 +465,26 @@ export class Player extends DurableObject<Env> {
     await this.ctx.storage.put(key, m);
     await this.prune(now);
     return json(out);
+  }
+
+  private async tutStart(id: string, now: number): Promise<Response> {
+    const t = await this.ctx.storage.get<TutRift>('trift'), r = this.rules();
+    if (!t || t.id !== id) return json({ error: 'no_rift' }, 404);
+    if (now >= t.closes) return json({ error: 'rift_closed' }, 410);
+    const species = (await speciesAll(this.env)).find((x) => x.id === t.species)!;
+    const key = 'r:' + id, m: Mark = (await this.ctx.storage.get<Mark>(key)) ?? { closes: t.closes, used: 0, calmed: false };
+    if (m.calmed) return json({ error: 'already_calmed' }, 409);
+    const pos = await this.ctx.storage.get<Fix>('pos');
+    if (!pos || now - pos.t > r.fresh) return json({ error: 'stale_position', fresh_ms: r.fresh }, 409);
+    const d = metres(pos, t);
+    if (d > r.range) return json({ error: 'too_far', dist_m: Math.round(d), range_m: r.range }, 403);
+    m.used++;
+    const ms = +(this.env.TUT_CALM_MS ?? 15_000), tol = TOL_MS.common + NEAR_BONUS_MS + 60;
+    const { beats, phases, duration } = makePhased(species, ms, 1, 0);
+    m.pending = { id: crypto.randomUUID(), started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need: 0.4 };
+    await this.ctx.storage.put(key, m);
+    return json({ attempt: m.pending.id, rift: id, species: species.id, mode: 'calm', dist_m: Math.round(d), attempts_left: 99, used: null, inv: await this.inv(),
+      beats, phases, duration_ms: duration, tol_ms: tol, need: 0.4, near: true, food: null, tutorial: true });
   }
 
   // DT-23: score the taps on the server; calmed = into the tracker's log (D1 captures), once per rift
@@ -480,7 +529,8 @@ export class Player extends DurableObject<Env> {
     await this.ctx.storage.put(key, m);
     const rarity = calmed ? (await speciesAll(this.env)).find((x) => x.id === p.species)?.rarity ?? 'common' : 'common';
     const progress = calmed ? await this.addXp(p.mode === 'dig' ? XP.dig : XP.calm[rarity]) : undefined; // DT-80
-    return json({ ok: true, mode: p.mode, calmed, score, need: p.need, ...extra, species: p.species, attempts_left: calmed ? 0 : Math.max(0, r.attempts - m.used), caught_at, progress });
+    const tut = id.startsWith('tut~');
+    return json({ ok: true, mode: p.mode, calmed, score, need: p.need, ...extra, species: p.species, attempts_left: calmed ? 0 : tut ? 99 : Math.max(0, r.attempts - m.used), caught_at, progress });
   }
 
   private async prune(now: number) {

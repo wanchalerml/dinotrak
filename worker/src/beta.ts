@@ -38,8 +38,21 @@ export function forgetBeta(id: string) { allowed.delete(id); }
 export async function betaOk(env: Env, req: Request, id: string): Promise<boolean> {
   if (isAdmin(env, id)) return true;
   const c = await betaCfg(env);
-  if (c.mode === 'open') return countryOk(c, req) || (await hasAccess(env, id));
+  if (c.mode === 'open') {
+    if (await hasAccess(env, id)) return true;
+    if (!countryOk(c, req)) return false;
+    // แผนด่วน 25 ต.ค. "เปิด — ทุกคนในไทย 1,500 ที่นั่ง": open mode keeps a seat cap too (0 = no cap) — a seat is given on the
+    // first game request while seats are left; when full, newcomers see the waitlist like the closed beta
+    if (c.cap > 0 && (await seatsTaken(env)) >= c.cap) return false;
+    await grant(env, id, 'open'); seatsAt = 0;
+    return true;
+  }
   return hasAccess(env, id);
+}
+let seatsN = 0, seatsAt = 0; // per isolate, a few seconds old at most
+async function seatsTaken(env: Env) {
+  if (env.TEST_HOOKS === '1' || Date.now() - seatsAt > 15_000) { seatsN = await count(env, 'select count(*) as n from beta_access'); seatsAt = Date.now(); }
+  return seatsN;
 }
 
 const count = (env: Env, sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).first<{ n: number }>().then((r) => r?.n ?? 0);
@@ -52,7 +65,8 @@ async function waitPos(env: Env, id: string): Promise<number | null> {
 export async function betaStatus(env: Env, req: Request, id: string) {
   const c = await betaCfg(env), access = await betaOk(env, req, id);
   const out: Record<string, unknown> = { mode: c.mode, access, country: countryOf(req) || null, country_ok: countryOk(c, req), countries: c.countries };
-  if (!access) { out.waitlist = await waitPos(env, id); out.full = c.mode === 'closed' && (await count(env, 'select count(*) as n from beta_access')) >= c.cap; }
+  if (!access) { out.waitlist = await waitPos(env, id); out.full = (c.mode === 'closed' || c.cap > 0) && (await count(env, 'select count(*) as n from beta_access')) >= c.cap; }
+  if (c.mode === 'open' && c.cap > 0) out.seats_left = Math.max(0, c.cap - (await seatsTaken(env)));
   if (access && c.mode === 'closed') out.friend_invites_left = Math.max(0, c.friendInvites - (await count(env, 'select count(*) as n from beta_access where inviter = ?', id)));
   return out;
 }
@@ -74,7 +88,6 @@ export async function betaJoin(env: Env, req: Request, id: string) {
   if (await betaOk(env, req, id)) return { ok: true, access: true };
   if (!countryOk(c, req)) throw new HttpError(403, 'beta_country');
   await env.DB.prepare('insert into players (id, created_at, last_seen_at) values (?, ?, ?) on conflict (id) do nothing').bind(id, new Date().toISOString(), new Date().toISOString()).run();
-  if (c.mode === 'open') { await grant(env, id, 'open'); return { ok: true, access: true, via: 'open' }; }
   const full = (await count(env, 'select count(*) as n from beta_access')) >= c.cap;
   const code = normCode(b.code);
   if (code) {
