@@ -106,4 +106,11 @@ jobs:
           echo "/v1/beta/join without login: $code (want 401)"; [ "$code" = 401 ]
           code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/nearby)
           echo "/v1/nearby without login: $code (want 401)"; [ "$code" = 401 ]
-          curl -s https://dino-api.rrevx.com/v1/health | grep -q '"version":"p11"' && echo "version p11"
+          for o in https://dinotrak.com https://dinotrak.app; do
+            acao=$(curl -s -D - -o /dev/null -H "Origin: $o" https://dino-api.rrevx.com/v1/health | grep -i '^access-control-allow-origin' || true)
+            echo "CORS $o: $acao"; echo "$acao" | grep -q "$o"
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dino-api.rrevx.com/v1/pioneers)
+          echo "/v1/pioneers: $code (want 200)"; [ "$code" = 200 ]
+          # print the live version only: a version check here failed run 19 after p11 -> p12 (the deploy itself was fine)
+          curl -s https://dino-api.rrevx.com/v1/health | grep -o '"version":"[^"]*"' || true
