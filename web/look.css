@@ -340,3 +340,10 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-stationlist li > button, .dt-stationlist .dt-raidrow button { width: auto; display: inline-block; text-align: center; }
 .dt-stationlist .dt-navmini { width: 44px; min-width: 44px; padding: 0; display: grid; place-items: center; grid-template-columns: none; }
 .dt-stationlist .dt-raidrow span { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
+
+/* ตัวที่เลือกอยู่: เดิมเป็นวงขอบดำ (Kelvin 25 ต.ค. "แก้วงกลมสีดำใต้ไดโนเสาร์") → วงแสงฟ้าเรืองกะพริบช้า ๆ */
+.dt-rift-m.sel:not(.done)::after, .dt-trace-m.sel::after { border: 3px solid #7cf2ff; background: radial-gradient(ellipse, rgba(53,242,255,.28), rgba(53,242,255,0) 70%);
+  box-shadow: 0 0 10px 2px rgba(53,242,255,.75), inset 0 0 6px rgba(255,255,255,.6); animation: dt-selglow 1.6s ease-in-out infinite; }
+@keyframes dt-selglow { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dt-rift-m.sel:not(.done)::after, .dt-trace-m.sel::after { animation: none; } }
+.dt-print.sel { outline: 3px solid #7cf2ff; box-shadow: 0 0 10px rgba(53,242,255,.75); border-radius: 50%; }
