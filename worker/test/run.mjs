@@ -787,10 +787,10 @@ await t('DT-63 teams + stations: choose once · stations near with team points �
 });
 const RAIDERS = [];
 await t('DT-64 giant rift: listed at the station · join = first one free, same raid again free · another raid today needs a pass · bad ticket refused', async () => {
-  const A = await ME('user-raid-0'); eq((await post('/v1/pos', A.tok, at(KK))).status, 200);
   // test raids last one 10-minute slot: starting with < 90 s left made the 10-tracker fight below refused (raid_closing, CI 26 ต.ค.)
-  // → wait for the next slot first
+  // → wait for the next slot first (before the position, so it is fresh when joining)
   const slotLeft = 600_000 - (Date.now() % 600_000); if (slotLeft < 90_000) await sleep(slotLeft + 1500);
+  const A = await ME('user-raid-0'); eq((await post('/v1/pos', A.tok, at(KK))).status, 200);
   const st = await sjson('/v1/stations', A.tok), s0 = st.stations.find((x) => x.id === 't:temple'), raid = s0.raid; eq(!!raid, true, 'raid open');
   const j = await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json(); eq(j.entry, 'free'); eq(typeof j.ticket, 'string'); eq(j.count, 1);
   eq((await (await rawPost('/v1/raids/join', A.tok, { raid: raid.id })).json()).entry, 'again');
@@ -2059,6 +2059,8 @@ else {
     await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 });
     const spot = () => pg.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top > 12 ? { x: innerWidth / 2, y: r.top / 2 } : r.bottom < innerHeight - 12 ? { x: innerWidth / 2, y: (r.bottom + innerHeight) / 2 } : { x: Math.max(2, r.left / 2), y: innerHeight / 2 }; }, 'dt-dex');
     await pg.click('#dt-dextitle'); eq(await pg.evaluate(() => document.getElementById('dt-dex').open), true, 'a tap inside keeps it open');
+    // the log fills in after it opens and the window grows (CI 26 ต.ค.: the spot measured early ended up inside it) → wait until its size settles
+    await pg.waitForFunction(() => { const r = document.getElementById('dt-dex').getBoundingClientRect(), k = r.top + ',' + r.bottom; const same = window.__dexBox === k; window.__dexBox = k; return same; }, null, { timeout: 10000, polling: 400 });
     const p = await spot(); await pg.mouse.click(p.x, p.y);
     await pg.waitForFunction(() => !document.getElementById('dt-dex').open, null, { timeout: 5000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

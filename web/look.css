@@ -559,3 +559,5 @@ body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 .dt-arcap .dt-chipbtn { padding: 5px 10px; font-size: 12.5px; min-height: 0; background: rgba(10,14,40,.7); }
 .dt-arguide { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255,211,110,.9); border-radius: 6px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.38); pointer-events: none; }
 .dt-arguide[hidden] { display: none; }
+
+.dt-howto { display: block; text-align: center; margin: 10px 0 0; font-weight: 700; color: var(--neon, #35f2ff); }
