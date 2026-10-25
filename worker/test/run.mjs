@@ -1003,6 +1003,17 @@ await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่
   const pd = await (await rawPost('/v1/dev/preview/start', adm, { mode: 'dig', species: 'tyrannosaurus' })).json(); eq(Array.isArray(pd.bones) && !!pd.grid, true);
   const dt = []; let ms = 10; for (const bn of pd.bones) for (let l = 0; l < pd.grid.layers; l++) dt.push([ms += 10, bn]);
   eq((await (await rawPost('/v1/dev/preview/finish', adm, { attempt: pd.attempt, taps: dt })).json()).calmed, true, 'dug');
+  // 🌀 giant rift preview: a room of its own with 3 bots (enough to start), live over the WebSocket, nothing recorded, again and again
+  eq((await rawPost('/v1/dev/preview/raid', p, {})).status, 403);
+  const pr = await (await rawPost('/v1/dev/preview/raid', adm, { species: 'tyrannosaurus' })).json(); eq(pr.count, 4, JSON.stringify(pr).slice(0, 300)); eq(pr.raid.species, 'tyrannosaurus');
+  const rw = new WebSocket(`ws://127.0.0.1:${DEV}/v1/raids/ws?raid=${encodeURIComponent(pr.raid.id)}&ticket=${pr.ticket}`), rmsg = [];
+  rw.onmessage = (e) => rmsg.push(JSON.parse(e.data)); await new Promise((res, rej) => { rw.onopen = res; rw.onerror = rej; });
+  rw.send(JSON.stringify({ type: 'start' }));
+  const waitM = async (type) => { for (let i = 0; i < 150; i++) { const m = rmsg.find((x) => x.type === type); if (m) return m; await sleep(100); } throw new Error('no ' + type + ' ' + JSON.stringify(rmsg.map((x) => x.type))); };
+  const fm = await waitM('fight'); const t0 = Date.now() + fm.start_in_ms;
+  for (const b of fm.beats) { const w = t0 + b - Date.now(); if (w > 0) await sleep(w); rw.send(JSON.stringify({ type: 'tap', t: b })); }
+  const res = await waitM('result'); eq(res.preview, true); eq(res.gems, 0, 'no amber'); eq(res.calmed, true, 'me + 3 bots calm it ' + JSON.stringify(res)); eq(Object.keys(res.by).length, 4);
+  rw.close();
   eq((await (await get('/v1/dex', adm)).json()).species_caught, dex0, 'nothing went into the log');
   eq((await rawPost('/v1/dev/tutorial', p, {})).status, 403);
   eq((await rawPost('/v1/dev/tutorial', adm, {})).status, 200); eq((await (await get('/v1/progress', adm)).json()).tutorial, 0, 'tutorial from the start');

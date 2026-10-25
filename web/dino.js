@@ -1555,6 +1555,7 @@
     rd.fight = null; $('dt-raidtap').hidden = true; $('dt-raidbar').style.width = Math.round(m.calm * 100) + '%';
     var sp = rf.species[m.species] || {};
     if (m.calmed) { FX.celebrate($('dt-raidbar'), '+' + m.gems + ' 🔶'); var ra = $('dt-raidart').querySelector('.dt-art'); if (ra) ra.classList.add('hop'); } else FX.sfx('lose');
+    if (m.preview) { raidMsg((m.calmed ? 'สงบได้แล้ว! ' : 'ยังไม่สงบ (' + Math.round(m.calm * 100) + '%) ') + '· ฉากตัวอย่าง ไม่บันทึกลงสมุด · กดเริ่มเล่นซ้ำได้'); $('dt-raidstart').hidden = false; return; }
     if (m.calmed) { raidMsg('สงบได้แล้ว! ' + (sp.name_th || m.species) + ' อยู่ในสมุดแทร็กเกอร์ของทุกคน + อำพัน ' + m.gems + ' 🔶'); refreshShop(true); refreshBag(true); }
     else { raidMsg('ยังไม่สงบ (' + Math.round(m.calm * 100) + '%) ลองอีกรอบได้ก่อนรอยแยกปิด'); $('dt-raidstart').hidden = false; }
   }
@@ -2150,6 +2151,17 @@
     dig: function () { devPreview('dig'); },
     hatch: function () { var id = $('dt-devsp').value; if (id) hatched([{ species: id, km: 2, at: Date.now() }]); },
     level: function () { var p = pg.p || { level: 1, xp: 0, title: '', prev: 0, next: 100 }; gotProgress({ level: p.level, xp: p.xp, title: p.title, prev: p.prev, next: p.next, up: [{ level: p.level + 1, title: p.title, items: { food_plant: 1, food_meat: 1 } }] }); },
+    raid: function () {
+      // รอยแยกยักษ์: ห้องของตัวเอง + บอท 3 คน · จังหวะ/ตัดสินจริงผ่าน WebSocket · ไม่บันทึกลงสมุด ไม่ได้อำพัน · เล่นซ้ำได้
+      var d = $('dt-raid'), id = $('dt-devsp').value;
+      devFold(true); $('dt-raidtap').hidden = true; $('dt-raidbar').style.width = '0'; raidMsg('กำลังเปิดฉากตัวอย่าง…'); if (!d.open) d.showModal(); FX.sfx('portal');
+      token().then(function (t) { return api('/v1/dev/preview/raid', t, { species: id }); }).then(function (j) {
+        var sp = rf.species[j.raid.species] || {};
+        $('dt-raidtitle').textContent = 'รอยแยกใหญ่: ' + (sp.name_th || j.raid.species); $('dt-raidart').innerHTML = alive(ART.sprite(j.raid.species));
+        raidMsg('ฉากตัวอย่าง: มีบอท 3 คนช่วยแตะ · ผลไม่บันทึกลงสมุด · กดเริ่มได้เลย');
+        rd.raid = j.raid; raidState(j); connectRaid(j.raid.id, j.ticket);
+      }).catch(function (e) { raidMsg(calmErr(e)); });
+    },
     demo: function () { if (window.DinoGames && DinoGames.practice) DinoGames.practice({ art: ART.sprite($('dt-devsp').value || 'minimocursor', 'alive') }); },
     ar: function () {
       if (!window.DinoAR) return; var id = $('dt-devsp').value, p = gps.last || { lat: 13.7563, lng: 100.5018 }, items = [];

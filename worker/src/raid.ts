@@ -56,6 +56,9 @@ export function parseRaidId(id: unknown): { station: string; slot: number } | nu
 }
 
 interface Member { name: string; team: string | null; joined: number }
+const BOTS = ['🤖 บอทแทร็กเกอร์ 1', '🤖 บอทแทร็กเกอร์ 2', '🤖 บอทแทร็กเกอร์ 3'];
+/** preview raids: each bot hits ~70 % of the beats (fixed when the fight starts); a hit counts once its beat time has passed */
+const botHits = (f: Fight & { bots?: number[][] }, at: number) => (f.bots ?? []).reduce((a, hs) => a + hs.filter((i) => f.beats[i] <= at - f.start).length, 0);
 interface Fight { n: number; start: number; beats: number[]; dur: number; tol: number; need: number }
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -81,9 +84,13 @@ export class Raid extends DurableObject<Env> {
   private async hits() { return (await this.ctx.storage.get<Record<string, number[]>>('hits')) ?? {}; }
 
   // the Worker checked the login, the tracker's position near the station and the pass (Player object) before this
-  private async join(b: { info: RaidInfo; player: string; name: string; team: string | null }): Promise<Response> {
+  private async join(b: { info: RaidInfo; player: string; name: string; team: string | null; preview?: boolean }): Promise<Response> {
     const now = Date.now();
-    if (!(await this.info())) await this.ctx.storage.put('info', b.info);
+    if (!(await this.info())) {
+      await this.ctx.storage.put('info', b.info);
+      // DEV ฉากตัวอย่าง (แอดมิน): บอท 3 คนเข้าห้องด้วย (ครบขั้นต่ำ) · ไม่บันทึกลงสมุด ไม่ได้อำพัน
+      if (b.preview) await this.ctx.storage.put({ preview: true, members: Object.fromEntries(BOTS.map((n, i) => ['bot:' + i, { name: n, team: null, joined: now }])) });
+    }
     const info = (await this.info())!;
     if (now >= info.closes_at) return json({ error: 'raid_closed' }, 410);
     const m = await this.members();
@@ -131,6 +138,7 @@ export class Raid extends DurableObject<Env> {
       const n = ((await this.ctx.storage.get<number>('round')) ?? 0) + 1;
       // the bar fills when the hits equal everyone hitting ~60 % of the beats — more players, easier; at least RAID_MIN of them
       const f: Fight = { n, start: now + c.countdown, beats: makeBeats(sp, c.fight), dur: c.fight, tol: RAID_TOL_MS, need: Math.max(c.min, Object.keys(members).length) * 0.6 };
+      if (await this.ctx.storage.get('preview')) (f as Fight & { bots?: number[][] }).bots = BOTS.map(() => f.beats.map((_, i) => i).filter(() => Math.random() < 0.7));
       await this.ctx.storage.put({ fight: f, phase: 'fight', round: n, hits: {} });
       await this.ctx.storage.setAlarm(f.start + f.dur + 1500);
       this.broadcast({ type: 'fight', n, start_in_ms: c.countdown, beats: f.beats, duration_ms: f.dur, tol_ms: f.tol });
@@ -148,7 +156,7 @@ export class Raid extends DurableObject<Env> {
       if (beat < 0) return;
       mine.push(beat); hits[player] = mine;
       await this.ctx.storage.put('hits', hits);
-      const total = Object.values(hits).reduce((a, h) => a + h.length, 0);
+      const total = Object.values(hits).reduce((a, h) => a + h.length, 0) + botHits(f, now);
       this.broadcast({ type: 'progress', calm: Math.min(1, total / (f.beats.length * f.need)), hits: total, at: now });
     }
   }
@@ -158,16 +166,18 @@ export class Raid extends DurableObject<Env> {
   async alarm() {
     const f = await this.ctx.storage.get<Fight>('fight'), info = await this.info();
     if (!f || !info || (await this.ctx.storage.get('phase')) !== 'fight') return;
-    const hits = await this.hits(), total = Object.values(hits).reduce((a, h) => a + h.length, 0), calm = Math.min(1, total / (f.beats.length * f.need));
+    const preview = !!(await this.ctx.storage.get('preview')), bots = (f as Fight & { bots?: number[][] }).bots ?? [];
+    const hits = await this.hits(), total = Object.values(hits).reduce((a, h) => a + h.length, 0) + botHits(f, Number.MAX_SAFE_INTEGER), calm = Math.min(1, total / (f.beats.length * f.need));
     const members = await this.members(), calmed = calm >= 1, at = new Date().toISOString();
-    if (calmed) {
+    bots.forEach((hs, i) => { hits['bot:' + i] = hs; });
+    if (calmed && !preview) {
       const ids = Object.keys(members);
       await this.env.DB.batch(ids.map((p) => this.env.DB.prepare("insert or ignore into captures (player_id, species_id, rift_id, caught_at, score, how) values (?, ?, ?, ?, ?, 'raid')")
         .bind(p, info.species, 'raid:' + info.id, at, Math.round(((hits[p]?.length ?? 0) / f.beats.length) * 100) / 100)));
       await Promise.all(ids.map((p) => this.env.PLAYER.get(this.env.PLAYER.idFromName(p)).fetch('https://player/raid/reward', { method: 'POST', body: JSON.stringify({ raid: info.id, gems: RAID_GEMS }) })));
     }
-    const result = { n: f.n, calmed, calm, species: info.species, by: Object.fromEntries(Object.entries(members).map(([p, x]) => [x.name, hits[p]?.length ?? 0])), gems: calmed ? RAID_GEMS : 0 };
-    await this.ctx.storage.put({ phase: calmed ? 'done' : 'lobby', result });
+    const result = { n: f.n, calmed, calm, species: info.species, by: Object.fromEntries(Object.entries(members).map(([p, x]) => [x.name, hits[p]?.length ?? 0])), gems: calmed && !preview ? RAID_GEMS : 0, preview };
+    await this.ctx.storage.put({ phase: calmed && !preview ? 'done' : 'lobby', result }); // ฉากตัวอย่าง: เล่นซ้ำได้
     this.broadcast({ type: 'result', ...result });
   }
 }

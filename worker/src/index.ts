@@ -24,7 +24,7 @@ import { gridOf, hourOf } from './weather';
 import { nearby, setShare, shareOf } from './nearby';
 import { contest, contestAdmin } from './contest';
 import { claimReferral, feedback, feedbackList, feedbackSet, progress, setSource, tutorial } from './progress';
-import { acceptFriend, addFriend, chooseTeam, event, joinRaid, myTrades, openGift, raidSocket, removeFriend, rename, sendGift, social, startTrade, stationById, tradeAction } from './social';
+import { acceptFriend, addFriend, chooseTeam, event, joinRaid, myTrades, openGift, profile, raidSocket, removeFriend, rename, sendGift, social, startTrade, stationById, tradeAction } from './social';
 
 export { Cell } from './cell';
 export { Player } from './player';
@@ -209,6 +209,16 @@ export default {
         let body: string; try { body = JSON.stringify(await req.json()); } catch { throw new HttpError(400, 'bad_json'); }
         const r = await playerOf(env, u.id).fetch('https://player/dev/pv/' + url.pathname.split('/').pop(), { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'x-player': u.id } });
         return out(env, req, await r.json(), r.status);
+      }
+      // DEV ฉากตัวอย่าง รอยแยกยักษ์ (admins): a room of its own here and now, with 3 bots, judged live, recorded nowhere
+      if (req.method === 'POST' && url.pathname === '/v1/dev/preview/raid') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        let b: { species?: unknown }; try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+        const list = await speciesAll(env), sp = list.find((x) => x.id === b.species) ?? list.filter((x) => x.rarity === 'rare').sort((a, c) => (c.length_m ?? 0) - (a.length_m ?? 0))[0];
+        const now = Date.now(), info = { id: `pv.${u.id.slice(0, 12)}~${now}`, station: 'pv', species: sp.id, opens_at: now, closes_at: now + 15 * 60_000, lat: 0, lng: 0 };
+        const p = await profile(env, u.id);
+        const r = await env.RAID.get(env.RAID.idFromName(info.id)).fetch('https://raid/join', { method: 'POST', body: JSON.stringify({ info, player: u.id, name: p.name, team: p.team, preview: true }) });
+        return out(env, req, { ...(await r.json<Record<string, unknown>>()), raid: info, entry: 'preview' }, r.status);
       }
       // DEV mode (admins): start the tutorial again — players.tut = 0 + the tracker forgets its tutorial rift
       if (req.method === 'POST' && url.pathname === '/v1/dev/tutorial') {
