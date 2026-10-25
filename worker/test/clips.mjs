@@ -282,7 +282,9 @@ export async function clips(h) {
       if (process.env.CLIP_DEBUG) console.log('first-minute', s, await pg.evaluate(() => [document.getElementById('dt-coachstep').textContent, !document.getElementById('dt-coach').hidden, (document.querySelector('.coach-hl') || {}).id || (document.querySelector('.coach-hl') || {}).className, document.getElementById('dt-calmbtn').disabled, document.getElementById('dt-calmbtn').textContent, (document.getElementById('dt-rift') || {}).hidden, document.getElementById('dt-msg').textContent.slice(0, 80), (document.getElementById('dt-rleft') || {}).textContent, (document.getElementById('dt-pos') || {}).textContent, document.getElementById('dt-rdist').textContent, document.getElementById('dt-rhint').textContent]));
       if (s === 'calm') await playCalm(pg, 0.95); if (s === 'done') break; await sleep(s === 'tap' || s === 'next' ? 2200 : 600);
     }
-    await sleep(4000);
+    await sleep(3500); await tap(pg, '#dt-calmclose'); await sleep(1200);
+    await note(pg, '📖 เปิดสมุดแทร็กเกอร์ = จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
+    await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
   });
   // 9) AR: the camera is a test picture in Chromium → AR is filmed on a real phone (docs/HANDOVER.md 0k #dino-ar-test), not here
 

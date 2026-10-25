@@ -20,7 +20,7 @@ concurrency: { group: clips, cancel-in-progress: true }
 jobs:
   clips:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults: { run: { working-directory: worker } }
     env: { WRANGLER_SEND_METRICS: 'false' }
     steps:
