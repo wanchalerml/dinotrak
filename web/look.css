@@ -347,3 +347,14 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 @keyframes dt-selglow { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dt-rift-m.sel:not(.done)::after, .dt-trace-m.sel::after { animation: none; } }
 .dt-print.sel { outline: 3px solid #7cf2ff; box-shadow: 0 0 10px rgba(53,242,255,.75); border-radius: 50%; }
+
+/* ศูนย์ติดตามปรากฏการณ์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีม + ป้าย 📡 / 🦖 (มีรอยแยกใหญ่) */
+.dt-stn-m { width: 48px; height: 60px; position: relative; border: 0; padding: 0; background: none; cursor: pointer; }
+.dt-stn-m .dt-art { width: 48px; height: 52px; position: absolute; left: 0; bottom: 0; }
+.dt-stn-m::before { content: ''; position: absolute; left: 6px; right: 6px; bottom: -2px; height: 10px; border-radius: 50%; background: radial-gradient(ellipse, rgba(124,242,255,.45), rgba(124,242,255,0) 70%); }
+.dt-stn-m.raid .dt-tsym { animation: dt-selglow 1s ease-in-out infinite; box-shadow: 0 0 10px #ff4fb8; border-color: #ff4fb8; }
+.dt-stn-m.sel::after { content: ''; position: absolute; left: -2px; right: -2px; bottom: -6px; height: 14px; border-radius: 50%; border: 3px solid #7cf2ff; box-shadow: 0 0 10px 2px rgba(53,242,255,.75); animation: dt-selglow 1.6s ease-in-out infinite; }
+.dt-stn-m.life > * { visibility: hidden; }
+.dt-stationlist li.flash { animation: dt-stnflash 1.8s ease-out; border-radius: 10px; }
+@keyframes dt-stnflash { 0%, 40% { background: rgba(53,242,255,.25); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .dt-stn-m.raid .dt-tsym, .dt-stn-m.sel::after, .dt-stationlist li.flash { animation: none; } }

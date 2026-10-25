@@ -188,6 +188,11 @@
       return '<ellipse' + A({ cx: 50, cy: 90, rx: 26, ry: 6, fill: c, opacity: 0.35 }) + '/>' + path('M24 92 l 8 -9 l 9 6 l 6 -5 l 9 5 l 8 -6 l 12 9 z', '#9c8f76')
         + path('M50 8 L 62 26 L 52 40 L 66 58 L 54 72 L 58 88 L 46 88 L 44 74 L 36 60 L 46 44 L 34 28 Z', c) + path('M50 16 L 56 27 L 48 40 L 59 58 L 50 70 L 52 84 L 49 84 L 47 72 L 42 60 L 51 44 L 42 28 Z', '#ffffff');
     },
+    station: function (col) { // ศูนย์ติดตามปรากฏการณ์: เสาสัญญาณ ไฟสีทีมที่ถือ
+      var c = col || '#c9d3ff';
+      return path('M30 92 h 40 l -4 -8 h -32 z', '#3a4270') + path('M44 84 L 47 30 h 6 L 56 84 z', '#c9d3ff') + '<circle' + A({ cx: 50, cy: 24, r: 10, fill: c }) + '/>'
+        + '<ellipse' + A({ cx: 50, cy: 52, rx: 18, ry: 5, fill: 'none', stroke: c, 'stroke-width': 3 }) + '/>';
+    },
     brush: function () { return path('M18 82 l 40 -40 l 10 10 l -40 40 z', '#c98f1a') + path('M58 42 l 14 -14 l 10 10 l -14 14 z', '#e8d7b8') + line('M24 74 l 6 -6 M30 80 l 6 -6', '#7a5a14', 1.6); },
     hammer: function () { return path('M46 46 l 10 10 l -34 34 l -10 -10 z', '#a5783a') + path('M40 24 l 22 -12 l 24 24 l -12 22 z', '#8a9499'); },
     leaf: function () { return path('M20 80 Q 20 30 80 22 Q 78 78 20 80 Z', '#7bc47f') + line('M24 76 Q 40 50 74 28', '#3f7f44', 2); },
@@ -197,10 +202,10 @@
 
   // ── ทุกอย่างเป็น 3 มิติ (Kelvin 24 ต.ค.): เมื่อโหลด three.js แล้ว ภาพไดโนเสาร์และไอคอนเป็นภาพเรนเดอร์ 3 มิติจาก dino3d.js / props3d.js
   //    (ภาพนิ่ง PNG ทำครั้งเดียวต่อชนิด) · ยังไม่พร้อม/ทำไม่ได้ = ภาพ SVG ด้านบนเหมือนเดิม ──
-  var D3 = false, KINDS3 = { egg: 1, bone: 1, print: 1, trace: 1, brush: 1, hammer: 1, leaf: 1, meat: 1, amber: 1 };
+  var D3 = false, KINDS3 = { egg: 1, bone: 1, print: 1, trace: 1, station: 1, brush: 1, hammer: 1, leaf: 1, meat: 1, amber: 1 };
   var img = function (url, cls, label) { return '<img' + A({ src: url, class: 'dt-art d3' + (cls ? ' ' + cls : ''), alt: label || '', draggable: 'false', decoding: 'async' }) + '>'; };
   var sprite2 = sprite, icon2 = icon;
   sprite = function (id, cls, label) { var u = D3 && window.Props3D && window.Props3D.snap('dino', S[id] ? id : '_unknown'); return u ? img(u, cls, label) : sprite2(id, cls, label); };
-  icon = function (kind, color, cls, label) { var u = D3 && KINDS3[kind] && window.Props3D && window.Props3D.snap(kind, kind === 'egg' || kind === 'print' || kind === 'trace' ? color : ''); return u ? img(u, cls, label) : icon2(kind, color, cls, label); };
+  icon = function (kind, color, cls, label) { var u = D3 && KINDS3[kind] && window.Props3D && window.Props3D.snap(kind, kind === 'egg' || kind === 'print' || kind === 'trace' || kind === 'station' ? color : ''); return u ? img(u, cls, label) : icon2(kind, color, cls, label); };
   window.DinoArt = { use3d: function (on) { D3 = !!on && !!window.THREE && !!window.Props3D; return D3; }, is3d: function () { return D3; }, sprite: function (a, b, c) { return sprite(a, b, c); }, icon: function (a, b, c, d) { return icon(a, b, c, d); }, has: function (id) { return !!S[id]; }, color: function (id) { return (S[id] || S._unknown).main; }, cfg: function (id) { return S[id] || S._unknown; } }; // cfg = โครงร่าง+สี ให้ dino3d.js ใช้ชุดเดียวกัน
 })();

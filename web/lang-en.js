@@ -4,6 +4,19 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "ศูนย์ติดตามปรากฏการณ์ใกล้คุณ": "Phenomenon Tracking Centers near you",
+ "เลือกทีมวิจัยก่อน (เลือกได้ครั้งเดียว) ทีมที่มาประจำศูนย์มากที่สุดใน 24 ชม. ได้ถือศูนย์": "Pick a research team first (you can only pick once). The team that checks in at a center the most in 24 h holds the center",
+ "ยังไม่มีศูนย์ติดตามปรากฏการณ์แถวนี้": "No Phenomenon Tracking Center around here yet",
+ "ชื่อในเกม (สุ่มจากคำที่กำหนด ไม่ใช่ชื่อจริง) รหัสเพื่อน ทีมวิจัย รายชื่อเพื่อน ของขวัญที่ส่ง/รับ การแลกไข่ และคะแนนประจำศูนย์ติดตามปรากฏการณ์": "In-game name (randomly made from set words, not your real name), friend code, Research team, friend list, gifts sent/received, egg trades, and Phenomenon Tracking Center scores",
+ "จนกว่าคุณจะลบข้อมูลเกม · คะแนนศูนย์เก็บ 2 วัน": "Until you delete your game data · Center scores are kept for 2 days",
+ "เมื่อคุณกดเอง หน้าเกมจะเปิดแอป Google Maps หรือ Apple Maps พร้อมพิกัดของจุดหมาย (รอยแยก ร่องรอยโบราณ หรือศูนย์ติดตามปรากฏการณ์) เท่านั้น การใช้งานในแอปแผนที่เป็นไปตามนโยบายของ Google หรือ Apple": "When you tap it yourself, the game page opens the Google Maps or Apple Maps app with only the coordinates of the destination (a Rift, Ancient Trace or Phenomenon Tracking Center). Use of the map app is governed by Google's or Apple's policies.",
+ "ไม่พบศูนย์นี้แล้ว": "This center is gone",
+ "ศูนย์ติดตามปรากฏการณ์ {0}": "Phenomenon Tracking Center {0}",
+ "ศูนย์ติดตามปรากฏการณ์": "Phenomenon Tracking Center",
+ "และอำพัน {0} 🔶 (ทีมคุณถือศูนย์นี้)": "and {0} Amber 🔶 (your team holds this center)",
+ "🔶 (ทีมคุณถือศูนย์นี้)": "🔶 (your team holds this center)",
+ "ศูนย์ {0}": "Centers {0}",
+ "ศูนย์": "Centers",
  "· ต้องการลบรหัสบัญชี Google ที่จับคู่ไว้ด้วย แจ้งทีมงานทางปุ่ม 💬 แจ้งปัญหา/ไอเดีย": "· To also delete the Google account ID linked to your player, tell the team with the 💬 Report a problem / idea button",
  "ฉบับ 2026-10-25 (เกมย้ายมาที่ dinotrak.app: เข้าสู่ระบบด้วยบัญชี Google โดยตรง ไม่ผ่านบัญชี RRevX แล้ว · เพิ่มแถวการย้ายบ้านจาก rrevx.com/dino) · ใช้กับเกม DinoTrak ที่ dinotrak.app (อยู่ระหว่างทดสอบ)": "Version 2026-10-25 (the game moved to dinotrak.app: you sign in with your Google account directly, no longer through an RRevX account · added a row about moving over from rrevx.com/dino) · Applies to the DinoTrak game at dinotrak.app (in testing)",
  "ฉบับร่าง รอทนายตรวจก่อนเปิดให้ผู้เล่นทั่วไป · ผู้ให้บริการเกม: HASHBX GLOBAL COMPANY LIMITED (บริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด)": "Draft, awaiting review by a lawyer before opening to general players · Game operator: HASHBX GLOBAL COMPANY LIMITED",

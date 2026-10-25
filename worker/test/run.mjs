@@ -1312,10 +1312,10 @@ else {
     eq(await pg.locator('#dt-tracelist li').count(), 3, 'three nearest'); eq(await pg.locator('#dt-tracelist .dt-art').count() >= 3, true, 'trace art');
     eq(await pg.locator('#dt-riftlist .dt-art').count() > 0, true, 'rift rows use cartoon art');
     await pg.click('#dt-tracelist button[data-scan="t:temple"]');
-    await pg.waitForFunction(() => /^ได้ /.test(document.getElementById('dt-tracemsg').textContent), null, { timeout: 10000 })
+    // the cooldown here is only a few seconds (test vars): check the button in the same instant the result shows, not after
+    await pg.waitForFunction(() => /^ได้ /.test(document.getElementById('dt-tracemsg').textContent) && document.querySelector('#dt-tracelist button[data-scan="t:temple"]').disabled, null, { timeout: 10000, polling: 50 })
       .catch(async (e) => { throw new Error(e.message + ' · message: ' + await pg.textContent('#dt-tracemsg')); }); // flaky in the full run: say what the page showed
     eq(/อาหารพืช/.test(await pg.textContent('#dt-tracemsg')), true, 'plant food'); eq(/ไข่/.test(await pg.textContent('#dt-tracemsg')), true, 'an egg');
-    eq(await pg.isDisabled('#dt-tracelist button[data-scan="t:temple"]'), true, 'cooldown');
     eq(await pg.isVisible('#dt-bagbadge'), true, 'bag badge');
     await pg.screenshot({ path: `${OUT}/p3-traces.png` });
     await pg.click('#dt-bagbtn');
@@ -1480,6 +1480,13 @@ else {
     await pg.waitForSelector('#dt-teampick:not([hidden])', { timeout: BOOT });
     await pg.click('#dt-teampick button[data-team="museum"]');
     await pg.waitForSelector('#dt-stationlist button[data-checkin="t:temple"]:not([disabled])', { timeout: BOOT });
+    // ศูนย์ติดตามปรากฏการณ์บนแผนที่ (Kelvin 25 ต.ค.): a pin per center, and that place is not drawn twice as an ancient trace
+    if (/^พร้อม/.test(await mapState(pg))) {
+      await pg.waitForSelector('.dt-stn-m', { timeout: 10000 });
+      eq(await pg.locator('.dt-stn-m').count(), await pg.locator('#dt-stationlist li').count(), 'one pin per center');
+      eq(await pg.locator('.dt-trace-m[aria-label*="Wat Temple"], .dt-trace-m[aria-label$="' + (await pg.textContent('#dt-stationlist li b')).replace(/^\S+ /, '').trim() + '"]').count(), 0, 'the center is not also a trace pin');
+      await pg.evaluate(() => document.querySelector('.dt-stn-m').click()); await pg.waitForSelector('#dt-stationlist li.flash', { timeout: 5000 }); // the list sheet may cover the pin on a phone-size page
+    }
     await pg.click('#dt-stationlist button[data-checkin="t:temple"]');
     await pg.waitForFunction(() => /ประจำการแล้ว/.test(document.getElementById('dt-stationmsg').textContent), null, { timeout: 10000 });
     eq(await pg.isVisible('#dt-myteam'), true, 'team chip');

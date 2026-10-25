@@ -334,7 +334,7 @@
   // เซิร์ฟเวอร์บอกว่ารอยแยกอยู่ไหน (รอบตำแหน่งที่มันรู้ ไม่ใช่ที่หน้านี้บอก) · ระยะบนจอคิดจาก GPS ล่าสุดเพื่อแสดงผลเท่านั้น เซิร์ฟเวอร์ตัดสินอีกครั้งตอนเริ่ม
   var RARITY = { common: 'พบบ่อย', uncommon: 'ไม่บ่อย', rare: 'หายาก' };
   var DIET = { plant: 'กินพืช', meat: 'กินเนื้อ', fish: 'กินปลา', omni: 'กินทั้งพืชและสัตว์' };
-  var CALM_ERR = { stale_position: 'เครื่องยังไม่ได้รับตำแหน่งล่าสุด รอสัญญาณ GPS แล้วลองใหม่', no_attempts: 'ครบ 3 ครั้งแล้ว มันไม่ไว้ใจคุณอีก', rift_closed: 'รอยแยกปิดแล้ว มันจางหายกลับไปยุคของมัน', already_calmed: 'ตัวนี้สงบแล้ว อยู่ในสมุดแทร็กเกอร์', no_rift: 'ไม่พบรอยแยกนี้แล้ว', attempt_expired: 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง', too_early: 'ส่งเร็วเกินไป ลองใหม่อีกครั้ง', no_attempt: 'การสงบครั้งนี้หมดอายุ ลองใหม่อีกครั้ง', no_item: 'ไม่มีไอเทมนี้ในกระเป๋า', wrong_item: 'ไอเทมนี้ใช้กับรอยแยกแบบนี้ไม่ได้', bad_item: 'ไม่รู้จักไอเทมนี้', cooldown: 'เพิ่งสแกนไป รออีกสักครู่', no_trace: 'ไม่พบร่องรอยนี้แล้ว', incubator_busy: 'ตู้ฟักเต็มแล้ว รอให้ไข่ฟักก่อน หรือแลกตู้ฟักเพิ่มในร้านค้า', already_incubating: 'ไข่ใบนี้อยู่ในตู้ฟักแล้ว', no_egg: 'ไม่พบไข่ใบนี้', moving_fast: 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', not_enough_gems: 'อำพันไม่พอ', own_code: 'นี่คือรหัสของคุณเอง', bad_code: 'รหัสเพื่อนมี 8 ตัวอักษร', no_such_code: 'ไม่พบรหัสนี้', already_friends: 'เป็นเพื่อนกันอยู่แล้ว', too_many_friends: 'มีเพื่อนครบ 200 คนแล้ว', too_many_requests: 'ส่งคำขอค้างไว้ครบ 20 คนแล้ว', no_request: 'ไม่พบคำขอนี้แล้ว', gift_sent: 'วันนี้ส่งของขวัญให้คนนี้แล้ว', not_friends: 'ต้องเป็นเพื่อนกันก่อน', no_gift: 'ไม่มีของขวัญรอเปิดแล้ว', too_many_gifts: 'วันนี้เปิดของขวัญครบ 20 กล่องแล้ว', rename_tomorrow: 'เปลี่ยนชื่อได้วันละครั้ง', team_set: 'เลือกทีมไปแล้ว', bad_team: 'ไม่รู้จักทีมนี้', no_team: 'เลือกทีมวิจัยก่อน', no_station: 'ไม่พบสถานีนี้แล้ว', no_raid: 'รอยแยกใหญ่นี้ปิดไปแล้ว', raid_closed: 'รอยแยกใหญ่ปิดแล้ว', raid_full: 'รอยแยกใหญ่นี้มีคนครบ 10 แล้ว', raid_done: 'ตัวนี้สงบไปแล้ว', no_raid_pass: 'วันนี้ใช้สิทธิ์ฟรีไปแล้ว ต้องมีบัตรรอยแยกใหญ่ (แลกในร้านค้า)', need_more: 'ต้องมีอย่างน้อย 2 คนก่อนเริ่ม', raid_closing: 'รอยแยกใกล้ปิดแล้ว เริ่มรอบใหม่ไม่ทัน', trade_open: 'มีการแลกค้างอยู่แล้ว', offers_missing: 'ต้องเลือกไข่ทั้งสองฝ่ายก่อน', not_together: 'ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) ถึงจะแลกได้', egg_incubating: 'ไข่ที่กำลังฟักแลกไม่ได้', egg_gone: 'ไข่ใบนั้นไม่อยู่แล้ว การแลกถูกยกเลิก', trade_done: 'แลกเสร็จแล้ว', trade_cancelled: 'การแลกถูกยกเลิกแล้ว', trade_failed: 'การแลกไม่สำเร็จ', no_trade: 'ไม่พบการแลกนี้แล้ว', max_owned: 'มีครบจำนวนสูงสุดแล้ว', shop_closed: 'ยังไม่เปิดขายอำพัน', shop_country: 'ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย', age_not_allowed: 'ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้', guardian_required: 'ติ๊กว่าผู้ปกครองอนุญาตก่อน', daily_cap: 'วันนี้ซื้อครบวงเงินสำหรับผู้เล่นอายุต่ำกว่า 20 ปีแล้ว', stripe_error: 'ระบบชำระเงินขัดข้อง ลองใหม่ภายหลัง', consent_required: 'ยืนยันช่วงอายุและความยินยอมก่อน', no_pack: 'ไม่พบแพ็กนี้', not_done: 'ภารกิจนี้ยังไม่เสร็จ', already_claimed: 'รับรางวัลไปแล้ว', too_many_reports: 'วันนี้ส่งรายงานครบแล้ว ขอบคุณที่ช่วยกัน' };
+  var CALM_ERR = { stale_position: 'เครื่องยังไม่ได้รับตำแหน่งล่าสุด รอสัญญาณ GPS แล้วลองใหม่', no_attempts: 'ครบ 3 ครั้งแล้ว มันไม่ไว้ใจคุณอีก', rift_closed: 'รอยแยกปิดแล้ว มันจางหายกลับไปยุคของมัน', already_calmed: 'ตัวนี้สงบแล้ว อยู่ในสมุดแทร็กเกอร์', no_rift: 'ไม่พบรอยแยกนี้แล้ว', attempt_expired: 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง', too_early: 'ส่งเร็วเกินไป ลองใหม่อีกครั้ง', no_attempt: 'การสงบครั้งนี้หมดอายุ ลองใหม่อีกครั้ง', no_item: 'ไม่มีไอเทมนี้ในกระเป๋า', wrong_item: 'ไอเทมนี้ใช้กับรอยแยกแบบนี้ไม่ได้', bad_item: 'ไม่รู้จักไอเทมนี้', cooldown: 'เพิ่งสแกนไป รออีกสักครู่', no_trace: 'ไม่พบร่องรอยนี้แล้ว', incubator_busy: 'ตู้ฟักเต็มแล้ว รอให้ไข่ฟักก่อน หรือแลกตู้ฟักเพิ่มในร้านค้า', already_incubating: 'ไข่ใบนี้อยู่ในตู้ฟักแล้ว', no_egg: 'ไม่พบไข่ใบนี้', moving_fast: 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', not_enough_gems: 'อำพันไม่พอ', own_code: 'นี่คือรหัสของคุณเอง', bad_code: 'รหัสเพื่อนมี 8 ตัวอักษร', no_such_code: 'ไม่พบรหัสนี้', already_friends: 'เป็นเพื่อนกันอยู่แล้ว', too_many_friends: 'มีเพื่อนครบ 200 คนแล้ว', too_many_requests: 'ส่งคำขอค้างไว้ครบ 20 คนแล้ว', no_request: 'ไม่พบคำขอนี้แล้ว', gift_sent: 'วันนี้ส่งของขวัญให้คนนี้แล้ว', not_friends: 'ต้องเป็นเพื่อนกันก่อน', no_gift: 'ไม่มีของขวัญรอเปิดแล้ว', too_many_gifts: 'วันนี้เปิดของขวัญครบ 20 กล่องแล้ว', rename_tomorrow: 'เปลี่ยนชื่อได้วันละครั้ง', team_set: 'เลือกทีมไปแล้ว', bad_team: 'ไม่รู้จักทีมนี้', no_team: 'เลือกทีมวิจัยก่อน', no_station: 'ไม่พบศูนย์นี้แล้ว', no_raid: 'รอยแยกใหญ่นี้ปิดไปแล้ว', raid_closed: 'รอยแยกใหญ่ปิดแล้ว', raid_full: 'รอยแยกใหญ่นี้มีคนครบ 10 แล้ว', raid_done: 'ตัวนี้สงบไปแล้ว', no_raid_pass: 'วันนี้ใช้สิทธิ์ฟรีไปแล้ว ต้องมีบัตรรอยแยกใหญ่ (แลกในร้านค้า)', need_more: 'ต้องมีอย่างน้อย 2 คนก่อนเริ่ม', raid_closing: 'รอยแยกใกล้ปิดแล้ว เริ่มรอบใหม่ไม่ทัน', trade_open: 'มีการแลกค้างอยู่แล้ว', offers_missing: 'ต้องเลือกไข่ทั้งสองฝ่ายก่อน', not_together: 'ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) ถึงจะแลกได้', egg_incubating: 'ไข่ที่กำลังฟักแลกไม่ได้', egg_gone: 'ไข่ใบนั้นไม่อยู่แล้ว การแลกถูกยกเลิก', trade_done: 'แลกเสร็จแล้ว', trade_cancelled: 'การแลกถูกยกเลิกแล้ว', trade_failed: 'การแลกไม่สำเร็จ', no_trade: 'ไม่พบการแลกนี้แล้ว', max_owned: 'มีครบจำนวนสูงสุดแล้ว', shop_closed: 'ยังไม่เปิดขายอำพัน', shop_country: 'ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย', age_not_allowed: 'ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้', guardian_required: 'ติ๊กว่าผู้ปกครองอนุญาตก่อน', daily_cap: 'วันนี้ซื้อครบวงเงินสำหรับผู้เล่นอายุต่ำกว่า 20 ปีแล้ว', stripe_error: 'ระบบชำระเงินขัดข้อง ลองใหม่ภายหลัง', consent_required: 'ยืนยันช่วงอายุและความยินยอมก่อน', no_pack: 'ไม่พบแพ็กนี้', not_done: 'ภารกิจนี้ยังไม่เสร็จ', already_claimed: 'รับรางวัลไปแล้ว', too_many_reports: 'วันนี้ส่งรายงานครบแล้ว ขอบคุณที่ช่วยกัน' };
   var KIND = { worship: 'ศาสนสถาน', temple: 'วัด', museum: 'พิพิธภัณฑ์', monument: 'อนุสาวรีย์', historic: 'โบราณสถาน', nature: 'สวน/ธรรมชาติ', plaza: 'ลาน', fun: 'สวนสัตว์/สวนสนุก', fossil: 'แหล่งฟอสซิลจริง' };
   // ร่องรอยโบราณ = รอยแยกเวลา สีและสัญลักษณ์ตามประเภทสถานที่ (Kelvin 25 ต.ค. "ร่องรอยโบราณ เปลี่ยนเป็นรอยแยก และสัญลักษณ์แยก")
   var TLOOK = { temple: ['#ffc94d', '🛕'], worship: ['#ffb36b', '🙏'], museum: ['#b07cff', '🏛️'], monument: ['#9f8cff', '🗽'], historic: ['#d08cff', '🏯'], nature: ['#4fd67f', '🌳'], plaza: ['#35d2ff', '⛲'], fun: ['#ff6fc8', '🎡'], fossil: ['#ff9f1a', '🦴'] };
@@ -697,8 +697,9 @@
   }
   function drawTraces(live) {
     if (!map) return;
-    var keep = {};
+    var keep = {}, isStn = {}; stn.list.forEach(function (s) { isStn[s.id] = 1; });
     live.forEach(function (x) {
+      if (isStn[x.id]) return; // เป็นศูนย์ติดตามปรากฏการณ์ = หมุดศูนย์ (drawStations) แทน
       keep[x.id] = 1;
       var m = tr.markers[x.id];
       if (!m) {
@@ -1263,7 +1264,7 @@
   $('dt-socialbtn').addEventListener('click', function () { refreshProgress(); var d = $('dt-social'); if (!d.open) d.showModal(); socialMsg(''); renderSocial(); refreshBag(true); refreshSocial(); });
   $('dt-socialclose').addEventListener('click', function () { $('dt-social').close(); });
 
-  // สถานีวิจัย + ทีม (DT-63)
+  // ศูนย์ติดตามปรากฏการณ์ (ในโค้ดยังชื่อ station — เดิม "สถานีวิจัย", Kelvin 25 ต.ค. เปลี่ยนชื่อ) + ทีม (DT-63)
   var stn = { list: [], at: 0, team: null };
   function refreshStations(force) {
     if (!loggedIn || (!force && Date.now() - stn.at < 8000)) return Promise.resolve();
@@ -1299,6 +1300,37 @@
       ol.appendChild(li);
     });
     if (tr.list.length) w3Traces(tr.list.slice(0, 12)); // ไฟสถานีเปลี่ยนสีตามทีมที่ถือ
+    drawStations(); if (tr.list.length) drawTraces(tr.list.slice().sort(function (a, b) { return there(a) - there(b); }).slice(0, 12)); // ร่องรอยที่เป็นศูนย์ = หมุดศูนย์แทน
+  }
+  // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้าย 📡 · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
+  //   แตะ = เปิดการ์ดศูนย์ เลื่อนไปแถวนั้น และพาแผนที่ไปที่ศูนย์
+  var stnM = {};
+  function drawStations() {
+    if (!map) return;
+    var keep = {};
+    stn.list.forEach(function (x) {
+      keep[x.id] = 1;
+      var col = x.leader ? TEAM_COL[x.leader] : '#c9d3ff', want = col + (x.raid ? ':raid' : ''), m = stnM[x.id];
+      if (!m) {
+        var b = el('button', 'dt-stn-m'); b.type = 'button';
+        b.addEventListener('click', function (ev) { ev.stopPropagation(); focusStation(x.id); });
+        m = stnM[x.id] = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
+      }
+      var e = m.getElement();
+      if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '📡') + '</span>'; e.setAttribute('data-look', want); }
+      e.classList.toggle('raid', !!x.raid); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
+    });
+    Object.keys(stnM).forEach(function (id) { if (!keep[id]) { stnM[id].remove(); delete stnM[id]; } });
+    w3Zoom();
+  }
+  function focusStation(id) {
+    var x = stn.list.filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    if (rf.sel) closeRift(); // การ์ดศูนย์ซ่อนอยู่ระหว่างดูรอยแยก
+    var card = $('dt-stations'); card.hidden = false; if (sheetMin) setSheet(false);
+    var row = document.querySelector('#dt-stationlist button[data-checkin="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    if (row) { row = row.parentNode; row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1800); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    Object.keys(stnM).forEach(function (k) { stnM[k].getElement().classList.toggle('sel', k === id); });
+    if (map) { setFollow(false); map.easeTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 16), duration: 500 }); }
   }
   function checkin(x) {
     $('dt-stationmsg').textContent = '';
@@ -1308,7 +1340,7 @@
       var got = Object.keys(j.items || {}).map(function (k) { return (ITEM[k] ? ITEM[k][0] : k) + ' ×' + j.items[k]; }).join(', ');
       var cb = document.querySelector('#dt-stationlist button[data-checkin="' + (window.CSS && CSS.escape ? CSS.escape(x.id) : x.id) + '"]') || $('dt-stationmsg');
       FX.sfx(j.gems_got ? 'coin' : 'scan'); FX.burst(cb, null, 10); FX.float(cb, '+1 ' + TEAM[j.team][1] + (j.gems_got ? ' +' + j.gems_got + '🔶' : ''));
-      $('dt-stationmsg').textContent = 'ประจำการแล้ว +1 คะแนนให้ทีม' + TEAM[j.team][0] + ' · ได้ ' + got + (j.gems_got ? ' และอำพัน ' + j.gems_got + ' 🔶 (ทีมคุณถือสถานีนี้)' : '');
+      $('dt-stationmsg').textContent = 'ประจำการแล้ว +1 คะแนนให้ทีม' + TEAM[j.team][0] + ' · ได้ ' + got + (j.gems_got ? ' และอำพัน ' + j.gems_got + ' 🔶 (ทีมคุณถือศูนย์นี้)' : '');
       refreshStations(true);
     }).catch(function (e) { $('dt-stationmsg').textContent = calmErr(e); });
   }
@@ -1391,7 +1423,7 @@
     var parts = [];
     if (rf.list.length) parts.push('ไดโนเสาร์ ' + rf.list.length);
     if (tr.list.length) parts.push('ร่องรอย ' + tr.list.length);
-    if (stn.list.length) parts.push('สถานี ' + stn.list.length);
+    if (stn.list.length) parts.push('ศูนย์ ' + stn.list.length);
     return (wide ? '◀ รายการ' : '▴ แสดงรายการ') + (parts.length ? ' · ' + parts.join(' · ') : '');
   }
   function setSheet(min) {
@@ -1505,6 +1537,7 @@
       if (!ART.use3d(true)) return;
       Object.keys(rf.markers).forEach(function (k) { var e = rf.markers[k].getElement(); e.removeAttribute('data-sp'); if (e.classList.contains('dt-print')) e.textContent = ''; });
       Object.keys(tr.markers).forEach(function (k) { tr.markers[k].remove(); }); tr.markers = {};
+      Object.keys(stnM).forEach(function (k) { stnM[k].remove(); }); stnM = {};
       renderRifts(); renderTraces(); if (loggedIn) renderStations();
       var r = rf.sel && byId(rf.sel); if (r) $('dt-remoji').innerHTML = alive(art(rf.species[r.species], r));
       if ($('dt-bag').open) renderBag();
@@ -1657,6 +1690,7 @@
     document.body.classList.toggle('dt-z3d', on && !!w3.walker && z >= DinoAvatar.ME_ZOOM); // ตัวละครขยายตามซูมแล้ว (เห็นตั้งแต่ซูม 16) จึงแทนจุดตำแหน่ง
     Object.keys(rf.markers).forEach(function (k) { var d = w3.dinos[k]; rf.markers[k].getElement().classList.toggle('life', on && !!d && z >= d.z); });
     Object.keys(tr.markers).forEach(function (k) { var e = w3.world && (w3.world.get('trace:' + k) || w3.world.get('stn:' + k)); tr.markers[k].getElement().classList.toggle('life', on && !!e && z >= e.minZoom); }); // ศิลา/สถานี 3 มิติขนาดจริงแทนไอคอน
+    if (typeof stnM === 'object') Object.keys(stnM).forEach(function (k) { var e = w3.world && w3.world.get('stn:' + k); stnM[k].getElement().classList.toggle('life', on && !!e && z >= e.minZoom); });
   }
   // มุมมองตัวละคร: ซูมเข้า 21 เอียงกล้อง หันตามทิศที่เดิน
   function camChar(on) {
