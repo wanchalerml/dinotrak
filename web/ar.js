@@ -210,24 +210,85 @@ window.DinoAR = (function () {
 
   // ── ภาพรวม (กล้อง + 3 มิติ + กรอบ) ──
   function compose(cv, drawn) {
-    var w = cv.width, h = cv.height, c = cv.getContext('2d'), v = $('dt-arvideo');
-    c.fillStyle = '#0b1230'; c.fillRect(0, 0, w, h);
+    var W = R.domElement.width, H = R.domElement.height, wk = st.work && st.work.width === W && st.work.height === H ? st.work : (st.work = Object.assign(document.createElement('canvas'), { width: W, height: H }));
+    var c = wk.getContext('2d'), v = $('dt-arvideo');
+    c.fillStyle = '#0b1230'; c.fillRect(0, 0, W, H);
     if (v.videoWidth) {
-      var s = Math.max(w / v.videoWidth, h / v.videoHeight), vw = v.videoWidth * s, vh = v.videoHeight * s;
-      c.save(); if (st.selfie) { c.translate(w, 0); c.scale(-1, 1); } c.drawImage(v, (w - vw) / 2, (h - vh) / 2, vw, vh); c.restore();
+      var s = Math.max(W / v.videoWidth, H / v.videoHeight), vw = v.videoWidth * s, vh = v.videoHeight * s;
+      c.save(); if (st.selfie) { c.translate(W, 0); c.scale(-1, 1); } c.drawImage(v, (W - vw) / 2, (H - vh) / 2, vw, vh); c.restore();
     }
-    if (!drawn) { if (window.Toon && Toon.render) Toon.render(R, scene, cam); else R.render(scene, cam); } // วาดใหม่ทันทีก่อนคัดลอก (บัฟเฟอร์ WebGL ไม่เก็บไว้) · ในเฟรมเดียวกันไม่ต้องวาดซ้ำ
-    c.drawImage(R.domElement, 0, 0, w, h);
-    var u = Math.max(2, Math.round(Math.min(w, h) / 160));
-    c.strokeStyle = 'rgba(53,242,255,.9)'; c.lineWidth = u * 2; c.strokeRect(u * 3, u * 3, w - u * 6, h - u * 6);
-    c.font = 'bold ' + u * 9 + 'px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    c.fillStyle = 'rgba(8,14,40,.55)'; var label = '🦖 DinoTrak · dinotrak.com', tw = c.measureText(label).width;
-    c.fillRect(u * 7, h - u * 22, tw + u * 8, u * 13); c.fillStyle = '#fff'; c.fillText(label, u * 11, h - u * 12);
+    if (!drawn) { if (window.Toon && Toon.render) Toon.render(R, scene, cam); else R.render(scene, cam); } // วาดใหม่ทันทีก่อนคัดลอก (บัฟเฟอร์ WebGL ไม่เก็บไว้)
+    c.drawImage(R.domElement, 0, 0, W, H);
+    finish(wk, cv);
   }
+  // ── รูป/วิดีโอ: สัดส่วน + กรอบ (Kelvin 26 ต.ค. "ปรับข้อความให้ดูหรูขึ้น กรอบสวยขึ้น ใส่หรือไม่ใส่กรอบเลือกได้ ภาพอัตราส่วนเท่าไหร่เลือกได้") ──
+  var CAP = { frame: true, ratio: 'full' }, RATIOS = ['full', '9:16', '4:5', '1:1', '16:9'];
+  try { var cap0 = JSON.parse(localStorage.getItem('dino_arcap') || '{}'); if (typeof cap0.frame === 'boolean') CAP.frame = cap0.frame; if (RATIOS.indexOf(cap0.ratio) >= 0) CAP.ratio = cap0.ratio; } catch (e) {}
+  function capSave() { try { localStorage.setItem('dino_arcap', JSON.stringify(CAP)); } catch (e) {} }
+  function cropOf(w, h) {
+    if (CAP.ratio === 'full') return { x: 0, y: 0, w: w, h: h };
+    var p = CAP.ratio.split(':'), r = p[0] / p[1], cw = w, ch = Math.round(w / r);
+    if (ch > h) { ch = h; cw = Math.round(h * r); }
+    return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch };
+  }
+  /** ขนาดรูปผลลัพธ์ตามสัดส่วนที่เลือก (ด้านยาวไม่เกิน max · เลขคู่สำหรับวิดีโอ) */
+  function outSize(w, h, max) { var r = cropOf(w, h), k = Math.min(1, max / Math.max(r.w, r.h)); return [Math.max(2, Math.round(r.w * k / 2) * 2), Math.max(2, Math.round(r.h * k / 2) * 2)]; }
+  function finish(work, out) {
+    var c = out.getContext('2d'), r = cropOf(work.width, work.height);
+    c.drawImage(work, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+    if (CAP.frame) frameFancy(c, out.width, out.height); else mark(c, out.width, out.height);
+  }
+  var FONT = "'Anuphan', 'IBM Plex Sans Thai', system-ui, sans-serif";
+  function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  function thDate() { try { return new Date().toLocaleDateString((window.DT_I18N && DT_I18N.lang === 'en') ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
+  // กรอบหรู: ขอบมืดนุ่ม · เส้นไล่สีฟ้า→ม่วง→ทอง มุมมน + เส้นในบาง · ประดับมุมทอง · ป้ายล่างกระจกเข้ม ขอบทอง ชื่อเกมไล่ทอง + dinotrak.com · วันที่
+  function frameFancy(c, w, h) {
+    var u = Math.min(w, h) / 100, R0 = u * 5;
+    var vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(6,8,30,.45)'); c.fillStyle = vg; c.fillRect(0, 0, w, h);
+    var g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#35f2ff'); g.addColorStop(0.5, '#b88cff'); g.addColorStop(1, '#ffd36e');
+    c.save(); c.lineWidth = u * 1.2; c.strokeStyle = g; c.shadowColor = 'rgba(120,200,255,.6)'; c.shadowBlur = u * 2; rrect(c, u * 2.4, u * 2.4, w - u * 4.8, h - u * 4.8, R0); c.stroke(); c.restore();
+    c.lineWidth = Math.max(1, u * 0.25); c.strokeStyle = 'rgba(255,255,255,.55)'; rrect(c, u * 4, u * 4, w - u * 8, h - u * 8, R0 * 0.7); c.stroke();
+    // ประดับมุม: ข้าวหลามตัดทองเล็ก
+    c.fillStyle = '#ffd36e'; [[u * 4, u * 4], [w - u * 4, u * 4], [u * 4, h - u * 4], [w - u * 4, h - u * 4]].forEach(function (p) { c.save(); c.translate(p[0], p[1]); c.rotate(Math.PI / 4); c.fillRect(-u * 0.9, -u * 0.9, u * 1.8, u * 1.8); c.restore(); });
+    // ป้ายล่าง
+    var t1 = 'AaiixZ : DinoTrak', t2 = 'dinotrak.com  ·  ' + thDate(), f1 = Math.round(u * 5.2), f2 = Math.round(u * 2.7);
+    c.font = '800 ' + f1 + 'px ' + FONT; var w1 = c.measureText(t1).width; c.font = '600 ' + f2 + 'px ' + FONT; var w2 = c.measureText(t2).width;
+    var pw = Math.max(w1, w2) + u * 12, ph = f1 + f2 + u * 5.5, px = (w - pw) / 2, py = h - ph - u * 6.5;
+    var bg = c.createLinearGradient(0, py, 0, py + ph); bg.addColorStop(0, 'rgba(14,18,52,.82)'); bg.addColorStop(1, 'rgba(40,16,72,.82)');
+    c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = u * 2.5; c.fillStyle = bg; rrect(c, px, py, pw, ph, ph / 2); c.fill(); c.restore();
+    var gold = c.createLinearGradient(px, 0, px + pw, 0); gold.addColorStop(0, '#ffe7a3'); gold.addColorStop(0.5, '#ffd36e'); gold.addColorStop(1, '#ffb347');
+    c.lineWidth = Math.max(1, u * 0.35); c.strokeStyle = gold; rrect(c, px, py, pw, ph, ph / 2); c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    var tg = c.createLinearGradient(0, py, 0, py + f1 * 1.2); tg.addColorStop(0, '#ffffff'); tg.addColorStop(1, '#ffe08a');
+    c.font = '800 ' + f1 + 'px ' + FONT; c.fillStyle = tg; c.save(); c.shadowColor = 'rgba(255,190,80,.55)'; c.shadowBlur = u * 1.5; c.fillText(t1, w / 2, py + u * 2 + f1); c.restore();
+    c.font = '600 ' + f2 + 'px ' + FONT; c.fillStyle = 'rgba(214,236,255,.92)'; c.fillText(t2, w / 2, py + u * 3.3 + f1 + f2);
+    c.textAlign = 'left';
+  }
+  // ไม่มีกรอบ: ลายน้ำเล็ก มุมขวาล่าง
+  function mark(c, w, h) {
+    var u = Math.min(w, h) / 100, f = Math.round(u * 2.8);
+    c.save(); c.font = '700 ' + f + 'px ' + FONT; c.textAlign = 'right'; c.textBaseline = 'alphabetic';
+    c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = u * 0.8; c.fillStyle = 'rgba(255,255,255,.88)';
+    c.fillText('AaiixZ : DinoTrak · dinotrak.com', w - u * 3, h - u * 3); c.restore();
+  }
+  // ปุ่มเลือกกรอบ/สัดส่วน + เส้นนำบนจอ (ทั้งโหมดเข็มทิศและโหมดพื้นจริง)
+  function capUi() {
+    var tr = window.DT_I18N ? DT_I18N.t : String;
+    ['dt-arframe', 'dt-arxrframe'].forEach(function (id) { var b = $(id); if (b) { b.textContent = tr(CAP.frame ? '🖼 กรอบ: ใส่' : '🖼 กรอบ: ไม่ใส่'); b.setAttribute('aria-pressed', String(CAP.frame)); } });
+    ['dt-arratio', 'dt-arxrratio'].forEach(function (id) { var b = $(id); if (b) b.textContent = '📐 ' + (CAP.ratio === 'full' ? tr('เต็มจอ') : CAP.ratio); });
+    ['dt-arguide', 'dt-arxrguide'].forEach(function (id) {
+      var g = $(id); if (!g) return; g.hidden = CAP.ratio === 'full'; if (g.hidden) return;
+      var W = window.innerWidth || 384, H = window.innerHeight || 830, p = CAP.ratio.split(':'), r = p[0] / p[1], cw = W, ch = W / r; if (ch > H) { ch = H; cw = H * r; }
+      g.style.width = Math.round(cw) + 'px'; g.style.height = Math.round(ch) + 'px';
+    });
+  }
+  function capFrame() { CAP.frame = !CAP.frame; capSave(); capUi(); }
+  function capRatio() { if ((st && st.rec) || (xr && xr.rec)) return; CAP.ratio = RATIOS[(RATIOS.indexOf(CAP.ratio) + 1) % RATIOS.length]; capSave(); capUi(); }
   function stamp() { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
   function shot() {
     if (!st || st.rec) return;
-    var cv = document.createElement('canvas'); cv.width = R.domElement.width; cv.height = R.domElement.height;
+    var sz = outSize(R.domElement.width, R.domElement.height, 2400), cv = Object.assign(document.createElement('canvas'), { width: sz[0], height: sz[1] });
     compose(cv); sfx('crack'); vib(30); if (window.FX && FX.flash) FX.flash('#ffffff', 220);
     if (st.me && st.selfie && DinoAvatar.emote) DinoAvatar.emote(st.me, 'cheer');
     cv.toBlob(function (b) { if (b) result(b, 'image', 'dinotrak-' + stamp() + '.jpg'); }, 'image/jpeg', 0.92);
@@ -235,8 +296,7 @@ window.DinoAR = (function () {
   }
   function recStart() {
     if (!st || st.rec || !canRecord()) return;
-    var cv = document.createElement('canvas'), k = Math.min(1, 1280 / Math.max(R.domElement.width, R.domElement.height));
-    cv.width = Math.round(R.domElement.width * k / 2) * 2; cv.height = Math.round(R.domElement.height * k / 2) * 2; compose(cv);
+    var sz = outSize(R.domElement.width, R.domElement.height, 1280), cv = Object.assign(document.createElement('canvas'), { width: sz[0], height: sz[1] }); compose(cv);
     var type = mime(), rec, chunks = [];
     try { rec = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 4000000 }); } catch (e) { msg('เครื่องนี้ถ่ายวิดีโอไม่ได้ ถ่ายรูปแทนได้'); return; }
     rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
@@ -308,6 +368,7 @@ window.DinoAR = (function () {
       init(); P = new T.Vector3(); size();
       buddyBuild(); if (st.selfie) meBuild();
       perm.then(function (r) { if (!st) return; if (r === 'granted') window.addEventListener(oriEvt(), onOri); hint(); });
+      capUi();
       $('dt-arfloor').hidden = true; xrCheck().then(function (ok) { if (st) { st.xrOk = !!ok; $('dt-arfloor').hidden = !ok || st.selfie; } });
       window.addEventListener('resize', size);
       sync(); st.timer = setInterval(sync, 1000); st.raf = requestAnimationFrame(frame);
@@ -353,7 +414,7 @@ window.DinoAR = (function () {
     if (!st || xr || !T || !R) return;
     var o = st.o, picks = xrPicks(o);
     if (!picks.length) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสมุดบันทึก'); return; }
-    var opts = { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'light-estimation'], domOverlay: { root: $('dt-arxr') } };
+    var opts = { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'light-estimation', 'camera-access'], domOverlay: { root: $('dt-arxr') } };
     if (window.__dtAR) window.__dtAR.xrReq = opts;
     // กล้องเดิมต้องปิดก่อน (WebXR ใช้กล้องเอง) · เรียกในจังหวะแตะปุ่มทันที
     if (st.stream) { st.stream.getTracks().forEach(function (t) { t.stop(); }); st.stream = null; }
@@ -369,7 +430,7 @@ window.DinoAR = (function () {
     var ret = new T.Mesh(new T.RingGeometry(0.2, 0.28, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x35f2ff, transparent: true, opacity: 0.9 }));
     ret.matrixAutoUpdate = false; ret.visible = false; sc.add(ret);
     xr = { s: s, sc: sc, cam: new T.PerspectiveCamera(70, 1, 0.05, 500), ret: ret, hit: null, picks: picks, i: 0, real: true, placed: [], found: false, last: performance.now() };
-    $('dt-arxr').hidden = false; $('dt-arxrsize').setAttribute('aria-pressed', 'true'); xrPickBtn(); xrHint();
+    capUi(); $('dt-arxr').hidden = false; $('dt-arxrres').hidden = true; $('dt-arxrrec').hidden = !canRecord(); $('dt-arxrsize').setAttribute('aria-pressed', 'true'); xrPickBtn(); xrHint();
     R.xr.enabled = true; R.xr.setReferenceSpaceType('local');
     Promise.resolve(R.xr.setSession(s)).catch(function () {});
     s.requestReferenceSpace('viewer').then(function (vs) { return s.requestHitTestSource({ space: vs }); }).then(function (src) { if (xr) xr.hit = src; })
@@ -392,6 +453,8 @@ window.DinoAR = (function () {
       if (p.rage > 0) { p.rage -= dt; if (p.rage <= 0 && window.Dino3D) Dino3D.setMood(p.obj, p.mood); }
     });
     R.render(xr.sc, xr.cam);
+    if (frame) xrCapture(frame);
+    if (xr.rec && xr.rec.cv) { var left = 15 - (now - xr.rec.at) / 1000; $('dt-arxrrec').textContent = '⏹ ' + Math.max(0, Math.ceil(left)); if (left <= 0) xrRecStop(false); }
   }
   function xrPlace() {
     if (!xr) return;
@@ -411,6 +474,89 @@ window.DinoAR = (function () {
     while (xr.placed.length > 6) xr.sc.remove(xr.placed.shift().g);
     xrHint();
   }
+  // ── ถ่ายรูป/วิดีโอในโหมดพื้นจริง (Kelvin 26 ต.ค. "ขอปุ่มถ่าย ภาพนิ่งและเคลื่อนไหว และบันทึกและแชร์ได้") ──
+  // ปกติหน้าเว็บอ่านภาพกล้องของ WebXR ไม่ได้ → ขอ 'camera-access' (Chrome Android): ทุกเฟรมที่ถ่าย เอาภาพกล้อง (WebGL texture) วาดเป็นพื้นหลัง
+  // + ฉาก 3 มิติจากมุมกล้องเดียวกัน ลง render target → อ่านพิกเซล → canvas 2D (+ ป้าย dinotrak.com) → JPEG / MediaRecorder (≤ 15 วิ)
+  // เครื่องที่ไม่ให้ภาพกล้อง = บอกให้จับภาพหน้าจอ · ไม่มีอะไรส่งขึ้นเซิร์ฟเวอร์
+  function xrGrab(glTex, camW, camH, viewM, projM, maxSide) {
+    var k = Math.min(1, maxSide / Math.max(camW, camH)), w = Math.max(2, Math.round(camW * k / 2) * 2), h = Math.max(2, Math.round(camH * k / 2) * 2);
+    if (!xr.rt || xr.rt.width !== w || xr.rt.height !== h) {
+      if (xr.rt) xr.rt.dispose();
+      xr.rt = new T.WebGLRenderTarget(w, h); xr.rt.texture.encoding = R.outputEncoding; xr.px = new Uint8Array(w * h * 4);
+    }
+    if (!xr.bg) {
+      xr.ct = new T.Texture();
+      xr.bg = new T.Scene(); xr.bgCam = new T.Camera();
+      xr.bg.add(new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { map: { value: xr.ct } }, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }' })));
+      xr.capCam = new T.PerspectiveCamera(); xr.capCam.matrixAutoUpdate = false;
+    }
+    R.properties.get(xr.ct).__webglTexture = glTex; // ภาพกล้องของเฟรมนี้ (ใช้ได้เฉพาะในเฟรมนี้)
+    xr.capCam.matrix.fromArray(viewM); xr.capCam.updateMatrixWorld(true);
+    xr.capCam.projectionMatrix.fromArray(projM); xr.capCam.projectionMatrixInverse.copy(xr.capCam.projectionMatrix).invert();
+    var prevT = R.getRenderTarget(), prevXr = R.xr.enabled, prevClear = R.autoClear;
+    R.xr.enabled = false; R.setRenderTarget(xr.rt);
+    R.autoClear = true; R.render(xr.bg, xr.bgCam); R.autoClear = false; R.clearDepth(); R.render(xr.sc, xr.capCam);
+    R.readRenderTargetPixels(xr.rt, 0, 0, w, h, xr.px);
+    R.setRenderTarget(prevT); R.xr.enabled = prevXr; R.autoClear = prevClear;
+    var cv = xr.cv && xr.cv.width === w && xr.cv.height === h ? xr.cv : (xr.cv = Object.assign(document.createElement('canvas'), { width: w, height: h }));
+    var c = cv.getContext('2d'), img = xr.img && xr.img.width === w && xr.img.height === h ? xr.img : (xr.img = c.createImageData(w, h)), row = w * 4;
+    for (var y = 0; y < h; y++) img.data.set(xr.px.subarray((h - 1 - y) * row, (h - y) * row), y * row); // WebGL อ่านจากล่างขึ้นบน
+    c.putImageData(img, 0, 0);
+    var sz = outSize(w, h, maxSide), out = Object.assign(document.createElement('canvas'), { width: sz[0], height: sz[1] }); finish(cv, out);
+    return out;
+  }
+  // เรียกในเฟรม XR: มีคำขอถ่าย/กำลังอัด → เอาภาพกล้องของเฟรมนี้
+  function xrCapture(frame) {
+    if (!xr.wantShot && !xr.rec) return;
+    var ref = R.xr.getReferenceSpace(), pose = frame.getViewerPose && frame.getViewerPose(ref), view = pose && pose.views[0];
+    if (!view || !view.camera || typeof XRWebGLBinding === 'undefined') {
+      if (xr.wantShot || xr.rec) { xr.wantShot = false; xrRecStop(true); xrHint('เครื่องนี้ไม่ให้เกมใช้ภาพกล้องในโหมดนี้ · ใช้ปุ่มจับภาพหน้าจอของมือถือแทน'); }
+      return;
+    }
+    try {
+      xr.bind = xr.bind || new XRWebGLBinding(xr.s, R.getContext());
+      var tex = xr.bind.getCameraImage(view.camera);
+      if (xr.wantShot) {
+        xr.wantShot = false;
+        var cv = xrGrab(tex, view.camera.width, view.camera.height, view.transform.matrix, view.projectionMatrix, 1600);
+        cv.toBlob(function (b) { if (b) xrResult(b, 'image', 'dinotrak-' + stamp() + '.jpg'); }, 'image/jpeg', 0.92);
+        if (window.__dtAR) window.__dtAR.shots++;
+      } else if (xr.rec && (xr.rec.n++ % 2 === 0)) { // ~15 ภาพ/วิ พอสำหรับคลิป ลดงานเครื่อง
+        var vc = xrGrab(tex, view.camera.width, view.camera.height, view.transform.matrix, view.projectionMatrix, 960);
+        if (!xr.rec.cv) xrRecBegin(vc.width, vc.height);
+        if (xr.rec && xr.rec.cv) xr.rec.cv.getContext('2d').drawImage(vc, 0, 0);
+      }
+    } catch (e) { xr.wantShot = false; xrRecStop(true); xrHint('ถ่ายในโหมดนี้ไม่ได้ (' + (e && e.name || 'error') + ') · ใช้ปุ่มจับภาพหน้าจอของมือถือแทน'); }
+  }
+  function xrShot() { if (!xr || xr.rec) return; xr.wantShot = true; sfx('crack'); vib(30); if (window.FX && FX.flash) FX.flash('#ffffff', 220); }
+  function xrRecToggle() { if (!xr) return; if (xr.rec) xrRecStop(false); else if (canRecord()) { xr.rec = { n: 0, cv: null, at: performance.now() }; $('dt-arxrrec').classList.add('on'); $('dt-arxrrec').setAttribute('aria-pressed', 'true'); sfx('lock'); vib(40); } else xrHint('เครื่องนี้ถ่ายวิดีโอไม่ได้ ถ่ายรูปแทนได้'); }
+  function xrRecBegin(w, h) {
+    var cv = Object.assign(document.createElement('canvas'), { width: w, height: h }), type = mime(), rec, chunks = [];
+    try { rec = new MediaRecorder(cv.captureStream(15), { mimeType: type, videoBitsPerSecond: 3000000 }); } catch (e) { xrRecStop(true); xrHint('เครื่องนี้ถ่ายวิดีโอไม่ได้ ถ่ายรูปแทนได้'); return; }
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = function () { if (!chunks.length) return; xrResult(new Blob(chunks, { type: type.split(';')[0] }), 'video', 'dinotrak-' + stamp() + (/mp4/.test(type) ? '.mp4' : '.webm')); };
+    xr.rec.cv = cv; xr.rec.r = rec; xr.rec.at = performance.now(); rec.start(500);
+  }
+  function xrRecStop(silent) {
+    if (!xr || !xr.rec) return;
+    var r = xr.rec.r; xr.rec = null; if (r) try { r.stop(); } catch (e) {}
+    var b = $('dt-arxrrec'); b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.textContent = '⏺';
+  }
+  function xrResult(blob, kind, name) {
+    if (!xr) return;
+    if (xr.url) URL.revokeObjectURL(xr.url);
+    xr.url = URL.createObjectURL(blob); xr.name = name;
+    var img = $('dt-arxrimg'), clip = $('dt-arxrclip'); img.hidden = kind !== 'image'; clip.hidden = kind !== 'video';
+    if (kind === 'image') img.src = xr.url; else clip.src = xr.url;
+    var file = null; try { file = new File([blob], name, { type: blob.type }); } catch (e) {}
+    xr.file = file; $('dt-arxrshare').hidden = !(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    $('dt-arxrres').hidden = false; if (window.__dtAR) window.__dtAR.xrLast = { kind: kind, type: blob.type, size: blob.size };
+  }
+  function xrSave() { if (!xr || !xr.url) return; var a = document.createElement('a'); a.href = xr.url; a.download = xr.name; document.body.appendChild(a); a.click(); a.remove(); }
+  function xrShare() { if (!xr || !xr.file) return; navigator.share({ files: [xr.file], title: 'AaiixZ : DinoTrak', text: 'ไดโนเสาร์มายืนในบ้าน! เล่นที่ dinotrak.com' }).catch(function () {}); }
+
   function xrSize() {
     if (!xr) return; xr.real = !xr.real; $('dt-arxrsize').setAttribute('aria-pressed', String(xr.real));
     var tr = window.DT_I18N ? DT_I18N.t : String; $('dt-arxrsize').textContent = tr(xr.real ? '📏 ขนาดจริง' : '🔍 ย่อพอดีห้อง');
@@ -418,6 +564,7 @@ window.DinoAR = (function () {
   }
   function xrEnd() {
     if (!xr) return;
+    xrRecStop(true); if (xr.url) URL.revokeObjectURL(xr.url); if (xr.rt) xr.rt.dispose();
     R.setAnimationLoop(null); R.xr.enabled = false;
     if (xr.hit && xr.hit.cancel) try { xr.hit.cancel(); } catch (e) {}
     xr = null; $('dt-arxr').hidden = true; size0();
@@ -437,6 +584,14 @@ window.DinoAR = (function () {
     $('dt-arxrclose').addEventListener('click', xrExit);
     $('dt-arxrpick').addEventListener('click', function () { if (!xr) return; xr.i = (xr.i + 1) % xr.picks.length; xrPickBtn(); });
     $('dt-arxrsize').addEventListener('click', xrSize);
+    $('dt-arxrshot').addEventListener('click', xrShot);
+    ['dt-arframe', 'dt-arxrframe'].forEach(function (id) { $(id).addEventListener('click', capFrame); });
+    ['dt-arratio', 'dt-arxrratio'].forEach(function (id) { $(id).addEventListener('click', capRatio); });
+    window.addEventListener('resize', capUi);
+    $('dt-arxrrec').addEventListener('click', xrRecToggle);
+    $('dt-arxrsave').addEventListener('click', xrSave);
+    $('dt-arxrshare').addEventListener('click', xrShare);
+    $('dt-arxrback').addEventListener('click', function () { $('dt-arxrres').hidden = true; try { $('dt-arxrclip').pause(); } catch (e) {} });
     $('dt-arxrclear').addEventListener('click', function () { if (!xr) return; xr.placed.forEach(function (p) { xr.sc.remove(p.g); }); xr.placed = []; xrHint(); });
     // แตะปุ่มบนชั้นซ้อน ≠ แตะวางไดโนเสาร์
     $('dt-arxr').addEventListener('beforexrselect', function (e) { if (e.target.closest('button')) e.preventDefault(); });
@@ -450,7 +605,16 @@ window.DinoAR = (function () {
   var api = { supported: supported, canRecord: canRecord, open: open, close: close, isOpen: function () { return !!st; } };
   // เทสต์อ่าน/หมุนมอง (หน้าเทสต์มี ?api= เท่านั้น)
   if (/[?&]api=/.test(location.search)) window.__dtAR = {
-    opened: 0, shots: 0, xr: 0, xrReq: null, xrErr: null, xrOn: function () { return !!xr; }, xrPlaceAt: function (x, z) { if (!xr) return false; xr.ret.matrix.makeTranslation(x, -1.4, z); xr.ret.visible = true; xrPlace(); return xr.placed.length; }, xrPlaced: function () { return xr ? xr.placed.map(function (p) { return { x: +p.g.position.x.toFixed(2), y: +p.g.position.y.toFixed(2), z: +p.g.position.z.toFixed(2), s: +p.g.scale.x.toFixed(3), len: p.len }; }) : null; }, xrSize: function () { xrSize(); }, xrExit: function () { xrExit(); },
+    opened: 0, shots: 0, cap: function () { return { frame: CAP.frame, ratio: CAP.ratio }; }, xr: 0, xrReq: null, xrErr: null, xrOn: function () { return !!xr; }, xrPlaceAt: function (x, z) { if (!xr) return false; xr.ret.matrix.makeTranslation(x, -1.4, z); xr.ret.visible = true; xrPlace(); return xr.placed.length; }, xrGrabTest: function () { // ภาพกล้องปลอม (สีเขียว 64×128) แทน getCameraImage → ทางวาด/อ่าน/กลับหัว/ป้าย/บันทึก ทำงานจริง
+      if (!xr) return null; var gl = R.getContext(), t = gl.createTexture(), px = new Uint8Array(64 * 128 * 4);
+      for (var i = 0; i < px.length; i += 4) { px[i] = 20; px[i + 1] = 200; px[i + 2] = 60; px[i + 3] = 255; }
+      gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      R.state.reset && R.state.reset();
+      var cam = new T.PerspectiveCamera(60, 0.5, 0.05, 500); cam.position.set(0, 0, 0); cam.updateMatrixWorld(true);
+      var cv = xrGrab(t, 640, 1280, cam.matrixWorld.toArray(), cam.projectionMatrix.toArray(), 1600), c = cv.getContext('2d'), mid = c.getImageData(cv.width >> 1, 8, 1, 1).data;
+      cv.toBlob(function (b) { if (b) xrResult(b, 'image', 'dinotrak-test.jpg'); }, 'image/jpeg', 0.9);
+      return { w: cv.width, h: cv.height, top: [mid[0], mid[1], mid[2]], url: cv.toDataURL('image/jpeg', 0.85) };
+    }, xrPlaced: function () { return xr ? xr.placed.map(function (p) { return { x: +p.g.position.x.toFixed(2), y: +p.g.position.y.toFixed(2), z: +p.g.position.z.toFixed(2), s: +p.g.scale.x.toFixed(3), len: p.len }; }) : null; }, xrSize: function () { xrSize(); }, xrExit: function () { xrExit(); },
     ents: function () { return st ? Object.keys(st.ents).map(function (id) { var e = st.ents[id]; return { id: id, kind: e.it.kind, species: e.it.species, d: Math.round(e.b.d), deg: Math.round(e.b.deg), shown: !e.tag.hidden, focus: e.tag.classList.contains('focus'), text: e.tag.textContent }; }) : []; },
     look: function (deg) { if (st) ori.yaw = wrap(deg); },
     heading: function () { return st ? Math.round(heading()) : null; },

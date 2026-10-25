@@ -2000,6 +2000,22 @@ else {
     eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(0.5, -2)), 1); eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(-1, -3)), 2);
     const pl = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl[0].y, -1.4, 'stands on the found ground ' + JSON.stringify(pl)); eq(pl[0].s, 1, 'life size');
     await x.pg.click('#dt-arxrsize'); const pl2 = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl2.every((q) => q.s <= 1 && q.s * q.len <= 1.61), true, 'room size ' + JSON.stringify(pl2));
+    // 📸 in ground mode: no camera picture from this (stand-in) browser = told to use a screenshot · the capture path itself with a stand-in camera picture
+    eq(await x.pg.isVisible('#dt-arxrshot'), true); eq(await x.pg.isVisible('#dt-arxrrec'), true, 'video button');
+    await x.pg.evaluate(() => { try { localStorage.removeItem('dino_arcap'); } catch (e) {} });
+    const g = await x.pg.evaluate(() => window.__dtAR.xrGrabTest()); eq(g.w + 'x' + g.h, '640x1280', 'full screen = the camera picture'); eq(g.top[1] > 150 && g.top[0] < 80, true, 'the camera picture is the background, right way up ' + JSON.stringify(g.top));
+    writeFileSync(`${OUT}/p12b-photo-frame.jpg`, Buffer.from(g.url.split(',')[1], 'base64'));
+    await x.pg.waitForSelector('#dt-arxrres', { state: 'visible', timeout: 10000 }); await x.pg.click('#dt-arxrback');
+    // 📐 ratio + 🖼 frame (Kelvin 26 ต.ค.: เลือกได้) — remembered
+    await x.pg.click('#dt-arxrratio'); await x.pg.click('#dt-arxrratio'); eq(await x.pg.textContent('#dt-arxrratio'), '📐 4:5'); eq(await x.pg.isVisible('#dt-arxrguide'), true, 'the 4:5 guide on screen');
+    await x.pg.click('#dt-arxrframe'); eq(/ไม่ใส่/.test(await x.pg.textContent('#dt-arxrframe')), true);
+    const g2 = await x.pg.evaluate(() => window.__dtAR.xrGrabTest()); eq(g2.w + 'x' + g2.h, '640x800', '4:5 crop');
+    writeFileSync(`${OUT}/p12b-photo-45-noframe.jpg`, Buffer.from(g2.url.split(',')[1], 'base64'));
+    eq(JSON.stringify(await x.pg.evaluate(() => JSON.parse(localStorage.getItem('dino_arcap')))), '{"frame":false,"ratio":"4:5"}');
+    await x.pg.waitForSelector('#dt-arxrres', { state: 'visible', timeout: 10000 }); eq(await x.pg.isVisible('#dt-arxrimg'), true);
+    eq((await x.pg.evaluate(() => window.__dtAR.xrLast)).type, 'image/jpeg'); eq(await x.pg.isVisible('#dt-arxrsave'), true, 'save button');
+    await x.pg.click('#dt-arxrback'); eq(await x.pg.isVisible('#dt-arxrres'), false);
+    await x.pg.click('#dt-arxrframe'); await x.pg.click('#dt-arxrratio'); await x.pg.click('#dt-arxrratio'); await x.pg.click('#dt-arxrratio'); eq(await x.pg.textContent('#dt-arxrratio'), '📐 เต็มจอ');
     await x.pg.click('#dt-arxrclear'); eq((await x.pg.evaluate(() => window.__dtAR.xrPlaced())).length, 0);
     await x.pg.click('#dt-arxrclose'); await x.pg.waitForFunction(() => !window.__dtAR.xrOn(), null, { timeout: 5000 }); eq(await x.pg.isVisible('#dt-arxr'), false);
     eq(x.errors.length, 0, 'page errors ' + x.errors.join(' | ')); await x.ctx.close();

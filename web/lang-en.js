@@ -4,6 +4,15 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "🖼 กรอบ: ใส่": "🖼 Frame: on",
+ "🖼 กรอบ: ไม่ใส่": "🖼 Frame: off",
+ "เต็มจอ": "Full screen",
+ "ภาพกล้องอยู่ในเครื่องนี้เท่านั้น ไม่ส่งขึ้นเซิร์ฟเวอร์ · ระวังรถ อย่าเดินลงถนน": "The camera picture stays on this phone, never sent to the server · watch for traffic, don't walk into the road",
+ "เครื่องนี้ไม่ให้เกมใช้ภาพกล้องในโหมดนี้ · ใช้ปุ่มจับภาพหน้าจอของมือถือแทน": "This phone doesn't give the game the camera picture in this mode · use your phone's screenshot instead",
+ "ถ่ายในโหมดนี้ไม่ได้ ({0}) · ใช้ปุ่มจับภาพหน้าจอของมือถือแทน": "Can't capture in this mode ({0}) · use your phone's screenshot instead",
+ "ถ่ายในโหมดนี้ไม่ได้ (": "Can't capture in this mode (",
+ ") · ใช้ปุ่มจับภาพหน้าจอของมือถือแทน": ") · use your phone's screenshot instead",
+ "ไดโนเสาร์มายืนในบ้าน! เล่นที่ dinotrak.com": "A dinosaur in my home! Play at dinotrak.com",
  "🛠 DEV ตำแหน่งจำลอง": "🛠 DEV simulated location",
  "ไม่นับเข้าสถิติ/แผนที่ความร้อน/ร้าน": "not counted in stats / heatmap / shops",
  "แตะแผนที่ = วาร์ปไปจุดนั้น": "Tap the map = jump there",

@@ -537,6 +537,8 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-arxr { position: fixed; inset: 0; z-index: 60; color: #fff; pointer-events: none; }
 .dt-arxr[hidden] { display: none; }
 .dt-arxr button { pointer-events: auto; }
+.dt-arxrshoot { position: absolute; left: 0; right: 0; bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 34px; padding-left: 64px; }
+.dt-arxr .dt-arresult { pointer-events: auto; }
 .dt-arxrbar { position: absolute; left: 0; right: 0; bottom: calc(34px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 12px; }
 
 /* โหมด DEV (แอดมิน) */
@@ -550,3 +552,9 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-dev .dt-chipbtn { padding: 5px 9px; font-size: 12.5px; min-height: 0; }
 .dt-dev .dt-check { font-size: 12.5px; }
 body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
+
+/* รูป/วิดีโอ AR: เลือกกรอบ + สัดส่วน · เส้นนำสัดส่วน (นอกกรอบมืดลง) */
+.dt-arcap { position: absolute; right: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 52px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; }
+.dt-arcap .dt-chipbtn { padding: 5px 10px; font-size: 12.5px; min-height: 0; background: rgba(10,14,40,.7); }
+.dt-arguide { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid rgba(255,211,110,.9); border-radius: 6px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.38); pointer-events: none; }
+.dt-arguide[hidden] { display: none; }
