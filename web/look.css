@@ -561,3 +561,10 @@ body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 .dt-arguide[hidden] { display: none; }
 
 .dt-howto { display: block; text-align: center; margin: 10px 0 0; font-weight: 700; color: var(--neon, #35f2ff); }
+
+/* ป๊อปอัปทุกหน้าต่างเต็มจอ (Kelvin 26 ต.ค. "หน้า popup ทุกเหตุการณ์เต็มจอ") · เนื้อหากว้างไม่เกิน 760 px อยู่กลางจอ (แท็บเล็ต/จอพับ) · เลื่อนในหน้าต่าง */
+.dt-dialog { --dpad: max(16px, calc((100vw - 760px) / 2)); position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0;
+  border: 0; border-top: 3px solid var(--neon); border-radius: 0; box-shadow: none; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(18px + env(safe-area-inset-top)) var(--dpad) calc(24px + env(safe-area-inset-bottom)); animation-name: dt-full; }
+@keyframes dt-full { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.dt-dialog > .dt-rifthead { position: sticky; top: calc(-18px - env(safe-area-inset-top)); z-index: 3; margin: calc(-18px - env(safe-area-inset-top)) calc(-1 * var(--dpad)) 12px; padding: calc(10px + env(safe-area-inset-top)) var(--dpad) 10px; border-radius: 0; }

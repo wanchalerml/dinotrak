@@ -2054,19 +2054,19 @@ else {
     await b.pg.waitForFunction(() => document.getElementById('dt-ar').open && window.__dtAR.opened >= 1, null, { timeout: 20000 }); await sleep(800);
     eq(await b.pg.isVisible('#dt-arfloor'), false, 'no WebXR = no button'); await b.ctx.close();
   });
-  await t('UI tap outside a window (Kelvin 24 ต.ค. "แตะหน้าจอหลัก ปิด popup"): 📖 log closes · a tap inside keeps it · the consent window stays until answered', async () => {
-    const { pg, ctx, errors } = await page(sessionOf('user-ui-backdrop'), base);
-    await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 });
-    const spot = () => pg.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top > 12 ? { x: innerWidth / 2, y: r.top / 2 } : r.bottom < innerHeight - 12 ? { x: innerWidth / 2, y: (r.bottom + innerHeight) / 2 } : { x: Math.max(2, r.left / 2), y: innerHeight / 2 }; }, 'dt-dex');
-    await pg.click('#dt-dextitle'); eq(await pg.evaluate(() => document.getElementById('dt-dex').open), true, 'a tap inside keeps it open');
-    // the log fills in after it opens and the window grows (CI 26 ต.ค.: the spot measured early ended up inside it) → wait until its size settles
-    await pg.waitForFunction(() => { const r = document.getElementById('dt-dex').getBoundingClientRect(), k = r.top + ',' + r.bottom; const same = window.__dexBox === k; window.__dexBox = k; return same; }, null, { timeout: 10000, polling: 400 });
-    const p = await spot(); await pg.mouse.click(p.x, p.y);
-    await pg.waitForFunction(() => !document.getElementById('dt-dex').open, null, { timeout: 5000 });
-    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
-    const c = await page(sessionOf('user-ui-backdrop2'), base, { noConsent: true }); await c.pg.waitForSelector('#dt-consent[open]', { timeout: BOOT });
-    const q = await c.pg.evaluate(() => { const r = document.getElementById('dt-consent').getBoundingClientRect(); return r.top > 12 ? { x: innerWidth / 2, y: r.top / 2 } : { x: innerWidth / 2, y: (r.bottom + innerHeight) / 2 }; });
-    await c.pg.mouse.click(q.x, q.y); await sleep(300); eq(await c.pg.evaluate(() => document.getElementById('dt-consent').open), true, 'consent stays');
+  await t('UI every window is full screen (Kelvin 26 ต.ค. "หน้า popup ทุกเหตุการณ์เต็มจอ"): 📖 log fills the phone and the tablet (content centred ≤ 760 px) · ✕ closes it · the consent window too', async () => {
+    for (const vp of [{ width: 384, height: 830 }, { width: 1280, height: 800 }]) {
+      const { pg, ctx, errors } = await page(sessionOf('user-ui-full'), base, { viewport: vp });
+      await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 }); await pg.evaluate(() => document.getElementById('dt-dex').getAnimations().forEach((a) => a.finish())); // the slide-in moves it (a background page may not run it)
+      const r = await pg.evaluate(() => { const b = document.getElementById('dt-dex').getBoundingClientRect(), t = document.getElementById('dt-dextitle').getBoundingClientRect(); return [b.left, b.top, Math.round(b.width), Math.round(b.height), innerWidth, innerHeight, Math.round(t.width)]; });
+      eq(r[0] === 0 && r[1] === 0 && r[2] === r[4] && r[3] === r[5], true, 'full screen ' + JSON.stringify(r));
+      eq(r[6] <= 760, true, 'content no wider than 760 px ' + r[6]);
+      if (OUT) await pg.screenshot({ path: `${OUT}/full-dex-${vp.width}.png` });
+      await pg.click('#dt-dexclose'); await pg.waitForFunction(() => !document.getElementById('dt-dex').open, null, { timeout: 5000 });
+      eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    }
+    const c = await page(sessionOf('user-ui-full2'), base, { noConsent: true }); await c.pg.waitForSelector('#dt-consent[open]', { timeout: BOOT }); await c.pg.evaluate(() => document.getElementById('dt-consent').getAnimations().forEach((a) => a.finish()));
+    eq(await c.pg.evaluate(() => { const b = document.getElementById('dt-consent').getBoundingClientRect(); return b.width === innerWidth && b.height === innerHeight; }), true, 'consent full screen');
     await c.ctx.close();
   });
   await t('UI tap the map = hide the list (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ◀ รายการ brings it back · ออกจากระบบ / ลบข้อมูลเกม at the bottom of the panel', async () => {
