@@ -55,16 +55,21 @@
     if (!(j.errors || []).length) { var tr2 = document.createElement('tr'); cell(tr2, 'ไม่มีข้อผิดพลาดในช่วงนี้', true); eb.appendChild(tr2); }
     // P8 (DT-84/85/86): แหล่งที่มา · การสอนเล่น · แจ้งปัญหา
     var sbody = $('st-sources').tBodies[0]; sbody.textContent = '';
-    (j.sources || []).forEach(function (x) { var tr = document.createElement('tr'); var r = function (k) { return x.n ? n(x[k]) + ' (' + pct(x[k] / x.n, 0) + ')' : '—'; }; cell(tr, SRC[x.source] || x.source); cell(tr, n(x.n)); cell(tr, r('consented')); cell(tr, r('tut_done')); cell(tr, r('d1')); cell(tr, r('d7')); sbody.appendChild(tr); });
+    (j.sources || []).forEach(function (x) { var tr = document.createElement('tr'); var r = function (k) { return x.n ? n(x[k]) + ' (' + pct(x[k] / x.n, 0) + ')' : '—'; }; cell(tr, SRC[x.source] || x.source); cell(tr, n(x.n)); cell(tr, r('consented')); cell(tr, r('tut_done')); cell(tr, r('d1')); cell(tr, r('d7'));
+      var sp = (j.ad_spend || {})[x.source], td = document.createElement('td'), inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.style.width = '80px'; inp.value = sp != null ? sp : ''; inp.title = 'Enter = บันทึก';
+      inp.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; fetch(API + '/v1/admin/adspend', { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify({ source: x.source, baht: +inp.value || 0 }) }).then(function (r) { if (!r.ok) throw 0; inp.style.outline = '2px solid #7dffc4'; per(+inp.value || 0); }).catch(function () { inp.style.outline = '2px solid #f66'; }); });
+      td.appendChild(inp); tr.appendChild(td); cell(tr, ''); var pc = tr.lastChild;
+      var per = function (v) { pc.textContent = v && x.consented ? '฿' + (v / x.consented).toFixed(2) : v ? 'ยังไม่มีคนเข้าระบบ' : '—'; }; per(sp); sbody.appendChild(tr); });
     var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสมุด', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
     var tb = $('st-tut').tBodies[0]; tb.textContent = '';
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
     $('st-body').hidden = false;
-    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners();
+    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest();
   }
   // แผนด่วน 25 ต.ค. ผู้เข้าชม: แหล่ง → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · เครื่อง · แอปแชท · รายชั่วโมง
-  var SRC = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
+  var SRC = new Proxy({}, { get: function (o, k) { var m = /^(.*)_paid$/.exec(k); return m ? (SRC1[m[1]] || m[1]) + ' · โฆษณา' : SRC1[k]; } });
+  var SRC1 = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
   function loadVisitors() {
     var hrs = $('st-vhours').checked;
     fetch(API + '/v1/admin/visitors?days=' + $('st-vdays').value + (hrs ? '&hours=72' : ''), { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
@@ -82,6 +87,33 @@
     }).catch(function () { $('st-vnote').textContent = 'โหลดไม่ได้'; });
   }
   $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
+  // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152)
+  var WHY = { not_new: 'ไม่ใช่ผู้เล่นใหม่', no_first_dino: 'ยังไม่สงบตัวแรก', team: 'บัญชีทีม', banned: 'ถูกตัดสิทธิ์', same_phone_as_inviter: 'เครื่องเดียวกับคนชวน' };
+  function why(w) { var m = /^phone_used_by_(\d+)$/.exec(w); return m ? 'เครื่องนี้ใช้ ' + m[1] + ' บัญชี (นับครั้งเดียว)' : WHY[w] || w; }
+  function cadmin(body) { return fetch(API + '/v1/admin/contest', body ? { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
+  function local(iso) { var d = new Date(Date.parse(iso) + 7 * 3600e3); return d.toISOString().slice(0, 16); }
+  function btn(t, f) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.addEventListener('click', f); return b; }
+  function loadContest(j0) {
+    (j0 ? Promise.resolve(j0) : cadmin()).then(function (j) {
+      var c = j.config; $('st-cton').checked = !!c.on; $('st-ctfrom').value = local(c.start); $('st-ctto').value = local(c.end);
+      $('st-ctnote').textContent = (c.on ? 'แสดงในเกมอยู่' : 'ซ่อนในเกม (นับอยู่)') + ' · ลิงก์ชวนที่ใช้ในช่วงนี้ ' + n(j.invites) + ' ครั้ง · บัญชีทีม ' + j.team.length;
+      var b = $('st-cttop').tBodies[0]; b.textContent = '';
+      j.top.forEach(function (x) { var tr = document.createElement('tr'); cell(tr, '#' + x.rank); cell(tr, x.name + (x.band === '10_19' ? ' (อายุ < 20)' : '')); cell(tr, n(x.n)); cell(tr, n(x.flagged)); cell(tr, x.id.slice(0, 8) + '…');
+        var td = document.createElement('td'); td.appendChild(btn(c.banned.indexOf(x.id) >= 0 ? 'คืนสิทธิ์' : 'ตัดสิทธิ์', function () { if (confirm('ยืนยัน?')) cadmin(c.banned.indexOf(x.id) >= 0 ? { unban: x.id } : { ban: x.id }).then(loadContest); }));
+        td.appendChild(btn('บัญชีทีม', function () { if (confirm('ตั้งเป็นบัญชีทีม (ไม่นับทั้งชวนและถูกชวน)?')) cadmin({ team_add: x.id }).then(loadContest); })); tr.appendChild(td); b.appendChild(tr); });
+      if (!j.top.length) { var t0 = document.createElement('tr'); cell(t0, 'ยังไม่มีใครนับได้', true); b.appendChild(t0); }
+      var f = $('st-ctflag').tBodies[0]; f.textContent = '';
+      j.flagged.forEach(function (x) { var tr = document.createElement('tr'); cell(tr, new Date(x.at).toLocaleString('th-TH')); cell(tr, x.inviter_name); cell(tr, x.invitee_name + (x.phone ? '' : ' (ไม่มีรหัสเครื่อง)')); cell(tr, x.why.map(why).join(' · '));
+        var td = document.createElement('td'); td.appendChild(btn('ตัดสิทธิ์คนชวน', function () { if (confirm('ตัดสิทธิ์ ' + x.inviter_name + '?')) cadmin({ ban: x.inviter }).then(loadContest); })); tr.appendChild(td); f.appendChild(tr); });
+      if (!j.flagged.length) { var t1 = document.createElement('tr'); cell(t1, 'ไม่มี', true); f.appendChild(t1); }
+    }).catch(function (e) { $('st-ctnote').textContent = 'โหลดไม่ได้ ' + e.message; });
+  }
+  $('st-ctsave').addEventListener('click', function () {
+    var bkk = function (v) { return new Date(Date.parse(v + ':00Z') - 7 * 3600e3).toISOString(); };
+    var on = $('st-cton').checked;
+    if (on && !confirm('เปิดตาราง + กติกาให้ผู้เล่นทุกคนเห็น — Kelvin อนุมัติข้อความกติกาแล้วใช่ไหม?')) return;
+    cadmin({ on: on, start: bkk($('st-ctfrom').value), end: bkk($('st-ctto').value) }).then(function (j) { $('st-ctmsg').textContent = 'บันทึกแล้ว'; loadContest(j); }).catch(function (e) { $('st-ctmsg').textContent = 'บันทึกไม่ได้: ' + e.message; });
+  });
   // P14 ร้านพาร์ตเนอร์ + วันไดโน (DT-140…145)
   var PT = { dig: '⛏️ จุดขุด', rift: '🌀 รอยแยก', center: '🛰️ ศูนย์ไดโนเสาร์' }, plist = [];
   function padmin(body) { return fetch(API + '/v1/admin/partners', { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }

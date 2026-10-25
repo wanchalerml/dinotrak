@@ -81,7 +81,7 @@ export async function stats(env: Env, url: URL) {
     one('select count(distinct player_id) as n from active_days where day > ?', bkkDay(now - 7 * 86_400_000)),
     all('select msg, src, count(*) as n, max(at) as last_at from client_errors where day between ? and ? group by msg, src order by n desc limit 10', from, to),
     // P8 (DT-84/85): where new trackers came from → consent, tutorial done, D1, D7 · where the tutorial stops
-    all(`select coalesce(json_extract(p.src, '$.source'), 'unknown') as source, count(*) as n, sum(p.consent_at is not null) as consented, sum(p.tut = 5) as tut_done,
+    all(`select coalesce(json_extract(p.src, '$.source'), 'unknown') || case when json_extract(p.src, '$.medium') = 'paid' then '_paid' else '' end as source, count(*) as n, sum(p.consent_at is not null) as consented, sum(p.tut = 5) as tut_done,
       sum(exists (select 1 from active_days a where a.player_id = p.id and a.day = date(p.created_at, '+7 hours', '+1 day'))) as d1,
       sum(exists (select 1 from active_days a where a.player_id = p.id and a.day = date(p.created_at, '+7 hours', '+7 day'))) as d7
       from players p where date(p.created_at, '+7 hours') between ? and ? group by 1 order by n desc`, from, to),
@@ -122,7 +122,7 @@ export async function stats(env: Env, url: URL) {
       per_mau_thb: monthUsd === null || !mauN ? null : Math.round(monthUsd * usd / mauN * 1000) / 1000 },
     errors: errs,
     // แผนด่วน 25 ต.ค. "/stats แยกแหล่งตาม utm": spellings grouped (fb → facebook, friend → ref …) — raw values stay in campaign rows
-    sources: mergeSources(sources as Row[]), tutorial: tut, feedback: fb,
+    sources: mergeSources(sources as Row[]), ad_spend: await adSpendOf(env), tutorial: tut, feedback: fb,
     shop: { open: (await env.DB.prepare("select value from config where key = 'shop_open'").first<{ value: string }>())?.value ?? null, target: 1000, wau: (wau as Row | null)?.n ?? 0 },
     targets: { d7: 0.15, crash_free: 0.995 },
   };
@@ -154,4 +154,19 @@ export async function heat(env: Env, url: URL) {
   for (const [g, v] of regions) if (v >= HEAT_K) add(g, v, 3); else hidden += v;
   cells.sort((a, b) => b.n - a.n);
   return { from, to, days, kind, k: HEAT_K, total, hidden, cells };
+}
+
+// งบโฆษณา 26–28 ต.ค. (DT-153): ยอดใช้จ่ายต่อช่องที่แอดมินกรอกเอง (บาท รวม VAT) → หน้าตัวเลขคิด "ค่าต่อ 1 คนที่เข้าระบบ"
+// config ad_spend = {"tiktok_paid": 300, ...} · POST /v1/admin/adspend {source, baht} (baht 0 = ลบ)
+export async function adSpendOf(env: Env): Promise<Record<string, number>> {
+  const r = await env.DB.prepare("select value from config where key = 'ad_spend'").first<{ value: string }>();
+  try { return r ? JSON.parse(r.value) : {}; } catch { return {}; }
+}
+export async function adSpend(env: Env, req: Request) {
+  let b: { source?: unknown; baht?: unknown }; try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  const src = typeof b.source === 'string' ? bucket(b.source) : '', baht = typeof b.baht === 'number' ? Math.round(b.baht * 100) / 100 : NaN;
+  if (!src || !(baht >= 0 && baht <= 1_000_000)) throw new HttpError(400, 'bad_spend');
+  const m = await adSpendOf(env); if (baht) m[src] = baht; else delete m[src];
+  await env.DB.prepare("insert or replace into config (key, value) values ('ad_spend', ?)").bind(JSON.stringify(m)).run();
+  return { ad_spend: m };
 }

@@ -11,6 +11,7 @@ const tidy = (v: unknown, n = 40) => (typeof v === 'string' ? v.trim().toLowerCa
 /** utm_source spellings → one bucket (the numbers page groups by these) */
 export function bucket(s: string | null | undefined): string {
   const x = (s ?? '').toLowerCase();
+  if (x.endsWith('_paid')) return bucket(x.slice(0, -5)) + '_paid'; // โฆษณา (utm_medium=paid) แยกจากโพสต์ธรรมดา
   if (!x || x === 'direct' || x === 'unknown') return 'direct';
   if (/^(ref|friend|invite)/.test(x)) return 'ref';
   if (/line/.test(x)) return 'line';
@@ -22,6 +23,8 @@ export function bucket(s: string | null | undefined): string {
   if (/^pwa$/.test(x)) return 'app';
   return x.slice(0, 24);
 }
+/** utm_medium=paid → "<bucket>_paid" (งบโฆษณา 26–28 ต.ค.: หน้าตัวเลขแยกโฆษณาออกจากโพสต์) */
+export const paidOf = (src: string, medium: unknown) => (medium === 'paid' && !src.endsWith('_paid') && src !== 'direct' ? src + '_paid' : src);
 function uaInfo(ua: string) {
   const ios = /iPhone|iPad|iPod/i.test(ua), android = /Android/i.test(ua);
   const app = /Line\//.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/.test(ua) ? 'facebook' : /Instagram/.test(ua) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'tiktok' : /MicroMessenger|; wv\)/.test(ua) ? 'other' : null;
@@ -47,7 +50,7 @@ export async function visit(env: Env, req: Request) {
   const ua = (req.headers.get('User-Agent') ?? '').slice(0, 300), ip = req.headers.get('CF-Connecting-IP') ?? '';
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await saltKey(env, day), new TextEncoder().encode(ip + '|' + ua)));
   const vh = [...mac.slice(0, 8)].map((x) => x.toString(16).padStart(2, '0')).join('');
-  const u = uaInfo(ua), refdom = tidy(b.refdom, 60), src = bucket(tidy(b.source) ?? (b.ref ? 'ref' : null) ?? (u.app ? u.app : refdom));
+  const u = uaInfo(ua), refdom = tidy(b.refdom, 60), src = paidOf(bucket(tidy(b.source) ?? (b.ref ? 'ref' : null) ?? (u.app ? u.app : refdom)), b.medium);
   await env.DB.prepare(`insert into visits (day, vh, hour, source, campaign, refdom, landing, device, os, app, steps, opens) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     on conflict (day, vh) do update set steps = steps | excluded.steps, opens = opens + excluded.opens`)
     .bind(day, vh, hour, src, tidy(b.campaign), refdom, tidy(b.landing, 60) ?? '/', u.device, u.os, u.app, step, step === 1 ? 1 : 0).run();

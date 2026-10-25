@@ -14,7 +14,7 @@ import { betaAdmin, betaJoin, betaOk, betaStatus, betaWipe, forgetBeta } from '.
 import { type Env, HttpError } from './env';
 import { speciesAll } from './rifts';
 import { buy, checkout, shop, verify, webhook } from './shop';
-import { clientError, heat, isAdmin, seen, stats } from './stats';
+import { adSpend, clientError, heat, isAdmin, seen, stats } from './stats';
 import { visit, visitors } from './visits';
 import { dinoDaysNear, partnerReport, partnersAdmin, partnersNear } from './partners';
 import { readAvatar, saveAvatar } from './avatar';
@@ -22,6 +22,7 @@ import { claimClub, claimLeague, club, createClub, joinClub, league, leaveClub, 
 import { claimMedal, medalsOf, TIERS } from './medals';
 import { gridOf, hourOf } from './weather';
 import { nearby, setShare, shareOf } from './nearby';
+import { contest, contestAdmin } from './contest';
 import { claimReferral, feedback, feedbackList, feedbackSet, progress, setSource, tutorial } from './progress';
 import { acceptFriend, addFriend, chooseTeam, event, joinRaid, myTrades, openGift, raidSocket, removeFriend, rename, sendGift, social, startTrade, stationById, tradeAction } from './social';
 
@@ -127,6 +128,7 @@ async function wipe(env: Env, req: Request) {
     // P8: invites both ways, feedback
     env.DB.prepare('delete from referrals where invitee = ? or inviter = ?').bind(u.id, u.id),
     env.DB.prepare('delete from feedback where player_id = ?').bind(u.id),
+    env.DB.prepare('delete from ref_devices where player_id = ?').bind(u.id), // แข่งชวนเพื่อน (DT-150)
     ...betaWipe(env, u.id), // P9: beta access / waitlist (playing again needs a code, a friend link or the waitlist)
     // P6: friendships both ways, gifts both ways, research points, open trades
     env.DB.prepare('delete from friends where a = ? or b = ?').bind(u.id, u.id),
@@ -198,6 +200,15 @@ export default {
         if (r instanceof Response) { const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors(env, req))) h.set(k, v); return new Response(r.body, { status: 200, headers: h }); }
         return out(env, req, r);
       }
+      // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152) + ค่าโฆษณาต่อช่อง (DT-153)
+      if (url.pathname === '/v1/admin/contest' && (req.method === 'GET' || req.method === 'POST')) {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await contestAdmin(env, req));
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/admin/adspend') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await adSpend(env, req));
+      }
       if (req.method === 'GET' && url.pathname === '/v1/admin/visitors') {
         const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
         return out(env, req, await visitors(env, url));
@@ -235,6 +246,7 @@ export default {
         'POST /v1/tutorial': (u) => tutorial(env, req, u),
         'POST /v1/me/source': (u) => setSource(env, req, u),
         'POST /v1/feedback': (u) => feedback(env, req, u),
+        'GET /v1/contest': (u) => contest(env, url, u),
       };
       const p8 = P8[`${req.method} ${url.pathname}`];
       if (p8) { const u = await gameUser(env, req); if (!(await hasConsent(env, u.id))) throw new HttpError(403, 'consent_required'); return out(env, req, await p8(u.id)); }

@@ -50,7 +50,7 @@
   // ไม่มีคุกกี้ ไม่มีรหัสผู้เล่น · เซิร์ฟเวอร์นับคนไม่ซ้ำด้วย hash (IP + เบราว์เซอร์ + เกลือรายวันที่ทิ้งทุกวัน) ไม่เก็บ IP
   var V0 = (function () {
     var o = {}; try {
-      var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname;
+      var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname; if (q.get('utm_medium') === 'paid') o.medium = 'paid';
       var r = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : ''; if (r && r !== location.hostname) o.refdom = r;
     } catch (e) {} return o;
   })();
@@ -2127,12 +2127,28 @@
   function inviteLink(via) { return 'https://dinotrak.com/?ref=' + ((pg.p && pg.p.invite.code) || '') + '&utm_source=ref&utm_medium=invite&utm_campaign=pioneer' + (via ? '&utm_content=' + via : ''); }
   function renderInvite(inv) {
     var box = $('dt-invite'); box.hidden = !inv || pg.kids; if (box.hidden) return;
+    renderContest();
     $('dt-invline').href = 'https://line.me/R/share?text=' + encodeURIComponent(INV_TEXT + inviteLink('line'));
     var ol = $('dt-invlist'); ol.textContent = '';
     inv.list.forEach(function (x) { var li = el('li'); li.appendChild(el('span', '', x.name + ' · เลเวล ' + x.level)); li.appendChild(el('b', x.rewarded ? 'ok' : '', x.rewarded ? '✓ ได้รางวัลแล้ว' : 'รอถึงเลเวล ' + inv.rules.level)); ol.appendChild(li); });
     var bt = pg.beta && pg.beta.mode === 'closed' && pg.beta.friend_invites_left != null ? 'ช่วงทดสอบแบบปิด: ลิงก์ของคุณพาเพื่อนเข้าทดสอบได้อีก ' + pg.beta.friend_invites_left + ' คน · ' : '';
     $('dt-invnote').textContent = bt + (inv.list.length ? 'ชวนแล้ว ' + inv.list.length + ' คน · ' : '') + 'ได้รางวัลสูงสุด ' + inv.rules.max + ' คน · ลิงก์มีแค่รหัสเพื่อนของคุณ ไม่มีข้อมูลอื่น';
   }
+  // งบโฆษณา 26–28 ต.ค. แข่งชวนเพื่อน (DT-150…152): รหัสสุ่มของเครื่อง (กันหลายบัญชีในเครื่องเดียว · ไม่ใช่ IP) · ตารางขึ้นเมื่อแอดมินเปิด
+  function devId() { var d = keep.get('dino_dev'); if (!/^[a-f0-9]{32}$/.test(d || '')) { d = ''; var a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (x, i) { a[i] = Math.random() * 256; }); a.forEach(function (x) { d += (x < 16 ? '0' : '') + x.toString(16); }); keep.set('dino_dev', d); } return d; }
+  var ctLast = 0;
+  function renderContest() {
+    if (pg.kids || Date.now() - ctLast < 60e3) return; ctLast = Date.now();
+    token().then(function (t) { return api('/v1/contest?dev=' + devId(), t); }).then(function (c) {
+      var box = $('dt-contest'); box.hidden = !c.on && !c.top; if (box.hidden) return;
+      var ended = Date.now() > Date.parse(c.end), started = Date.now() >= Date.parse(c.start), won = ended && c.me.rank && c.me.rank <= (c.prizes || []).length;
+      $('dt-ctme').textContent = !started ? 'เริ่มนับ 26 ต.ค. 12:00 · ส่งลิงก์ชวนไว้ก่อนได้เลย' : won ? '🎉 คุณได้อันดับ ' + c.me.rank + ' (เพื่อน ' + c.me.n + ' คน) · รอทีมงานตรวจผล' : 'เพื่อนที่นับแล้ว ' + c.me.n + ' คน' + (c.me.rank ? ' · อันดับ ' + c.me.rank : '') + (ended ? ' · จบการแข่งแล้ว' : '');
+      $('dt-ctwin').hidden = !won;
+      var ol = $('dt-ctlist'); ol.textContent = '';
+      (c.top || []).forEach(function (x) { var li = el('li', x.me ? 'me' : ''); li.appendChild(el('span', '', '#' + x.rank + ' ' + x.name)); li.appendChild(el('b', '', x.n + ' คน')); ol.appendChild(li); });
+    }).catch(function () {});
+  }
+  $('dt-ctwin').addEventListener('click', function () { fbKind = 'other'; Array.prototype.forEach.call($('dt-fbkinds').children, function (x) { x.setAttribute('aria-checked', String(x.getAttribute('data-kind') === 'other')); }); $('dt-fbtext').value = 'รับรางวัลแข่งชวนเพื่อน · ติดต่อ (เบอร์/LINE/อีเมล): '; $('dt-fbmsg').textContent = ''; if (!$('dt-fb').open) $('dt-fb').showModal(); $('dt-fbtext').focus(); });
   function copyText(t, ok, where) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $(where || 'dt-socialmsg').textContent = ok; }).catch(function () { $(where || 'dt-socialmsg').textContent = t; }); }
   $('dt-invshare').addEventListener('click', function () { if (navigator.share) navigator.share({ title: 'AaiixZ : DinoTrak', text: INV_TEXT, url: inviteLink('share') }).catch(function () {}); else copyText(INV_TEXT + inviteLink(), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
   $('dt-invcopy').addEventListener('click', function () { copyText(INV_TEXT + inviteLink('copy'), 'คัดลอกลิงก์ชวนแล้ว ส่งให้เพื่อนได้เลย'); });
@@ -2140,7 +2156,7 @@
     var ref = keep.get('dino_ref');
     if (ref && j.invite && j.invite.can_claim && ref !== j.invite.code) {
       keep.del('dino_ref');
-      token().then(function (t) { return api('/v1/referral', t, { code: ref }); }).then(function (r) {
+      token().then(function (t) { return api('/v1/referral', t, { code: ref, dev: devId() }); }).then(function (r) {
         msg('เป็นเพื่อนกับ ' + r.name + ' แล้ว! ได้อาหาร 2 ชิ้น 🎉'); FX.celebrate(null, '👋'); if (r.inv) bag.inv = r.inv; refreshSocial();
       }).catch(function (e) { if (e.code !== 'already_invited') msg(P8_ERR[e.code] || ERR[e.code] || 'รับคำชวนไม่สำเร็จ'); });
     } else if (ref && j.invite && !j.invite.can_claim) keep.del('dino_ref');

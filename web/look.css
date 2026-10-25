@@ -237,6 +237,12 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 @keyframes dt-coachpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,201,77,.9); } 50% { box-shadow: 0 0 0 7px rgba(255,201,77,0); } }
 .dt-invite { margin: 10px 0; padding: 12px; border-radius: 14px; border: 2.5px solid var(--neon); background: #16204e; }
 .dt-invite h3 { margin: 0 0 6px; }
+.dt-contest { margin: 0 0 10px; padding: 10px; border-radius: 12px; background: #241a5c; border: 2px solid #ffd166; }
+.dt-contest h4 { margin: 0 0 4px; font-size: 15px; }
+.dt-ctme { margin: 4px 0; font-weight: 700; }
+.dt-ctrules { font-size: 12.5px; margin-top: 6px; }
+.dt-ctrules ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.dt-invlist li.me { outline: 2px solid #ffd166; }
 .dt-invsteps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
 .dt-invbtns { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .dt-invbtns .dt-btn { min-height: 42px; font-size: 14px; padding: 0 6px; display: grid; place-items: center; text-decoration: none; }

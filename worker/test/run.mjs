@@ -949,6 +949,35 @@ await t('DT-126 pioneer medal: numbered in order of consent, shown in /v1/me, co
     eq((await get('/v1/rifts', a)).status, 200, 'a tracker with a seat keeps it');
   } finally { await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'open', countries: '*', cap: 100000 }); }
 });
+await t('DT-150…153 ad budget 26–28 Oct: the invite race counts new friends who calmed their first dino · one phone once · not the inviter\'s phone · not team · ban · board hidden until on (admins see it), never for under-10s, no ids · utm_medium=paid splits sources + spend per sign-in', async () => {
+  const adm = await adult('user-admin'), now = Date.now(), sql = (c) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', c], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+  eq((await rawPost('/v1/admin/contest', await adult('user-ct-x'), { on: true })).status, 403, 'admins only');
+  eq((await rawPost('/v1/admin/contest', adm, { start: new Date(now - 3600e3).toISOString(), end: new Date(now + 3600e3).toISOString() })).status, 200);
+  const a = await adult('user-ct-a'), code = (await (await get('/v1/progress', a)).json()).invite.code, D = (c) => c.repeat(32);
+  eq((await (await get('/v1/contest?dev=' + D('a'), a)).json()).on, false, 'hidden while off');
+  const join = async (sub, dev) => { const t = await adult(sub); const r = await rawPost('/v1/referral', t, { code, dev }); eq(r.status, 200, sub + ' ' + await r.text()); return t; };
+  await join('user-ct-f1', D('1')); await join('user-ct-f2', D('2')); await join('user-ct-f3', D('2')); await join('user-ct-f4', D('a')); await join('user-ct-f5', D('5'));
+  sql("insert into captures (player_id, species_id, rift_id, caught_at, score) values " + ['f1', 'f2', 'f3', 'f4'].map((f, i) => `('user-ct-${f}', 'tyrannosaurus', 'test.ct${i}', '${new Date().toISOString()}', 1)`).join(', '));
+  let ad = await (await get('/v1/admin/contest', adm)).json();
+  const row = ad.top.find((x) => x.id === 'user-ct-a'); eq(row.n, 2, 'f1 + f2 (f3 shares f2\'s phone, f4 is the inviter\'s phone, f5 has no dino) ' + JSON.stringify(ad));
+  const why = (f) => (ad.flagged.find((x) => x.invitee === 'user-ct-' + f) || {}).why || [];
+  eq(why('f4').includes('same_phone_as_inviter'), true, JSON.stringify(why('f4'))); eq(why('f5').includes('no_first_dino'), true); eq(why('f3').some((w) => /^phone_used_by_2$/.test(w)), true, JSON.stringify(why('f3')));
+  eq((await (await get('/v1/contest', adm)).json()).top.length >= 1, true, 'admins preview the board while it is off');
+  eq((await rawPost('/v1/admin/contest', adm, { on: true })).status, 200);
+  const c = await (await get('/v1/contest', a)).json(); eq(c.on, true); eq(c.me.n, 2); eq(c.me.rank, 1); eq(c.top[0].me, true); eq('id' in c.top[0], false, 'no player ids in the game');
+  eq((await (await get('/v1/contest', await adult('user-ct-kid', 'u10'))).json()).on, false, 'under-10s never see it');
+  await rawPost('/v1/admin/contest', adm, { team_add: 'user-ct-f1' }); eq((await (await get('/v1/admin/contest', adm)).json()).top.find((x) => x.id === 'user-ct-a').n, 1, 'team accounts do not count');
+  await rawPost('/v1/admin/contest', adm, { ban: 'user-ct-a' }); eq((await (await get('/v1/admin/contest', adm)).json()).top.some((x) => x.id === 'user-ct-a'), false, 'banned');
+  await rawPost('/v1/admin/contest', adm, { on: false, unban: 'user-ct-a', team_del: 'user-ct-f1', start: '2026-10-26T05:00:00.000Z', end: '2026-10-28T16:59:59.999Z' });
+  // utm_medium=paid → its own row, before and after sign-in, and the cost per signed-in tracker
+  const v = (ua) => fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua }, body: JSON.stringify({ step: 'open', source: 'tiktok', medium: 'paid', campaign: 'first1000' }) });
+  for (let i = 0; i < 3; i++) eq((await v('UA-ttpaid-' + i)).status, 200);
+  const vs = await (await get('/v1/admin/visitors?days=1', adm)).json(); eq(vs.sources.some((x) => x.source === 'tiktok_paid' && x.visitors === 3), true, JSON.stringify(vs.sources));
+  const p = await adult('user-ct-paid'); eq((await rawPost('/v1/me/source', p, { source: 'tiktok', medium: 'paid', campaign: 'first1000' })).status, 200);
+  eq((await rawPost('/v1/admin/adspend', p, { source: 'tiktok_paid', baht: 300 })).status, 403);
+  eq((await rawPost('/v1/admin/adspend', adm, { source: 'tiktok_paid', baht: 300 })).status, 200);
+  const st = await (await get('/v1/admin/stats', adm)).json(); eq(st.ad_spend.tiktok_paid, 300); eq(st.sources.some((x) => x.source === 'tiktok_paid' && x.consented >= 1), true, JSON.stringify(st.sources));
+});
 await t('DT-140…145 AaiixZ partner shops + Dino Day: admin only · a shop spot on a closed cell warns first · center = a rift always open at the shop (calm within 60 m) + a team center there · rare hours · dig tier = fossil · footfall once a day per tracker, numbers only, weekly report + CSV · coupon only for adults · Dino Day marks rifts in its circle', async () => {
   const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 }; // ห้าแยกลาดพร้าว
   const a = await adult('user-shop-a'), kid = await adult('user-shop-kid', '10_19');
@@ -2053,6 +2082,7 @@ else {
   });
   await t('DT-80…87 UI: an invite link → friends after login · level bar · 7-day check-in card → claimed · tutorial coach moves on (GPS, then a rift) · feedback sent · share picture made', async () => {
     const inviter = await ME('user-ui-inv-a');
+    const ctAdm = await adult('user-admin'); await rawPost('/v1/admin/contest', ctAdm, { on: true, start: new Date(Date.now() - 3600e3).toISOString(), end: new Date(Date.now() + 3600e3).toISOString() }); // DT-151 card
     const { pg, ctx, errors } = await page(sessionOf('user-ui-inv-b'), base, { tut: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, query: `&ref=${inviter.code}&utm_source=line` });
     await pg.waitForFunction(() => /เป็นเพื่อนกับ/.test(document.getElementById('dt-msg').textContent), null, { timeout: BOOT });
     eq(/[?&]ref=/.test(pg.url()), false, 'ref taken out of the address');
@@ -2071,7 +2101,10 @@ else {
     eq(fbl.kind, 'idea'); eq(typeof fbl.ctx.w === 'number' && typeof fbl.ctx.ver === 'string', true, JSON.stringify(fbl.ctx));
     await pg.click('#dt-socialbtn'); await pg.waitForSelector('#dt-invite:not([hidden])');
     eq(/line\.me\/R\/share\?text=.*ref%3D[A-Z2-9]{8}/.test(await pg.getAttribute('#dt-invline', 'href')), true, 'LINE share link with my code');
+    await pg.waitForSelector('#dt-contest:not([hidden])', { timeout: 10000 }); eq(/เพื่อนที่นับแล้ว 0 คน/.test(await pg.textContent('#dt-ctme')), true, await pg.textContent('#dt-ctme'));
+    eq((await (await get('/v1/admin/contest', ctAdm)).json()).flagged.some((x) => x.invitee === 'user-ui-inv-b' && x.phone), true, 'the page sent its phone code with the invite');
     await pg.screenshot({ path: `${OUT}/p8-invite.png` });
+    await rawPost('/v1/admin/contest', ctAdm, { on: false, start: '2026-10-26T05:00:00.000Z', end: '2026-10-28T16:59:59.999Z' });
     await pg.click('#dt-sharecard'); await pg.waitForFunction(() => window.__dtShareCard > 10000, null, { timeout: BOOT });
     const st = await (await get('/v1/admin/stats', await adult('user-admin'))).json(); eq(st.sources.some((x) => x.source === 'line'), true, 'source = line (utm beats friend)');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

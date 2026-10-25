@@ -1,6 +1,7 @@
 // P8 (DT-80…86): systems taken from AaiixZ (Kelvin 24 ต.ค. 2569). Spec: docs/SPEC.md
 // levels/check-in live in the Player object (player.ts); this file: progress view, invite links, tutorial, sources, feedback
 import { type Env, HttpError } from './env';
+import { noteDevice } from './contest';
 import { byCode, noKids, profile } from './social';
 
 const playerObj = (env: Env, id: string) => env.PLAYER.get(env.PLAYER.idFromName(id));
@@ -38,6 +39,7 @@ export async function claimReferral(env: Env, req: Request, me: string) {
     env.DB.prepare("insert or replace into friends (a, b, status, at) values (?, ?, 'accepted', ?)").bind(me, them.id, now),
     env.DB.prepare("insert or replace into friends (a, b, status, at) values (?, ?, 'accepted', ?)").bind(them.id, me, now),
   ]);
+  await noteDevice(env, me, b.dev); // แข่งชวนเพื่อน: 1 เครื่อง = 1 คน (รหัสสุ่มของหน้าเกม เก็บเป็น HMAC เฉพาะช่วงแข่ง)
   const g = await grant(env, me, { items: { food_plant: 1, food_meat: 1 } });
   return { ok: true, name: them.name, items: g.items, inv: g.inv };
 }
