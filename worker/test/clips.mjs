@@ -124,6 +124,8 @@ export async function clips(h) {
   }
 
   const note = (pg, t) => pg.evaluate((x) => window.__clip.note(x), t);
+  // the list panel open (true) or folded down to show the map (false), whatever state the page left it in
+  const panel = (pg, open) => pg.evaluate((o) => { if (document.body.classList.contains('dt-sheetmin') === o) window.__clip.tap('#dt-grip'); }, open);
   const tap = (pg, sel, type) => pg.evaluate(([s, t]) => window.__clip.tap(s, t), [sel, type]);
   // a camera move that survives the page's follow-me (it eases to the tracker on every fix and would stop the move half way):
   // while a move runs, every other easeTo of the map carries the move's zoom/pitch/bearing for its own end time
@@ -134,12 +136,12 @@ export async function clips(h) {
     m.easeTo(Object.assign({}, x, { duration: dur, clipOwn: true }));
   } catch (e) {} }, o);
   const scout = async (sub, at, ok) => { // the Worker's own rift list around a place (as a helper account sees it)
-    const tok = h.es256(h.good(sub)); await get('/v1/me', tok);
-    await rawPost('/v1/me/consent', tok, { age_band: '20p', version: h.CONSENT_VER }); await rawPost('/v1/tutorial', tok, { step: 9 });
-    for (let i = 0; i < 12; i++) {
-      const p = { lat: at.lat + (i % 4) * 0.004, lng: at.lng + Math.floor(i / 4) * 0.004, acc: 5 };
+    for (let i = 0; i < 49; i++) { // a 7×7 grid ~3 km across (rare tracks are rare) · a fresh helper per spot: a first fix is never a jump
+      const tok = h.es256(h.good(sub + '-' + i)); await get('/v1/me', tok);
+      await rawPost('/v1/me/consent', tok, { age_band: '20p', version: h.CONSENT_VER }); await rawPost('/v1/tutorial', tok, { step: 9 });
+      const p = { lat: at.lat + ((i % 7) - 3) * 0.005, lng: at.lng + (Math.floor(i / 7) - 3) * 0.005, acc: 5 };
       await rawPost('/v1/pos', tok, p); const j = await (await get('/v1/rifts', tok)).json();
-      const r = (j.rifts || []).find((x) => ok(x, j.server_time)); if (r) return r; await sleep(1600);
+      const r = (j.rifts || []).find((x) => ok(x, j.server_time)); if (r) return r;
     }
     throw new Error('no rift found for ' + sub);
   };
@@ -167,15 +169,15 @@ export async function clips(h) {
     await scene('01-calm', 'เจอไดโนเสาร์ระหว่างเดิน\nสงบมันด้วยจังหวะหัวใจ', 'รอยแยกเวลาเปิดอยู่จริงบนแผนที่', {
       geo: async () => { r = await scout('user-clip-scout1', KK, (x, now) => x.kind === 'rift' && x.mode === 'calm' && x.closes_at - now > 300000); return back(r, 45); },
     }, async (pg, ctx, sess, rec) => {
-      await note(pg, '📍 รอยแยกเวลาอยู่ห่าง 45 ม. · เดินไปหามัน'); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 18.4, pitch: 62, bearing: 30 });
+      await note(pg, '📍 รอยแยกเวลาอยู่ห่าง 45 ม. · เดินไปหามัน'); await panel(pg, false); await cam(pg, { zoom: 18.4, pitch: 62, bearing: 30 });
       await walk(ctx, back(r, 45), back(r, 6), 2.6);
       await cam(pg, { zoom: 19.4, pitch: 68, bearing: 70, duration: 3000 }); await note(pg, '🦖 ตัวจริงขนาดเท่าของจริง กำลังดุ!'); await sleep(3500);
-      await tap(pg, '#dt-grip'); await sleep(600);
+      await panel(pg, true); await sleep(600);
       await pg.waitForSelector(`#dt-riftlist button[data-id="${r.id}"]`, { timeout: 20000 }); await tap(pg, `#dt-riftlist button[data-id="${r.id}"]`);
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(2200);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
       await calmCut(pg, rec, 0.9);
-      await tap(pg, '#dt-calmclose'); await sleep(600); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 เชื่องแล้ว · ลงสมุดแทร็กเกอร์');
+      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 เชื่องแล้ว · ลงสมุดแทร็กเกอร์');
       await sleep(5000);
     });
   }
@@ -185,8 +187,8 @@ export async function clips(h) {
     await scene('02-dig', 'ขุดฟอสซิล\nปลุกชีพไดโนเสาร์ล้านปี', 'แหล่งฟอสซิลบนแผนที่จริง', {
       geo: async () => { r = await scout('user-clip-scout2', { lat: KK.lat + 0.01, lng: KK.lng }, (x, now) => x.kind === 'rift' && x.mode === 'dig' && x.closes_at - now > 200000); return back(r, 40, 140); },
     }, async (pg, ctx) => {
-      await note(pg, '🦴 รอยแยกสีทอง = มีฟอสซิลฝังอยู่'); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 18.6, pitch: 60, bearing: -20 });
-      await walk(ctx, back(r, 40, 140), back(r, 5, 140), 2.4); await sleep(1500); await tap(pg, '#dt-grip'); await sleep(500);
+      await note(pg, '🦴 รอยแยกสีทอง = มีฟอสซิลฝังอยู่'); await panel(pg, false); await cam(pg, { zoom: 18.6, pitch: 60, bearing: -20 });
+      await walk(ctx, back(r, 40, 140), back(r, 5, 140), 2.4); await sleep(1500); await panel(pg, true); await sleep(500);
       await pg.waitForSelector(`#dt-riftlist button[data-id="${r.id}"]`, { timeout: 20000 }); await tap(pg, `#dt-riftlist button[data-id="${r.id}"]`);
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(1800);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtDig && window.__dtDig.bones, null, { timeout: 15000 }); await sleep(1200);
@@ -195,7 +197,7 @@ export async function clips(h) {
       const order = await pg.evaluate(() => { const d = window.__dtDig, n = document.querySelectorAll('#dt-diggrid > *').length, out = [3, 17, 30, 44, 9, 38]; d.bones.forEach((b) => out.push(b, b)); return out.filter((i) => i < n); });
       for (const i of order) { await pg.evaluate((k) => window.__clip.tap(document.querySelectorAll('#dt-diggrid > *')[k]), i); await sleep(650); if (await pg.evaluate(() => /ปลุกชีพ/.test(document.getElementById('dt-digresult').textContent))) break; }
       await note(pg, ''); await pg.waitForFunction(() => /ปลุกชีพ|หมดเวลา/.test(document.getElementById('dt-digresult').textContent), null, { timeout: 40000 }); await sleep(3500);
-      await tap(pg, '#dt-digclose'); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.3, pitch: 66, bearing: 40, duration: 4000 }); await note(pg, '✨ จุดที่ขุดแล้วกลายเป็นวัตถุโบราณเรืองแสง'); await sleep(5000);
+      await tap(pg, '#dt-digclose'); await panel(pg, false); await cam(pg, { zoom: 19.3, pitch: 66, bearing: 40, duration: 4000 }); await note(pg, '✨ จุดที่ขุดแล้วกลายเป็นวัตถุโบราณเรืองแสง'); await sleep(5000);
     });
   }
   // 3) รอยเท้าตัวหายาก: ตามรอยเท้าบนแผนที่ → มันโผล่ออกมา
@@ -206,11 +208,15 @@ export async function clips(h) {
     }, async (pg, ctx, sess, rec) => {
       await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${r.track}`, { timeout: BOOT });
       await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await note(pg, '👣 รอยเท้าใหม่ ๆ · ตามไปทางนี้'); await sleep(2500);
-      await tap(pg, '#dt-grip'); await cam(pg, { zoom: 17.8, pitch: 58, bearing: 0 }); await sleep(1500);
+      await panel(pg, false); await cam(pg, { zoom: 17.8, pitch: 58, bearing: 0 }); await sleep(1500);
       for (let i = 1; i < r.tracks.length; i++) { if (i === 2) rec.cut(); if (i === r.tracks.length - 1) rec.go(); await walk(ctx, r.tracks[i - 1], r.tracks[i], 3.2); }
       rec.go(); await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 30000 }).catch(() => {});
       await cam(pg, { zoom: 19.2, pitch: 66, bearing: 120, duration: 3500 }); await note(pg, '‼️ เจอแล้ว! ตัวหายากโผล่ออกมา'); await sleep(4500);
-      await tap(pg, '#dt-grip'); await sleep(500); await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await sleep(1500); await note(pg, '');
+      await panel(pg, true); await sleep(500); await pg.evaluate(() => { const c = document.getElementById('dt-rift'); if (c && !c.hidden) c.scrollIntoView({ block: 'center' }); }); await sleep(1500); await note(pg, '');
+      // the animal stands a little way off the last print: walk up to it (cut short)
+      const j = await (await get('/v1/rifts', sess.access_token)).json(), d0 = (x) => Math.hypot((x.lat - HERE.lat) * 111320, (x.lng - HERE.lng) * 111320 * Math.cos(HERE.lat * Math.PI / 180));
+      const an = (j.rifts || []).filter((x) => x.kind === 'rift' && x.rarity === 'rare').sort((a, b) => d0(a) - d0(b))[0];
+      if (an && d0(an) > 30) { await note(pg, '🚶 เดินเข้าไปหามัน'); const st = HERE; await sleep(1500); rec.cut(); await walk(ctx, st, back(an, 8, 200), 2.6); await sleep(1500); rec.go(); await note(pg, ''); }
       if (await pg.isVisible('#dt-calmbtn')) {
         await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 }).catch(() => {});
         await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 }).catch(() => {});
@@ -220,9 +226,9 @@ export async function clips(h) {
   }
   // 4) ร่องรอยโบราณ + ไข่: สแกน (เรดาร์ถอดรหัส) → ได้ไข่ → ใส่ตู้ฟัก → เดินแล้วฟัก
   await scene('04-traces-eggs', 'สแกนร่องรอยโบราณ\nได้ไข่ไดโนเสาร์มาฟัก', 'วัด พิพิธภัณฑ์ อนุสาวรีย์ ใกล้บ้านคุณ', { geo: { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 } }, async (pg, ctx) => {
-    await note(pg, '✨ รอยแยกเวลาที่สถานที่สำคัญ = ร่องรอยโบราณ'); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 18.8, pitch: 62, bearing: -30 });
+    await note(pg, '✨ รอยแยกเวลาที่สถานที่สำคัญ = ร่องรอยโบราณ'); await panel(pg, false); await cam(pg, { zoom: 18.8, pitch: 62, bearing: -30 });
     await walk(ctx, { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 }, { lat: KK.lat - 0.00004, lng: KK.lng - 0.00002 }, 2.4); await sleep(1500);
-    await tap(pg, '#dt-grip'); await sleep(700);
+    await panel(pg, true); await sleep(700);
     await pg.waitForSelector('#dt-tracelist button[data-scan]:not([disabled])', { timeout: 30000 }); await tap(pg, '#dt-tracelist button[data-scan]:not([disabled])');
     await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 10000 }); await note(pg, '📡 แตะตอนคลื่นเรดาร์กวาดผ่านสัญลักษณ์');
     // tap when the sweep is on a symbol, as a player does
@@ -257,7 +263,7 @@ export async function clips(h) {
       await sleep(1700);
     }
     await tap(pg, '#dt-avatarsave'); await sleep(1500); await tap(pg, '#dt-avatarclose'); await sleep(800);
-    await tap(pg, '#dt-grip'); await tap(pg, '#dt-camchar'); await sleep(2500);
+    await panel(pg, false); await tap(pg, '#dt-camchar'); await sleep(2500);
     const p0 = { lat: KK.lat - 0.0008, lng: KK.lng - 0.0008 };
     await note(pg, '🚶 เดินจริง ตัวละครก็เดินตาม'); await walk(ctx, { lat: KK.lat, lng: KK.lng }, p0, 1.6); await note(pg, '');
     await cam(pg, { bearing: 160, duration: 5000 }); await sleep(5000);
@@ -266,7 +272,7 @@ export async function clips(h) {
   await scene('07-level-missions', 'ภารกิจรายวัน · เลเวลอัป\nลำแสงพุ่งขึ้นฟ้า', 'ทุกวันมีภารกิจใหม่ · ของรางวัลทุกเลเวล', { admin: true }, async (pg) => {
     await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจวันนี้: เดิน สงบ สแกน'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-miss'); if (d && d.open) d.close(); }); await note(pg, '');
-    await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.6, pitch: 55, bearing: 20 }); await sleep(3000);
+    await panel(pg, false); await cam(pg, { zoom: 19.6, pitch: 55, bearing: 20 }); await sleep(3000);
     await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500); await note(pg, '🎉 เลเวลอัป = ลำแสงพุ่งจากตัวคุณขึ้นฟ้า + ของรางวัล');
     for (let i = 0; i < 4; i++) { await pg.evaluate(() => document.querySelector('#dt-dev [data-pv="level"]').click()); await sleep(800); await cam(pg, { bearing: 20 + (i + 1) * 60, pitch: 50 + (i % 2) * 15, duration: 4000 }); await sleep(6500); if (i === 1) await note(pg, ''); }
   });
@@ -284,7 +290,7 @@ export async function clips(h) {
     }
     await sleep(3500); await tap(pg, '#dt-calmclose'); await sleep(1200);
     await note(pg, '📖 เปิดสมุดแทร็กเกอร์ = จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
-    await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
+    await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await panel(pg, false); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
   });
   // 9) AR: the camera is a test picture in Chromium → AR is filmed on a real phone (docs/HANDOVER.md 0k #dino-ar-test), not here
 
