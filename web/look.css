@@ -333,3 +333,10 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-trace-m.sel::after { content: ''; position: absolute; left: -2px; right: -2px; bottom: -4px; height: 14px; border-radius: 50%; border: 3px solid var(--ol); }
 .dt-tracelist .e { position: relative; overflow: visible; }
 .dt-tracelist .dt-tsym { right: -4px; top: -4px; width: 18px; height: 18px; font-size: 10px; border-width: 2px; }
+
+/* รายการสถานีใช้คลาส .dt-riftlist ร่วม → ปุ่มในแถวได้ width:100% + grid ของแถวไดโนเสาร์ไปด้วย
+   (Kelvin 25 ต.ค. ภาพจอพับ: ปุ่ม 🧭 ยาวเต็มแถว · การ์ดรอยแยกใหญ่ข้อความแตกทีละคำ ปุ่ม "เข้าร่วม" ทับข้อความ) */
+.dt-stationlist li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dt-stationlist li > button, .dt-stationlist .dt-raidrow button { width: auto; display: inline-block; text-align: center; }
+.dt-stationlist .dt-navmini { width: 44px; min-width: 44px; padding: 0; display: grid; place-items: center; grid-template-columns: none; }
+.dt-stationlist .dt-raidrow span { flex: 1 1 auto; min-width: 0; line-height: 1.35; }
