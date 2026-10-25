@@ -204,10 +204,10 @@ export async function clips(h) {
       await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${r.track}`, { timeout: BOOT });
       await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await note(pg, '👣 รอยเท้าใหม่ ๆ · ตามไปทางนี้'); await sleep(2500);
       await tap(pg, '#dt-grip'); await cam(pg, { zoom: 17.8, pitch: 58, bearing: 0 }); await sleep(1500);
-      for (let i = 1; i < r.tracks.length; i++) await walk(ctx, r.tracks[i - 1], r.tracks[i], 3.2);
-      await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 30000 }).catch(() => {});
+      for (let i = 1; i < r.tracks.length; i++) { if (i === 2) rec.cut(); if (i === r.tracks.length - 1) rec.go(); await walk(ctx, r.tracks[i - 1], r.tracks[i], 3.2); }
+      rec.go(); await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 30000 }).catch(() => {});
       await cam(pg, { zoom: 19.2, pitch: 66, bearing: 120, duration: 3500 }); await note(pg, '‼️ เจอแล้ว! ตัวหายากโผล่ออกมา'); await sleep(4500);
-      await tap(pg, '#dt-grip'); await sleep(800); await note(pg, '');
+      await tap(pg, '#dt-grip'); await sleep(500); await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await sleep(1500); await note(pg, '');
       if (await pg.isVisible('#dt-calmbtn')) {
         await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 }).catch(() => {});
         await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 }).catch(() => {});
@@ -216,9 +216,9 @@ export async function clips(h) {
     });
   }
   // 4) ร่องรอยโบราณ + ไข่: สแกน (เรดาร์ถอดรหัส) → ได้ไข่ → ใส่ตู้ฟัก → เดินแล้วฟัก
-  await scene('04-traces-eggs', 'สแกนร่องรอยโบราณ\nได้ไข่ไดโนเสาร์มาฟัก', 'วัด พิพิธภัณฑ์ อนุสาวรีย์ ใกล้บ้านคุณ', { geo: { lat: KK.lat - 0.0006, lng: KK.lng - 0.0004 } }, async (pg, ctx) => {
+  await scene('04-traces-eggs', 'สแกนร่องรอยโบราณ\nได้ไข่ไดโนเสาร์มาฟัก', 'วัด พิพิธภัณฑ์ อนุสาวรีย์ ใกล้บ้านคุณ', { geo: { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 } }, async (pg, ctx) => {
     await note(pg, '✨ รอยแยกเวลาที่สถานที่สำคัญ = ร่องรอยโบราณ'); await tap(pg, '#dt-grip'); await cam(pg, { zoom: 18.8, pitch: 62, bearing: -30 });
-    await walk(ctx, { lat: KK.lat - 0.0006, lng: KK.lng - 0.0004 }, { lat: KK.lat - 0.00004, lng: KK.lng - 0.00002 }, 2.2); await sleep(1500);
+    await walk(ctx, { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 }, { lat: KK.lat - 0.00004, lng: KK.lng - 0.00002 }, 2.4); await sleep(1500);
     await tap(pg, '#dt-grip'); await sleep(700);
     await pg.waitForSelector('#dt-tracelist button[data-scan]:not([disabled])', { timeout: 30000 }); await tap(pg, '#dt-tracelist button[data-scan]:not([disabled])');
     await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 10000 }); await note(pg, '📡 แตะตอนคลื่นเรดาร์กวาดผ่านสัญลักษณ์');
@@ -263,10 +263,9 @@ export async function clips(h) {
   await scene('07-level-missions', 'ภารกิจรายวัน · เลเวลอัป\nลำแสงพุ่งขึ้นฟ้า', 'ทุกวันมีภารกิจใหม่ · ของรางวัลทุกเลเวล', { admin: true }, async (pg) => {
     await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจวันนี้: เดิน สงบ สแกน'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-miss'); if (d && d.open) d.close(); }); await note(pg, '');
-    await tap(pg, '#dt-grip'); await cam(pg, { zoom: 18.8, pitch: 62, bearing: 20 }); await sleep(2500);
-    await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500);
-    for (let i = 0; i < 3; i++) { await pg.evaluate(() => document.querySelector('#dt-dev [data-pv="level"]').click()); await sleep(1000); await cam(pg, { bearing: 20 + (i + 1) * 70, duration: 3500 }); await sleep(7000); }
-    await tap(pg, '#dt-dexbtn'); await sleep(1500); await note(pg, '📖 สมุดแทร็กเกอร์ 35 สายพันธุ์ · ไทย 15 ตัว'); await sleep(5000);
+    await tap(pg, '#dt-grip'); await cam(pg, { zoom: 19.6, pitch: 55, bearing: 20 }); await sleep(3000);
+    await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500); await note(pg, '🎉 เลเวลอัป = ลำแสงพุ่งจากตัวคุณขึ้นฟ้า + ของรางวัล');
+    for (let i = 0; i < 4; i++) { await pg.evaluate(() => document.querySelector('#dt-dev [data-pv="level"]').click()); await sleep(800); await cam(pg, { bearing: 20 + (i + 1) * 60, pitch: 50 + (i % 2) * 15, duration: 4000 }); await sleep(6500); if (i === 1) await note(pg, ''); }
   });
   // 8) เริ่มเล่นครั้งแรก: ยินยอม → สอนเล่น → ตัวแรกในไม่ถึงนาที
   await scene('08-first-minute', 'เล่นครั้งแรก\nได้ไดโนเสาร์ตัวแรกในนาทีเดียว', 'มีสอนเล่นทีละขั้น', { tut: true, noConsent: true, before: async (pg) => { await pg.waitForSelector('#dt-consent[open]', { timeout: BOOT }); } }, async (pg) => {
@@ -277,6 +276,7 @@ export async function clips(h) {
     const t1 = Date.now();
     while (Date.now() - t1 < 40000) {
       const s = await pg.evaluate(() => { const hl = document.querySelector('.coach-hl:not([hidden])'); const res = document.getElementById('dt-calmresult'); if (window.__dtCalm && !window.__clipCalm) { window.__clipCalm = 1; return 'calm'; } if (res && /สงบได้แล้ว/.test(res.textContent)) return 'done'; if (hl && hl.offsetParent) { window.__clip.tap(hl); return 'tap'; } const n = document.querySelector('#dt-coach .dt-btn, #dt-coachnext'); if (n && n.offsetParent) { window.__clip.tap(n); return 'next'; } return ''; });
+      if (process.env.CLIP_DEBUG) console.log('first-minute', s, await pg.evaluate(() => [document.getElementById('dt-coachstep').textContent, !document.getElementById('dt-coach').hidden, (document.querySelector('.coach-hl') || {}).id || (document.querySelector('.coach-hl') || {}).className]));
       if (s === 'calm') await playCalm(pg, 0.95); if (s === 'done') break; await sleep(s === 'tap' || s === 'next' ? 2200 : 600);
     }
     await sleep(4000);
