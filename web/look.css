@@ -448,3 +448,10 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-gcard.gold { border-color: #ffd34d; background: linear-gradient(#5a3a10, #2a1a08); box-shadow: 0 4px 0 #0b0820, 0 0 26px #ffc94d; }
 @keyframes dt-cardin { 0% { opacity: 0; transform: translateY(30px) rotateY(90deg) scale(.6); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dt-game::before, .dt-radar.open, .dt-gcard, .dt-sync.charging .dish { animation-duration: .01s; animation-iteration-count: 1; } }
+
+/* Kelvin 25 ต.ค. "ศูนย์และรอยแยกใหญ่ขึ้น": เสาศูนย์ 48 → 66 px · รอยแยกร่องรอย 46 → 62 px · ป้ายสัญลักษณ์ 24 → 30 px */
+.dt-stn-m { width: 66px; height: 80px; }
+.dt-stn-m .dt-art { width: 66px; height: 72px; }
+.dt-trace-m { width: 62px; height: 72px; }
+.dt-trace-m .dt-art { width: 62px; height: 62px; }
+.dt-trace-m .dt-tsym, .dt-stn-m .dt-tsym { width: 30px; height: 30px; font-size: 16px; right: -10px; top: -8px; border-width: 3px; }

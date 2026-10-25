@@ -1399,7 +1399,7 @@
       var shown = [];
       items.forEach(function (it) {
         var sym = it.m.getElement().querySelector('.dt-tsym'); if (!sym) return;
-        var q = map.project(it.m.getLngLat()), near = shown.some(function (s) { return Math.abs(s.x - q.x) < 30 && Math.abs(s.y - q.y) < 30; });
+        var q = map.project(it.m.getLngLat()), near = shown.some(function (s) { return Math.abs(s.x - q.x) < 36 && Math.abs(s.y - q.y) < 36; });
         sym.classList.toggle('hid', near); if (!near) shown.push(q);
       });
     }, 60);
