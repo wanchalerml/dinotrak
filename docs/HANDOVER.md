@@ -17,8 +17,8 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ✅ push เข้า repo แล้ว 25 ต.ค. (Kelvin สร้าง repo ผ่าน `#dino-repo`)
 2. ✅ `#dino-oauth` (25 ต.ค.): โปรเจกต์ Google Cloud `dinotrak` · Client "DinoTrak web" `1059567098768-c9oo9sclnrbuspvtgmg8rvurrnkhmkr7.apps.googleusercontent.com` (สาธารณะ) ใส่ `web/gauth.js` + `worker/wrangler.toml` แล้ว · consent screen External / In production ไม่มีโลโก้ · Client secret ไม่ได้เก็บ (เกมไม่ใช้)
 3. ✅ `#dino-secrets` + `#dino-token-fix` (25 ต.ค.): token "DinoTrak Pages deploy" มีสิทธิ์ Pages + Workers + D1 + Analytics แล้ว · **p11 deploy แล้ว 25 ต.ค. 13:06** (run 40167112864: migration 0018 + 0019, `/v1/health` p11, `/v1/auth/google` ตอบ, CORS dinotrak.app) · workflow dino-* ของ repo rrevx ลบแล้ว (rrevx `d8c6a07`) → Worker deploy จาก repo นี้ที่เดียว
-4. ⏳ `#dino-pages-1` (สร้างโปรเจกต์ Pages, ….pages.dev) → `#dino-pages-2` (ย้ายโดเมน dinotrak.app + www, dinotrak.com → dinotrak.app)
-5. ⏳ หน้าเก่า rrevx.com/dino: แถบ "ย้ายไป dinotrak.app" ก่อน (ผู้เล่นเดิมเปิดหน้าเก่า 1 ครั้งหลัง p11 = เซิร์ฟเวอร์จำอีเมล → ล็อกอินที่ใหม่ได้รหัสเดิม) แล้วค่อย 301 ไป dinotrak.app (แก้ใน repo rrevx)
+4. ✅ `#dino-pages-1` + `#dino-pages-2` (25 ต.ค.): Pages โปรเจกต์ `dinotrak` (Git ตรง, output `web`, dinotrak.pages.dev) · dinotrak.app + www = เกมจาก repo นี้ (push main = ขึ้นเอง) · dinotrak.com (+www) → 301 dinotrak.app คง path/query · ตรวจด้วย net.http_get แล้ว · `/privacy.html` → `/privacy` (Pages ตัด .html เอง ใช้ได้ทั้งคู่)
+5. ⏳ หน้าเก่า rrevx.com/dino: ✅ แถบ "ย้ายไป dinotrak.app" ขึ้นแล้ว 25 ต.ค. (rrevx `.dt-moved`) · (ผู้เล่นเดิมเปิดหน้าเก่า 1 ครั้งหลัง p11 = เซิร์ฟเวอร์จำอีเมล → ล็อกอินที่ใหม่ได้รหัสเดิม) แล้วค่อย 301 ไป dinotrak.app (แก้ใน repo rrevx)
 6. ⏳ นโยบายความเป็นส่วนตัวฉบับใหม่ (โดเมนใหม่ + ไม่ใช้ Supabase) → เลขฉบับยินยอมใหม่ · ทนาย (dino-07)
 7. ⏳ หลัง 4 สัปดาห์: เลิกรับ token Supabase (ลบ `supabaseUser`, `SUPABASE_*`) · ลบ `site/dino`, `workers/dino-api`, dino workflows ออกจาก repo rrevx
 
