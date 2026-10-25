@@ -9,7 +9,7 @@
 // P9 closed beta, heatmap, friends' and nearby trackers' characters on the map (DT-90…99), English/Lao, open TH+LA (DT-100…102),
 // P10 from AaiixZ: species medals, real weather (DT-103/104).
 // The server decides everything in the game; the page only shows what this API returns.
-import { googleLogin, refresh, userOf } from './auth';
+import { forgetLink, googleLogin, refresh, userOf } from './auth';
 import { betaAdmin, betaJoin, betaOk, betaStatus, betaWipe, forgetBeta } from './beta';
 import { type Env, HttpError } from './env';
 import { speciesAll } from './rifts';
@@ -29,7 +29,7 @@ export { Raid } from './raid';
 export { Trade } from './trade';
 
 const VERSION = 'p11'; // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
-const CONSENT_VER = '2026-10-24.4'; // web/privacy.html — a new version asks every tracker again (P8: invites, where you came from, feedback)
+const CONSENT_VER = '2026-10-25'; // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
 
 function cors(env: Env, req: Request): Record<string, string> {
   const origin = req.headers.get('Origin') ?? '';
@@ -122,10 +122,11 @@ async function wipe(env: Env, req: Request) {
     env.DB.prepare('delete from club_members where player_id = ?').bind(u.id),
     env.DB.prepare('delete from weekly where player_id = ?').bind(u.id),
     env.DB.prepare('delete from week_claims where player_id = ?').bind(u.id),
+    env.DB.prepare('delete from account_links where player_id = ?').bind(u.id), // the move: keyed hash of the Google email (privacy 2026-10-25) · accounts (Google id → player id) stays so the same login finds the emptied player
     env.DB.prepare('delete from players where id = ?').bind(u.id),
   ]);
   await playerOf(env, u.id).fetch('https://player/wipe', { method: 'POST', body: '{}' });
-  consented.delete(u.id); forgetBeta(u.id);
+  consented.delete(u.id); forgetBeta(u.id); forgetLink(u.id);
   return { ok: true, deleted: true };
 }
 

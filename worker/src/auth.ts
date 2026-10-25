@@ -109,6 +109,8 @@ async function emailMac(env: Env, email: string) {
   return b64uOf(await crypto.subtle.sign('HMAC', await sessionKey(env), enc.encode('email:' + email.trim().toLowerCase())));
 }
 const linked = new Set<string>();
+/** "delete game data": the email link goes too (the row is deleted in wipe) — a later visit to the old page may link again */
+export function forgetLink(pid: string) { linked.delete(pid); }
 /** during the move: a Supabase login (rrevx.com/dino) remembers "this Google email = this player" (keyed hash, no email stored) */
 async function linkEmail(env: Env, u: User) {
   if (!u.email || linked.has(u.id)) return;

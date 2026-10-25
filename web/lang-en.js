@@ -4,6 +4,22 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "· ต้องการลบรหัสบัญชี Google ที่จับคู่ไว้ด้วย แจ้งทีมงานทางปุ่ม 💬 แจ้งปัญหา/ไอเดีย": "· To also delete the Google account ID linked to your player, tell the team with the 💬 Report a problem / idea button",
+ "ฉบับ 2026-10-25 (เกมย้ายมาที่ dinotrak.app: เข้าสู่ระบบด้วยบัญชี Google โดยตรง ไม่ผ่านบัญชี RRevX แล้ว · เพิ่มแถวการย้ายบ้านจาก rrevx.com/dino) · ใช้กับเกม DinoTrak ที่ dinotrak.app (อยู่ระหว่างทดสอบ)": "Version 2026-10-25 (the game moved to dinotrak.app: you sign in with your Google account directly, no longer through an RRevX account · added a row about moving over from rrevx.com/dino) · Applies to the DinoTrak game at dinotrak.app (in testing)",
+ "ฉบับร่าง รอทนายตรวจก่อนเปิดให้ผู้เล่นทั่วไป · ผู้ให้บริการเกม: HASHBX GLOBAL COMPANY LIMITED (บริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด)": "Draft, awaiting review by a lawyer before opening to general players · Game operator: HASHBX GLOBAL COMPANY LIMITED",
+ "รหัสผู้เล่น และรหัสบัญชี Google (ตัวเลขที่ Google ส่งมาตอนเข้าสู่ระบบ ไม่ใช่อีเมล)": "Player ID and Google account ID (the number Google sends when you sign in, not your email)",
+ "รู้ว่าความคืบหน้าในเกมเป็นของใคร และให้เข้าสู่ระบบครั้งต่อไปได้ข้อมูลเดิม": "Know whose progress it is, and give you the same data the next time you sign in",
+ "จนกว่าคุณจะขอลบบัญชีเกม": "Until you ask us to delete your game account",
+ "บัตรผ่านเข้าเกม (session) ที่เก็บในเบราว์เซอร์ของคุณ": "Game pass (session) stored in your browser",
+ "ไม่ต้องเข้าสู่ระบบทุกครั้งที่เปิดเกม": "So you don't have to sign in every time you open the game",
+ "60 วัน หรือจนกว่าคุณจะออกจากระบบ": "60 days, or until you sign out",
+ "ช่วงย้ายบ้าน (ถึงประมาณ 25 พ.ย. 2569):": "During the move (until about 25 Nov 2026):",
+ "ถ้าคุณเคยเล่นที่ rrevx.com/dino เราเก็บค่าแฮชของอีเมล Google (เข้ารหัสทางเดียวด้วยกุญแจลับ ย้อนกลับเป็นอีเมลไม่ได้) คู่กับรหัสผู้เล่นเดิม": "If you played at rrevx.com/dino, we keep a hash of your Google email (one-way, with a secret key, cannot be turned back into the email) together with your old player ID",
+ "ให้เข้าสู่ระบบที่ dinotrak.app ด้วยอีเมลเดิมแล้วได้ความคืบหน้าเดิม": "So signing in at dinotrak.app with the same email gives you your old progress",
+ "ลบทันทีเมื่อคุณลบข้อมูลเกม · เลิกใช้หลังช่วงย้ายบ้าน": "Deleted at once when you delete your game data · no longer used after the move",
+ "อีเมลหรือชื่อจาก Google ในฐานข้อมูลเกม (ยกเว้นค่าแฮชช่วงย้ายบ้านด้านบน) · ประวัติการเดิน · รูปภาพ · รายชื่อติดต่อ · ไม่ขายข้อมูล ไม่ส่งข้อมูลให้ผู้โฆษณา": "Email or name from Google in the game database (except the hash during the move, above) · walking history · photos · contacts · We do not sell data and do not send data to advertisers",
+ ": ระบบเข้าสู่ระบบเดิมของ RRevX เฉพาะผู้ที่ยังเล่นที่ rrevx.com/dino ช่วงย้ายบ้าน": ": the old RRevX sign-in system, only for people still playing at rrevx.com/dino during the move",
+ "ขอลบรหัสบัญชี Google ที่จับคู่กับรหัสผู้เล่นด้วย ติดต่อทีมงาน (ด้านล่าง) · ผู้ที่เคยเล่นที่ rrevx.com/dino ลบบัญชี RRevX ได้ที่": "To also delete the Google account ID linked to your player ID, contact the team (below) · If you played at rrevx.com/dino, you can delete your RRevX account on the",
  "ไดโนเสาร์ใกล้คุณ": "Dinosaurs near you",
  "แตะหรือลากนิ้วเพื่อขุดดินทีละชั้น เจอร่องรอยโบราณแล้วหยุด อย่าทุบซ้ำ ร่องรอยโบราณจะร้าว": "Tap or drag your finger to dig away one layer at a time. Stop when you find an Ancient Trace — don't hit it again or it will crack",
  "ร่องรอยโบราณที่หลุดมากับรอยแยก ขุดให้ครบทุกชิ้นแล้วปลุกชีพ": "Ancient Traces that slipped through the rift. Dig up every piece to bring it back to life",

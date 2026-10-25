@@ -193,7 +193,7 @@ await t('unknown path = 404', async () => eq((await get('/v1/nope')).status, 404
 // DT-11/12: positions
 const rawPost = (path, token, body) => fetch(base + path, { method: 'POST', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 // DT-40: no position before consent — the helper agrees (as an adult) once per token before its first /v1/pos; the consent tests use rawPost
-const CONSENT_VER = '2026-10-24.4', agreed = new Set();
+const CONSENT_VER = '2026-10-25', agreed = new Set();
 const post = async (path, token, body) => {
   if (path === '/v1/pos' && token && !agreed.has(token)) { const c = await rawPost('/v1/me/consent', token, { age_band: '20p', version: CONSENT_VER }); if (c.ok) agreed.add(token); }
   return rawPost(path, token, body);
@@ -226,6 +226,11 @@ await t('Split: account link — a player who logged in through the old rrevx Su
   const other = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-stranger', { email: 'mover@gmail.test', email_verified: false })), nonce: 'n-1' })).json();
   eq(other.player_id === 'user-mover', false, 'an unverified email does not take over');
   const ex = await (await rawPost('/v1/auth/refresh', old, {})).json(); eq(ex.player_id, 'user-mover', 'an old Supabase token is swapped for a game session');
+  // delete game data also deletes the email link (privacy 2026-10-25): a new Google account with that email no longer finds the player
+  const w = es256(good('user-wiper', { email: 'wiper@gmail.test' })); eq((await get('/v1/me', w)).status, 200);
+  eq((await rawPost('/v1/me/delete', w, { confirm: 'ลบ' })).status, 200);
+  const after = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-wiper', { email: 'wiper@gmail.test' })), nonce: 'n-1' })).json();
+  eq(after.player_id === 'user-wiper', false, 'email link deleted with the game data'); eq(!!after.linked_old, false);
 });
 await t('DT-11 /v1/pos without a token = 401', async () => eq((await post('/v1/pos', null, BKK)).status, 401));
 await t('DT-11 bad JSON / bad numbers = 400', async () => {
