@@ -15,8 +15,8 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 
 **ลำดับเปิดใช้ (ยังไม่เสร็จ)**
 1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ✅ push เข้า repo แล้ว 25 ต.ค. (Kelvin สร้าง repo ผ่าน `#dino-repo`)
-2. ⏳ `#dino-oauth` → ได้ Client ID → ใส่ `web/gauth.js` (`CLIENT_ID`) + `worker/wrangler.toml` (`GOOGLE_CLIENT_IDS`)
-3. ⏳ `#dino-secrets` → GitHub Actions ของ repo นี้ deploy เซิร์ฟเวอร์ได้ (ต้องรอนาที Actions กลับมาด้วย `#gh-actions-billing`) → deploy p11 + migration 0018 · **แล้วปิด deploy ใน repo rrevx** (ไม่งั้นทับกัน)
+2. ✅ `#dino-oauth` (25 ต.ค.): โปรเจกต์ Google Cloud `dinotrak` · Client "DinoTrak web" `1059567098768-c9oo9sclnrbuspvtgmg8rvurrnkhmkr7.apps.googleusercontent.com` (สาธารณะ) ใส่ `web/gauth.js` + `worker/wrangler.toml` แล้ว · consent screen External / In production ไม่มีโลโก้ · Client secret ไม่ได้เก็บ (เกมไม่ใช้)
+3. ⚠️ `#dino-secrets` (25 ต.ค.): ใส่ `CLOUDFLARE_API_TOKEN` แล้ว แต่ token "DinoTrak Pages deploy" มีสิทธิ์แค่ **Cloudflare Pages: Edit** → deploy Worker/D1 ไม่ได้ → ต้อง `#dino-token-fix` (เพิ่มสิทธิ์ ด้านล่าง) · นาที Actions แก้แล้ว (งบ $10/เดือน ใช้ร่วม bisedd/rrevx/dinotrak, เต็มแล้วหยุด) · `CLOUDFLARE_ACCOUNT_ID` ไม่ต้องใส่ (อยู่ใน wrangler.toml) → แล้ว deploy p11 + migration 0018 · **แล้วปิด deploy ใน repo rrevx** (ไม่งั้นทับกัน)
 4. ⏳ `#dino-pages` → dinotrak.app เปิดเกมจาก repo นี้
 5. ⏳ rrevx.com/dino/* → 301 ไป dinotrak.app (แก้ใน repo rrevx) · dinotrak.com → dinotrak.app
 6. ⏳ นโยบายความเป็นส่วนตัวฉบับใหม่ (โดเมนใหม่ + ไม่ใช้ Supabase) → เลขฉบับยินยอมใหม่ · ทนาย (dino-07)
@@ -44,6 +44,21 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 2. **Kelvin คัดลอก token เอง** (Cowork ห้ามอ่าน/ถ่ายภาพ) → https://github.com/wanchalerml/dinotrak/settings/secrets/actions → New repository secret → Name `CLOUDFLARE_API_TOKEN` → Kelvin วางเอง → Add secret
 3. (ทีหลัง ตอนเปิดร้าน) `DINO_STRIPE_SECRET_KEY` / `DINO_STRIPE_WEBHOOK_SECRET` แบบเดียวกัน
 4. รายงาน `#dino-secrets` (บอกแค่ว่าเพิ่มแล้ว ไม่ต้องส่งค่า)
+
+**`#dino-token-fix` — เพิ่มสิทธิ์ token ให้ deploy เซิร์ฟเวอร์เกมได้** (token เดิมทำได้แค่ Pages)
+1. https://dash.cloudflare.com/profile/api-tokens → แถว "DinoTrak Pages deploy" → ⋯ → **Edit** (ไม่ต้องสร้างใหม่ ค่า token เดิมใช้ต่อได้)
+2. Permissions เพิ่มให้ครบ (คงของเดิม Account · Cloudflare Pages · Edit ไว้):
+   - Account · **Workers Scripts** · Edit
+   - Account · **D1** · Edit
+   - Account · **Account Settings** · Read
+   - Account · **Account Analytics** · Read
+   - Zone · **Workers Routes** · Edit
+   - Zone · **DNS** · Edit
+   - User · **User Details** · Read · และ User · **Memberships** · Read
+3. Zone Resources: Include → Specific zone → **rrevx.com** และเพิ่มอีกแถว **dinotrak.app** (ถ้าเลือกได้ทีละโซน) — ห้ามเลือกโซนอื่น
+4. Continue to summary → ถ่ายภาพหน้าสรุปสิทธิ์ → **หยุดถาม Kelvin ก่อนกด Update token**
+5. ไม่ต้องคัดลอก token ใหม่ (Edit ไม่เปลี่ยนค่า) · ถ้า Cloudflare แสดงค่า token ใหม่ ให้ Kelvin วางทับ secret `CLOUDFLARE_API_TOKEN` ใน https://github.com/wanchalerml/dinotrak/settings/secrets/actions เอง
+6. รายงาน `#dino-token-fix` + ภาพหน้าสรุป
 
 **`#dino-pages` — dinotrak.app เปิดเกมจาก repo ใหม่** (ทำหลังแชทแจ้งว่า push แล้ว + ใส่ Client ID แล้ว)
 1. https://dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → GitHub → ถ้าขอสิทธิ์ ให้ Kelvin อนุญาต repo `wanchalerml/dinotrak` → เลือก repo
