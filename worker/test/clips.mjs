@@ -98,12 +98,15 @@ export async function clips(h) {
     };
   }
 
-  const made = [];
+  const made = []; let HERE = null; // where the simulated phone is (walk() moves it)
   async function scene(name, title, sub, opts, fn) {
     if (PICK && !PICK.test(name)) return;
     const sess = sessionOf((opts.admin ? 'TrackerA-' : 'Tracker' + name.slice(1, 2) + '-') + name); // the page shows the first 8 characters
     let geo; try { geo = typeof opts.geo === 'function' ? await opts.geo() : opts.geo || { lat: KK.lat, lng: KK.lng }; } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); return; }
+    HERE = geo;
     const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, init: overlay, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
+    // a phone's GPS keeps reporting even when standing still (a fix counts for a while only)
+    const beat = setInterval(() => { if (HERE) ctx.setGeolocation({ latitude: HERE.lat + (Math.random() - 0.5) * 4e-6, longitude: HERE.lng + (Math.random() - 0.5) * 4e-6, accuracy: 5 }).catch(() => {}); }, 4000);
     try {
       if (!opts.noConsent) await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
       if (opts.before) await opts.before(pg, ctx, sess);
@@ -117,7 +120,7 @@ export async function clips(h) {
       await sleep(Math.max(4300, (LEN - rec.elapsed()) * 1000 + 600));
       made.push({ ...(await rec.stop()), title, errors: errors.slice(0, 3) });
     } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); try { await pg.screenshot({ path: join(DIR, name + '-failed.png') }); } catch {} rmSync(join(DIR, name + '-frames'), { recursive: true, force: true }); }
-    await ctx.close();
+    clearInterval(beat); await ctx.close();
   }
 
   const note = (pg, t) => pg.evaluate((x) => window.__clip.note(x), t);
@@ -143,7 +146,7 @@ export async function clips(h) {
   // walking at a jog (≈ 2.2 m/s), one fix every 1.6 s, the camera following
   const walk = async (ctx, from, to, mps = 2.2) => {
     const d = Math.hypot((to.lat - from.lat) * 111320, (to.lng - from.lng) * 111320 * Math.cos(from.lat * Math.PI / 180)), n = Math.max(1, Math.ceil(d / (mps * 1.6)));
-    for (let i = 1; i <= n; i++) { await ctx.setGeolocation({ latitude: from.lat + (to.lat - from.lat) * i / n, longitude: from.lng + (to.lng - from.lng) * i / n, accuracy: 5 }); await sleep(1600); }
+    for (let i = 1; i <= n; i++) { HERE = { lat: from.lat + (to.lat - from.lat) * i / n, lng: from.lng + (to.lng - from.lng) * i / n }; await ctx.setGeolocation({ latitude: HERE.lat, longitude: HERE.lng, accuracy: 5 }); await sleep(1600); }
   };
   const back = (r, m, deg = 210) => { const a = deg * Math.PI / 180; return { lat: r.lat + Math.cos(a) * m / 111320, lng: r.lng + Math.sin(a) * m / (111320 * Math.cos(r.lat * Math.PI / 180)) }; };
   // tap the heart on (almost) every beat, the way a good player does — a miss now and then
