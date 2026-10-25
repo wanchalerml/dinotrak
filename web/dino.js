@@ -1303,7 +1303,7 @@
     if (tr.list.length) w3Traces(tr.list.slice(0, 12)); // ไฟสถานีเปลี่ยนสีตามทีมที่ถือ
     drawStations(); if (tr.list.length) drawTraces(tr.list.slice().sort(function (a, b) { return there(a) - there(b); }).slice(0, 12)); // ร่องรอยที่เป็นศูนย์ = หมุดศูนย์แทน
   }
-  // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้าย 📡 · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
+  // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้าย 📶 · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
   //   แตะ = เปิดการ์ดศูนย์ เลื่อนไปแถวนั้น และพาแผนที่ไปที่ศูนย์
   var stnM = {};
   function drawStations() {
@@ -1318,7 +1318,7 @@
         m = stnM[x.id] = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
       }
       var e = m.getElement();
-      if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '📡') + '</span>'; e.setAttribute('data-look', want); }
+      if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '📶') + '</span>'; e.setAttribute('data-look', want); }
       e.classList.toggle('raid', !!x.raid); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
     });
     Object.keys(stnM).forEach(function (id) { if (!keep[id]) { stnM[id].remove(); delete stnM[id]; } });

@@ -188,10 +188,11 @@
       return '<ellipse' + A({ cx: 50, cy: 90, rx: 26, ry: 6, fill: c, opacity: 0.35 }) + '/>' + path('M24 92 l 8 -9 l 9 6 l 6 -5 l 9 5 l 8 -6 l 12 9 z', '#9c8f76')
         + path('M50 8 L 62 26 L 52 40 L 66 58 L 54 72 L 58 88 L 46 88 L 44 74 L 36 60 L 46 44 L 34 28 Z', c) + path('M50 16 L 56 27 L 48 40 L 59 58 L 50 70 L 52 84 L 49 84 L 47 72 L 42 60 L 51 44 L 42 28 Z', '#ffffff');
     },
-    station: function (col) { // ศูนย์ติดตามปรากฏการณ์: เสาสัญญาณ ไฟสีทีมที่ถือ
-      var c = col || '#c9d3ff';
-      return path('M30 92 h 40 l -4 -8 h -32 z', '#3a4270') + path('M44 84 L 47 30 h 6 L 56 84 z', '#c9d3ff') + '<circle' + A({ cx: 50, cy: 24, r: 10, fill: c }) + '/>'
-        + '<ellipse' + A({ cx: 50, cy: 52, rx: 18, ry: 5, fill: 'none', stroke: c, 'stroke-width': 3 }) + '/>';
+    station: function (col) { // ศูนย์ติดตามปรากฏการณ์: เสาสัญญาณมือถือโครงเหล็ก ไฟยอดสีทีม
+      var c = col || '#c9d3ff', st = '#8d97b0';
+      return path('M30 94 h 40 v -5 h -40 z', '#6b7390') + line('M34 89 L 46 22 M66 89 L 54 22 M37 74 L 63 74 M40 56 L 60 56 M43 39 L 57 39 M37 74 L 60 56 M63 74 L 40 56 M40 56 L 57 39 M60 56 L 43 39', st, 3)
+        + path('M38 16 h 6 v 14 h -6 z', '#f2f4f8') + path('M56 16 h 6 v 14 h -6 z', '#f2f4f8') + path('M47 14 h 6 v 14 h -6 z', '#f2f4f8')
+        + line('M50 14 V 6', st, 2.5) + '<circle' + A({ cx: 50, cy: 6, r: 5, fill: c }) + '/>' + line('M38 16 h 24', c, 2.5);
     },
     brush: function () { return path('M18 82 l 40 -40 l 10 10 l -40 40 z', '#c98f1a') + path('M58 42 l 14 -14 l 10 10 l -14 14 z', '#e8d7b8') + line('M24 74 l 6 -6 M30 80 l 6 -6', '#7a5a14', 1.6); },
     hammer: function () { return path('M46 46 l 10 10 l -34 34 l -10 -10 z', '#a5783a') + path('M40 24 l 22 -12 l 24 24 l -12 22 z', '#8a9499'); },

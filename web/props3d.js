@@ -86,12 +86,30 @@ window.Props3D = (function () {
       g.add(m(sph(0.05), glow('#fff3c4', { transparent: true, opacity: 0.8 }), -0.06, 0.25, 0.1, 1, 1, 0.3));
       return g;
     },
-    station: function (c) { // สถานีวิจัย: เสาสัญญาณสูง 4 ม. ไฟสีทีม
-      var g = new T.Group(), col = c || '#35f2ff';
-      g.add(m(new T.CylinderGeometry(0.9, 1.1, 0.3, 8), toon('#3a4270'), 0, 0.15, 0));
-      g.add(m(new T.CylinderGeometry(0.18, 0.28, 3.2, 8), toon('#c9d3ff'), 0, 1.9, 0));
-      g.add(m(sph(0.38), glow(col), 0, 3.7, 0));
-      var halo = m(new T.TorusGeometry(0.7, 0.05, 8, 32), glow(col), 0, 2.6, 0); halo.rotation.x = Math.PI / 2; g.add(halo);
+    station: function (c) { // ศูนย์ติดตามปรากฏการณ์ = เสาสัญญาณมือถือโครงเหล็กสูง ~5 ม. (Kelvin 25 ต.ค. "เป็นรูปเสาสัญญาณมือถือ") · ไฟยอด + ขอบแผงเสาอากาศ = สีทีมที่ถือ
+      var g = new T.Group(), col = c || '#c9d3ff', steel = toon('#b8c2d6'), dark = toon('#5b6688'), panel = toon('#f2f4f8'), up = new T.Vector3(0, 1, 0);
+      function beam(a, b, r, mat) { var A = new T.Vector3(a[0], a[1], a[2]), B = new T.Vector3(b[0], b[1], b[2]), d = B.clone().sub(A), o = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 6), mat); o.position.copy(A).add(B).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(up, d.normalize()); g.add(o); }
+      g.add(m(new T.BoxGeometry(1.5, 0.16, 1.5), toon('#8d93a6'), 0, 0.08, 0)); // ฐานคอนกรีต
+      var H = 4.6, w0 = 0.6, w1 = 0.14, at = function (y) { return w0 + (w1 - w0) * (y / H); }, corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+      corners.forEach(function (k) { beam([k[0] * w0, 0.16, k[1] * w0], [k[0] * w1, H, k[1] * w1], 0.05, steel); }); // ขา 4 ต้นสอบเข้าหายอด
+      [0.16, 1.1, 2.05, 3.0, 3.9].forEach(function (y0, i, ys) { // คานนอน + ค้ำไขว้ทุกด้าน
+        var y1 = ys[i + 1] || H, a0 = at(y0), a1 = at(y1);
+        for (var j = 0; j < 4; j++) {
+          var p = corners[j], q = corners[(j + 1) % 4];
+          beam([p[0] * a0, y0, p[1] * a0], [q[0] * a0, y0, q[1] * a0], 0.028, steel);
+          beam([p[0] * a0, y0, p[1] * a0], [q[0] * a1, y1, q[1] * a1], 0.022, steel);
+        }
+      });
+      g.add(m(new T.CylinderGeometry(0.42, 0.42, 0.06, 16), dark, 0, 4.15, 0)); // ชานรอบเสา
+      for (var i = 0; i < 3; i++) { // แผงเสาอากาศ 3 ด้าน ขอบสีทีม
+        var ang = i / 3 * Math.PI * 2, pg = new T.Group();
+        pg.add(m(new T.BoxGeometry(0.2, 0.8, 0.08), panel, 0, 0, 0)); pg.add(m(new T.BoxGeometry(0.22, 0.08, 0.1), glow(col), 0, 0.42, 0)); pg.add(m(new T.BoxGeometry(0.22, 0.08, 0.1), glow(col), 0, -0.42, 0));
+        pg.position.set(Math.sin(ang) * 0.42, 4.45, Math.cos(ang) * 0.42); pg.rotation.y = ang; g.add(pg);
+      }
+      var dish = m(new T.SphereGeometry(0.22, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.6), panel, 0.3, 3.35, 0.3); dish.rotation.set(-Math.PI / 2, 0, -0.8); g.add(dish); // จานไมโครเวฟ
+      beam([0, H, 0], [0, H + 0.55, 0], 0.03, steel); // เสาล่อฟ้า
+      var light = m(sph(0.13), glow(col), 0, H + 0.62, 0); g.add(light); // ไฟยอดสีทีม
+      var halo = new T.Mesh(new T.TorusGeometry(0.62, 0.035, 8, 32), glow(col, { transparent: true, opacity: 0.8 })); halo.rotation.x = Math.PI / 2; halo.position.y = 4.75; g.add(halo);
       return g;
     },
     portal: function (c) { // วงรอยแยกบนพื้น (รัศมี 1 — ย่อขยายตามตัว)
