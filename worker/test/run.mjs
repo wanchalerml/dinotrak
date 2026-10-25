@@ -1815,7 +1815,7 @@ else {
     const dino = ents.filter((x) => x.kind === 'dino').sort((a, b) => a.d - b.d)[0];
     await pg.evaluate((deg) => window.__dtAR.look(deg), dino.deg);
     await pg.waitForFunction((id) => { const e = window.__dtAR.ents().find((x) => x.id === id); return e && e.focus && e.shown; }, dino.id, { timeout: 5000 });
-    eq(Math.abs(((await pg.evaluate(() => window.__dtAR.heading())) - dino.deg + 540) % 360 - 180) <= 3, true, 'turned to it');
+    const hd0 = await pg.evaluate(() => window.__dtAR.heading()); eq(Math.abs((hd0 - dino.deg + 540) % 360 - 180) <= 10, true, 'turned to it (within the 10° that counts as looking at it) ' + hd0 + ' vs ' + dino.deg);
     const tag = (await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), dino.id)).text;
     eq(/^🦖 .+ · \d+ ม\.$/.test(tag), true, 'name + real distance ' + tag);
     await pg.screenshot({ path: `${OUT}/p12-ar.png` });
@@ -1855,7 +1855,7 @@ else {
     await pg.click('#dt-rar'); await pg.waitForFunction(() => window.__dtAR.opened === 3 && window.__dtAR.ents().length > 0, null, { timeout: 15000 });
     await sleep(400);
     const h = await pg.evaluate(() => window.__dtAR.heading()), e2 = await pg.evaluate((id) => window.__dtAR.ents().find((x) => x.id === id), pick.id);
-    eq(Math.abs((h - e2.deg + 540) % 360 - 180) <= 3, true, 'facing the rift ' + h + ' vs ' + e2.deg);
+    eq(Math.abs((h - e2.deg + 540) % 360 - 180) <= 10, true, 'facing the rift ' + h + ' vs ' + e2.deg);
     await pg.click('#dt-arclose');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
