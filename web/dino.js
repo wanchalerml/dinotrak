@@ -667,7 +667,9 @@
     return token().then(function (t) { return api('/v1/traces', t); }).then(function (j) {
       tr.range = j.range_m || 40; tr.wide = j.wide_range_m || 150; tr.cd = j.cooldown_ms || 300000;
       var now = Date.now();
-      tr.list = (j.traces || []).map(function (x) { x.until = now + (x.scan_in_ms || 0); return x; }); keepNames(tr.list);
+      // คำตอบที่ส่งออกไปก่อนสแกนอาจกลับมาทีหลัง: อย่าให้เวลารอสแกนที่เพิ่งได้ (จากการสแกนในหน้านี้) หายไป
+      var had = {}; tr.list.forEach(function (x) { had[x.id] = x.until || 0; });
+      tr.list = (j.traces || []).map(function (x) { x.until = Math.max(now + (x.scan_in_ms || 0), had[x.id] || 0); return x; }); keepNames(tr.list);
       renderTraces();
     }).catch(function (e) { if (e.code === 'login_required') showLogin(); });
   }
