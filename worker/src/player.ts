@@ -7,6 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { BONES, CRACKS_OK, DIG, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
 import type { Env } from './env';
 import { type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
+import { asSite, partnerRange, partnersAll } from './partners';
 import { type RaidInfo, raidNow, RAID_GEMS } from './raid';
 import { FRESH_MS as LIVE_FRESH_MS, type Share, WRITE_MS as LIVE_WRITE_MS } from './nearby';
 import { isStation, TEAMS } from './social';
@@ -210,7 +211,9 @@ export class Player extends DurableObject<Env> {
     const pos = await this.ctx.storage.get<Fix>('pos'), now = Date.now(), cd = +(this.env.STATION_CD_MS ?? 30 * 60_000);
     const team = (await this.ctx.storage.get<string>('team')) ?? null;
     if (!pos) return json({ pos: null, team, stations: [], cooldown_ms: cd, server_time: now });
-    const list = (await tracesNear(this.env, pos.lat, pos.lng, 400)).filter((t) => isStation(this.env, t)).slice(0, 10);
+    // P14: a partner shop's "ศูนย์ไดโนเสาร์" (center tier) is a team center too — listed first within 1 km
+    const shops = (await partnersAll(this.env)).filter((p) => p.tier === 'center').map((p) => ({ ...asSite(p), dist_m: Math.round(metres(pos, p)) })).filter((t) => t.dist_m <= 1000);
+    const list = [...shops, ...(await tracesNear(this.env, pos.lat, pos.lng, 400)).filter((t) => isStation(this.env, t))].slice(0, 10);
     const pts = list.length ? (await this.env.DB.prepare(`select station, team, count(*) as n from station_points where at > ? and station in (${list.map(() => '?').join(',')}) group by station, team`)
       .bind(new Date(now - 86_400_000).toISOString(), ...list.map((t) => t.id)).all<{ station: string; team: string; n: number }>()).results : [];
     const marks = await this.ctx.storage.list<number>({ prefix: 'st:' });
@@ -232,7 +235,7 @@ export class Player extends DurableObject<Env> {
     const pos = await this.ctx.storage.get<Fix>('pos');
     if (!pos || now - pos.t > r.fresh) return json({ error: 'stale_position', fresh_ms: r.fresh }, 409);
     const fast = await this.tooFast(now); if (fast) return fast;
-    const d = metres(pos, t), range = t.special ? r.wide : r.scanRange;
+    const d = metres(pos, t), range = t.partner ? partnerRange(this.env) : t.special ? r.wide : r.scanRange;
     if (d > range) return json({ error: 'too_far', dist_m: Math.round(d), range_m: range }, 403);
     const last = (await this.ctx.storage.get<number>('st:' + t.id)) ?? 0;
     if (now - last < cd) return json({ error: 'cooldown', retry_in_ms: last + cd - now }, 429);
@@ -437,7 +440,7 @@ export class Player extends DurableObject<Env> {
     if (!pos || now - pos.t > r.fresh) return json({ error: 'stale_position', fresh_ms: r.fresh }, 409);
     const fast = await this.tooFast(now);
     if (fast) return fast;
-    const d = metres(pos, rift), range = rift.wide ? r.wide : r.range;
+    const d = metres(pos, rift), range = rift.shop ? partnerRange(this.env) : rift.wide ? r.wide : r.range; // P14: at a partner shop you stand at the shop
     if (d > range) return json({ error: 'too_far', dist_m: Math.round(d), range_m: range }, 403);
     const use = str(b.use) as Item | '';
     const inv = await this.inv();
@@ -685,6 +688,18 @@ export class Player extends DurableObject<Env> {
 
   // P9 (DT-97): heatmap for the numbers page — one count per tracker per ~5 km² area per Bangkok day into D1 (no tracker id
   // there). The areas already counted today stay here and are replaced the next day. At most 20 areas a day (a long ride).
+  // P14 footfall: a tracker counts once a day at a partner shop when the server takes a fresh fix within PARTNER_VISIT_M.
+  // Which shops counted today stays here (replaced the next day, like heat); D1 partner_days has only the numbers.
+  private async visit(fix: Fix, now: number) {
+    const near = (await partnersAll(this.env)).filter((p) => metres(fix, p) <= +(this.env.PARTNER_VISIT_M ?? 60) + Math.min(fix.acc, 30));
+    if (!near.length) return;
+    const day = bkkDay(now), v = (await this.ctx.storage.get<{ day: string; ids: number[] }>('pv')) ?? { day: '', ids: [] };
+    if (v.day !== day) { v.day = day; v.ids = []; }
+    const fresh = near.filter((p) => !v.ids.includes(p.id)); if (!fresh.length) return;
+    v.ids.push(...fresh.map((p) => p.id)); await this.ctx.storage.put('pv', v);
+    await this.env.DB.batch(fresh.map((p) => this.env.DB.prepare('insert into partner_days (partner_id, day, n) values (?, ?, 1) on conflict (partner_id, day) do update set n = n + 1').bind(p.id, day))).catch(() => {});
+  }
+
   private async heat(lat: number, lng: number, now: number, player: string) {
     const day = bkkDay(now), cell = latLngToCell(lat, lng, HEAT_RES);
     const h = (await this.ctx.storage.get<{ day: string; cells: string[] }>('heat')) ?? { day: '', cells: [] };
@@ -738,6 +753,7 @@ export class Player extends DurableObject<Env> {
     await this.ctx.storage.put({ pos: fix, speed: { kmh, t: now } });
     if (player) await this.heat(lat, lng, now, player);
     if (player) await this.live(fix, player);
+    if (player && kmh <= lock) await this.visit(fix, now); // P14 footfall (not while driving past)
     // DT-42: walking counts for the daily mission like it warms eggs (≤ EGG_MAX_KMH, no long gaps)
     if (last && moved > 0 && kmh <= this.rules().eggKmh && dt <= this.rules().eggGap) await this.bump('walk', moved, now);
     // DT-32: incubating eggs warm with every walked metre — not when carried faster than EGG_MAX_KMH (a car) or after a long gap

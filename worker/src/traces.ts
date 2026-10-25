@@ -5,7 +5,9 @@ import { cellToParent, gridDisk, latLngToCell } from 'h3-js';
 import type { Env } from './env';
 import { closed, zonesFor } from './zones';
 
-export interface Trace { id: string; name: string; kind: string; lat: number; lng: number; c9: string; star: number; special: number; formation: string | null }
+export interface Trace { id: string; name: string; kind: string; lat: number; lng: number; c9: string; star: number; special: number; formation: string | null;
+  /** P14: an AaiixZ partner shop (partners.ts) placed like a fossil site */
+  partner?: { id: number; tier: 'dig' | 'rift' | 'center'; rare_from: number | null; rare_to: number | null; raid_hours: number[] } }
 
 let table: { at: number; name: string | null } | null = null;
 async function tableName(env: Env): Promise<string | null> {

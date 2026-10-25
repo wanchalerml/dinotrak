@@ -949,6 +949,41 @@ await t('DT-126 pioneer medal: numbered in order of consent, shown in /v1/me, co
     eq((await get('/v1/rifts', a)).status, 200, 'a tracker with a seat keeps it');
   } finally { await rawPost('/v1/admin/beta', adm, { action: 'set', mode: 'open', countries: '*', cap: 100000 }); }
 });
+await t('DT-140…145 AaiixZ partner shops + Dino Day: admin only · a shop spot on a closed cell warns first · center = a rift always open at the shop (calm within 60 m) + a team center there · rare hours · dig tier = fossil · footfall once a day per tracker, numbers only, weekly report + CSV · coupon only for adults · Dino Day marks rifts in its circle', async () => {
+  const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 }; // ห้าแยกลาดพร้าว
+  const a = await adult('user-shop-a'), kid = await adult('user-shop-kid', '10_19');
+  eq((await rawPost('/v1/admin/partners', a, { name: 'x' })).status, 403, 'not admin');
+  const h = (Math.floor(Date.now() / 3600_000) + 7) % 24;
+  const save = async (b) => (await rawPost('/v1/admin/partners', adm, { starts_on: '2026-01-01', ends_on: '2027-12-31', confirm: true, ...b })).json();
+  eq((await rawPost('/v1/admin/partners', adm, { name: 'ร้าน', tier: 'gold', lat: LP.lat, lng: LP.lng, starts_on: '2026-01-01', ends_on: '2027-12-31' })).status, 400, 'bad tier');
+  eq((await save({ name: 'คาเฟ่ไดโน', tier: 'center', lat: LP.lat, lng: LP.lng, rare_from: h, rare_to: (h + 1) % 24, raid_hours: '11,15', coupon: 'ลด 10% เมื่อโชว์เกม', note: 'INV-001' })).ok, true);
+  const list = await (await get('/v1/admin/partners', adm)).json(), shop = list.partners.find((p) => p.name === 'คาเฟ่ไดโน');
+  eq(list.prices_satang.dig, 99000); eq(list.prices_satang.rift, 299000); eq(list.prices_satang.center, 790000);
+  // the player side
+  await sleep(GAP); eq((await post('/v1/pos', a, LP)).status, 200); eq((await rawPost('/v1/pos', kid, LP)).status, 200);
+  const pa = await (await get(`/v1/partners?lat=${LP.lat}&lng=${LP.lng}`, a)).json(), pk = await (await get(`/v1/partners?lat=${LP.lat}&lng=${LP.lng}`, kid)).json();
+  const sa = pa.partners.find((p) => p.name === 'คาเฟ่ไดโน'), sk = pk.partners.find((p) => p.name === 'คาเฟ่ไดโน');
+  eq(sa.coupon, 'ลด 10% เมื่อโชว์เกม', 'adults see the offer'); eq('coupon' in sk, false, 'under 20 never see it ' + JSON.stringify(sk)); eq('note' in sa, false, 'the admin note never leaves');
+  eq(sa.rare_now, true, 'rare hour now'); eq(sa.photo, true);
+  const rifts = (await (await get('/v1/rifts', a)).json()).rifts, sr = rifts.find((r) => r.shop && r.shop.id === 'shop:' + shop.id);
+  eq(!!sr, true, 'a rift is always open at the shop'); eq(sr.shop.rare, true); eq(sr.dist_m <= 5, true);
+  const st = (await (await get('/v1/stations', a)).json()).stations; eq(st[0].id, 'shop:' + shop.id, 'the shop is a team center, listed first');
+  // footfall: once a day per tracker
+  await sleep(GAP); await post('/v1/pos', a, { ...LP, lat: LP.lat + 0.0001 });
+  const rep1 = await (await get(`/v1/admin/partners/report?id=${shop.id}`, adm)).json(); eq(rep1.total, 2, 'two trackers, the second fix of the same one not counted again');
+  const csv = await (await get(`/v1/admin/partners/report?id=${shop.id}&csv=1`, adm)).text(); eq(/ผู้เล่นไม่ซ้ำที่ร้าน/.test(csv) && /,2/.test(csv), true, csv.slice(0, 120));
+  // dig tier somewhere else = a fossil to dig every window
+  const D = { lat: 13.8261, lng: 100.5709, acc: 5 }; eq((await save({ name: 'ร้านขุด', tier: 'dig', lat: D.lat, lng: D.lng })).ok, true);
+  const b = await adult('user-shop-b'); await sleep(GAP); await post('/v1/pos', b, D);
+  const dr = (await (await get('/v1/rifts', b)).json()).rifts.find((r) => r.shop && r.shop.name === 'ร้านขุด'); eq(dr && dr.mode, 'dig');
+  // Dino Day
+  eq((await rawPost('/v1/admin/partners', adm, { action: 'dinoday', name: 'วันไดโนห้าแยก', lat: LP.lat, lng: LP.lng, radius_m: 800, starts_at: new Date(Date.now() - 3600_000).toISOString(), ends_at: new Date(Date.now() + 3600_000).toISOString(), rare_mult: 5 })).status, 200);
+  const dd = await (await get(`/v1/dinodays?lat=${LP.lat}&lng=${LP.lng}`, a)).json(); eq(dd.days[0].name, 'วันไดโนห้าแยก'); eq(dd.days[0].inside, true);
+  const r2 = (await (await get('/v1/rifts', a)).json()).rifts.filter((r) => r.kind === 'rift' && !r.tutorial);
+  eq(r2.some((r) => r.dinoday && r.dinoday.rare_mult === 5), true, 'rifts in the circle carry the Dino Day');
+  eq((await save({ id: shop.id, name: 'คาเฟ่ไดโน', tier: 'center', lat: LP.lat, lng: LP.lng, active: false })).ok, true);
+  eq((await (await get('/v1/rifts', a)).json()).rifts.some((r) => r.shop && r.shop.id === 'shop:' + shop.id), false, 'closed by the admin = gone');
+});
 await t('DT-86 feedback: kind + text (≤ 500) + device context (only known keys, no position) · 5 a day · under 10 cannot · admin sees and marks done · deleting game data removes it', async () => {
   const tok = await adult('user-fb-1'), adm = await adult('user-admin');
   eq((await (await rawPost('/v1/feedback', tok, { kind: 'bug', text: '  ' })).json()).error, 'empty');

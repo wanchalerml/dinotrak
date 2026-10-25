@@ -16,6 +16,7 @@ import { speciesAll } from './rifts';
 import { buy, checkout, shop, verify, webhook } from './shop';
 import { clientError, heat, isAdmin, seen, stats } from './stats';
 import { visit, visitors } from './visits';
+import { dinoDaysNear, partnerReport, partnersAdmin, partnersNear } from './partners';
 import { readAvatar, saveAvatar } from './avatar';
 import { claimClub, claimLeague, club, createClub, joinClub, league, leaveClub, weekOf } from './clubs';
 import { claimMedal, medalsOf, TIERS } from './medals';
@@ -184,6 +185,19 @@ export default {
       // แผนด่วน 1,000 ผู้เล่น: pioneer medals left · visitors before sign-in (no login, no cookie) · the admin view of them
       if (req.method === 'GET' && url.pathname === '/v1/pioneers') return out(env, req, await pioneers(env), 200, 'public, max-age=60');
       if (req.method === 'POST' && url.pathname === '/v1/visit') return out(env, req, await visit(env, req));
+      // P14 ค่ายเกม AaiixZ: partner shops + Dino Day (DT-140…145)
+      if (req.method === 'GET' && url.pathname === '/v1/partners') { const u = await gameUser(env, req); return out(env, req, await partnersNear(env, url, u.id)); }
+      if (req.method === 'GET' && url.pathname === '/v1/dinodays') { await gameUser(env, req); return out(env, req, await dinoDaysNear(env, url)); }
+      if (url.pathname === '/v1/admin/partners' && (req.method === 'GET' || req.method === 'POST')) {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await partnersAdmin(env, req, url));
+      }
+      if (req.method === 'GET' && url.pathname === '/v1/admin/partners/report') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        const r = await partnerReport(env, url);
+        if (r instanceof Response) { const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors(env, req))) h.set(k, v); return new Response(r.body, { status: 200, headers: h }); }
+        return out(env, req, r);
+      }
       if (req.method === 'GET' && url.pathname === '/v1/admin/visitors') {
         const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
         return out(env, req, await visitors(env, url));

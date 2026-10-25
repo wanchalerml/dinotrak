@@ -11,6 +11,7 @@
 // that era, EVENT_BOOST of its rifts are one of them — fixed by the rift's own window, so riftById agrees.
 import { cellToLatLng, cellToParent, getResolution, gridDisk, isValidCell, latLngToCell } from 'h3-js';
 import type { Env } from './env';
+import { asSite, type DinoDay, dinoDayAt, dinoDaysAll, partnersAll, rareNow } from './partners';
 import { sitesAll, type Trace } from './traces';
 import { hourOf, type Wx, wxAt, wxBiomes } from './weather';
 import { type Biome, biomeOf, closed, hot, zonesFor } from './zones';
@@ -38,6 +39,8 @@ export interface Rift {
   id: string; species: string; rarity: Rarity; lat: number; lng: number; opens_at: number; closes_at: number; mode: Mode; biome: Biome; hot: boolean; wx?: string;
   /** a fossil site's rift (DT-34): never hidden, calmed from WIDE_RANGE_M */
   wide: boolean; site?: { id: string; name: string };
+  /** P14: a partner shop's rift (always open there; calmed from PARTNER_RANGE_M) · a Dino Day over this spot (rare ×n) */
+  shop?: { id: string; name: string; tier: string; rare: boolean }; dinoday?: { id: number; name: string; rare_mult: number };
   /** rare rifts: unguessable id of their footprint trail + its compass bearing (radians) from the rift */
   tid: string; bearing: number;
 }
@@ -105,22 +108,28 @@ function pick(list: Species[], a: number, b: number, weight: Record<Rarity, numb
 /** The rift of one cell in one window, or null when none opens there (open or not — callers check the times). */
 type Zones = Awaited<ReturnType<typeof zonesFor>>;
 type Sites = Map<string, Trace>;
+/** fossil sites + the partner shops running today (P14) */
+const allSites = async (env: Env): Promise<Trace[]> => [...(await sitesAll(env)), ...(await partnersAll(env)).map(asSite)];
 const siteCells = (sites: Trace[]): Sites => new Map(sites.map((s) => [latLngToCell(s.lat, s.lng, RES), s]));
-async function riftAt(k: CryptoKey, list: Species[], zones: Zones, sites: Sites, cell: string, w: number, c: ReturnType<typeof cfg>, wx: Wx | null = null): Promise<Rift | null> {
-  const id = `${cell}.${w}`, site = sites.get(cell);
+async function riftAt(k: CryptoKey, list: Species[], zones: Zones, sites: Sites, cell: string, w: number, c: ReturnType<typeof cfg>, wx: Wx | null = null, days: DinoDay[] = []): Promise<Rift | null> {
+  const id = `${cell}.${w}`, site = sites.get(cell), shop = site?.partner, fossil = site && !shop;
   if (!site && closed(zones, cell)) return null; // the rift point is always inside its cell (≤ 30 m from the centre, cell inradius 57 m)
   const u = await rolls(k, id);
   const hour = Math.floor((w * c.window) / 3600_000 + 7) % 24, isHot = hot(zones, cell);
-  const chance = site ? 1 : Math.min(1, c.chance * (isHot ? c.hot : hour >= 20 || hour < 6 ? c.night : 1));
+  // P14 Dino Day: the admin's circle + time → rifts likelier (rift_mult) and rare species likelier (rare_mult) in it
+  const [clat, clng] = cellToLatLng(cell), day = dinoDayAt(days, clat, clng, w * c.window);
+  const chance = site ? 1 : Math.min(1, c.chance * (isHot ? c.hot : hour >= 20 || hour < 6 ? c.night : 1) * (day?.rift_mult ?? 1));
   if (u[0] >= chance) return null;
+  const rareHour = !!shop && shop.tier !== 'dig' && rareNow(shop, w * c.window);
+  const base = fossil || rareHour ? WEIGHT_WIDE : WEIGHT, weight = day ? { ...base, rare: base.rare * day.rare_mult } : base;
   const biome = biomeOf(zones, cell);
   // P10 (DT-104): the weather of the rift's own window adds habitats (rain → waterside species anywhere, hot sun → open land)
   const extra = wxBiomes(wx);
-  const fits = site ? list.filter((s) => s.formation === site.formation) : list.filter((s) => (s.biomes || 'g').split(',').some((b) => b === biome || extra.includes(b)));
+  const fits = fossil ? list.filter((s) => s.formation === site.formation) : list.filter((s) => (s.biomes || 'g').split(',').some((b) => b === biome || extra.includes(b)));
   const pool = fits.length ? fits : list, era = eraAt(w * c.window), ofEra = pool.filter((s) => s.period.includes(era.match));
   // an extra roll from the low digits of u[1] (the rarity roll uses its high part) — no second HMAC per rift
   const evRoll = (u[1] * 4096) % 1;
-  const sp = !site && ofEra.length && evRoll < c.event ? pick(ofEra, u[1], u[2]) : pick(pool, u[1], u[2], site ? WEIGHT_WIDE : WEIGHT);
+  const sp = !site && ofEra.length && evRoll < c.event ? pick(ofEra, u[1], u[2], weight) : pick(pool, u[1], u[2], weight);
   if (!sp) return null;
   const opens = site ? w * c.window : w * c.window + Math.floor(u[3] * c.window / 3);
   const closes = site ? (w + 1) * c.window : opens + c.window + Math.floor(u[4] * c.window); // lives 1–2 windows: "fades back within the hour" · a site: one per window
@@ -129,7 +138,9 @@ async function riftAt(k: CryptoKey, list: Species[], zones: Zones, sites: Sites,
   const lat = site ? site.lat : lat0 + (d * Math.cos(a)) / 111_320, lng = site ? site.lng : lng0 + (d * Math.sin(a)) / (111_320 * Math.cos((lat0 * Math.PI) / 180));
   const tid = [u[4], u[5], u[7]].map((x) => Math.floor(x * 2 ** 32).toString(16).padStart(8, '0')).join('').slice(0, 20);
   return { id, species: sp.id, rarity: sp.rarity, lat: +lat.toFixed(6), lng: +lng.toFixed(6), opens_at: opens, closes_at: closes,
-    mode: u[7] < c.dig ? 'dig' : 'calm', biome, hot: isHot, wx: wx?.kind, wide: !!site, site: site ? { id: site.id, name: site.name } : undefined, tid, bearing: ((u[6] + 0.5) % 1) * 2 * Math.PI };
+    mode: shop?.tier === 'dig' || u[7] < c.dig ? 'dig' : 'calm', biome, hot: isHot, wx: wx?.kind, wide: !!site, site: site ? { id: site.id, name: site.name } : undefined,
+    shop: shop ? { id: site!.id, name: site!.name, tier: shop.tier, rare: rareHour } : undefined, dinoday: day ? { id: day.id, name: day.name, rare_mult: day.rare_mult } : undefined,
+    tid, bearing: ((u[6] + 0.5) % 1) * 2 * Math.PI };
 }
 
 /** the weather of a rift's own window at its cell (P10 DT-104) — fixed once written, so riftById agrees with the list */
@@ -139,10 +150,10 @@ const wxOf = (env: Env, cell: string, w: number, c: ReturnType<typeof cfg>, now:
 export async function riftsNear(env: Env, lat: number, lng: number, now: number): Promise<Rift[]> {
   const c = cfg(env), k = await seedKey(env), list = await speciesAll(env);
   const cur = Math.floor(now / c.window);
-  const near = (await sitesAll(env)).filter((s) => metres({ lat, lng }, s) <= SITE_RANGE_M), sites = siteCells(near);
+  const near = (await allSites(env)).filter((s) => metres({ lat, lng }, s) <= SITE_RANGE_M), sites = siteCells(near), days = await dinoDaysAll(env);
   const cells = [...new Set([...gridDisk(latLngToCell(lat, lng, RES), RING), ...sites.keys()])];
   const zones = await zonesFor(env, cells.map((x) => cellToParent(x, 6)));
-  const all = await Promise.all(cells.flatMap((cell) => (sites.has(cell) ? [cur] : [cur - 2, cur - 1, cur]).map(async (w) => riftAt(k, list, zones, sites, cell, w, c, await wxOf(env, cell, w, c, now)))));
+  const all = await Promise.all(cells.flatMap((cell) => (sites.has(cell) ? [cur] : [cur - 2, cur - 1, cur]).map(async (w) => riftAt(k, list, zones, sites, cell, w, c, await wxOf(env, cell, w, c, now), days))));
   return all.filter((r): r is Rift => !!r && r.opens_at <= now && now < r.closes_at);
 }
 
@@ -156,7 +167,7 @@ export async function riftById(env: Env, id: string, now: number): Promise<Looku
   const c = cfg(env), w = +m[2];
   if (w > Math.floor(now / c.window)) return { state: 'none' };
   const list = await speciesAll(env);
-  const rift = await riftAt(await seedKey(env), list, await zonesFor(env, [cellToParent(m[1], 6)]), siteCells(await sitesAll(env)), m[1], w, c, await wxOf(env, m[1], w, c, now));
+  const rift = await riftAt(await seedKey(env), list, await zonesFor(env, [cellToParent(m[1], 6)]), siteCells(await allSites(env)), m[1], w, c, await wxOf(env, m[1], w, c, now), await dinoDaysAll(env));
   if (!rift || rift.opens_at > now) return { state: 'none' };
   if (now >= rift.closes_at) return { state: 'closed' };
   return { state: 'open', rift, species: list.find((s) => s.id === rift.species)! };

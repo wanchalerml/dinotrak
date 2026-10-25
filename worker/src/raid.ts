@@ -25,10 +25,20 @@ const giants = (list: Species[]) => list.filter((s) => s.rarity === 'rare').sort
 /** the raid of a station in one slot, or null */
 export async function raidAt(env: Env, st: Trace, slot: number): Promise<RaidInfo | null> {
   const c = raidCfg(env), u = await rolls(await seedKey(env), `raid:${st.id}:${slot}`);
-  if (u[0] >= c.chance) return null;
-  const opens = slot * c.slot + Math.floor(u[1] * Math.max(0, c.slot - c.len)), closes = opens + c.len;
-  const hour = Math.floor(opens / 3600_000 + 7) % 24;
-  if (c.dayOnly && (hour < 8 || hour >= 20)) return null;
+  let opens: number;
+  if (st.partner) {
+    // P14: a partner shop's center opens its giant rift at the Bangkok hours the shop set (every day), not by chance
+    const from = slot * c.slot, to = from + c.slot, day0 = Math.floor((from + 7 * 3600_000) / 86_400_000) * 86_400_000 - 7 * 3600_000;
+    const at = [day0, day0 + 86_400_000].flatMap((d) => st.partner!.raid_hours.map((h) => d + h * 3600_000)).find((t) => t >= from && t < to);
+    if (at == null) return null;
+    opens = at;
+  } else {
+    if (u[0] >= c.chance) return null;
+    opens = slot * c.slot + Math.floor(u[1] * Math.max(0, c.slot - c.len));
+    const hour = Math.floor(opens / 3600_000 + 7) % 24;
+    if (c.dayOnly && (hour < 8 || hour >= 20)) return null;
+  }
+  const closes = opens + c.len;
   const g = giants(await speciesAll(env)); if (!g.length) return null;
   const sp = g[Math.min(g.length - 1, Math.floor(u[2] * g.length))];
   return { id: `${st.id}~${slot}`, station: st.id, species: sp.id, opens_at: opens, closes_at: closes, lat: st.lat, lng: st.lng };

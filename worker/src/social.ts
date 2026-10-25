@@ -8,6 +8,7 @@ import type { Env } from './env';
 import { HttpError } from './env';
 import { parseRaidId, RAID_RANGE_M, raidAt, type RaidInfo } from './raid';
 import { eraAt, rolls, seedKey, speciesAll } from './rifts';
+import { asSite, partnersAll } from './partners';
 import { traceById, type Trace } from './traces';
 import { tradeView, TRADE_TTL_MS } from './trade';
 
@@ -21,6 +22,7 @@ const bkkDay = (t: number) => new Date(t + 7 * 3600_000).toISOString().slice(0, 
 
 /** a research station: every fossil site + one ancient trace in STATION_EVERY (fixed by its id) */
 export function isStation(env: Env, t: Trace): boolean {
+  if (t.partner) return t.partner.tier === 'center';
   if (t.special) return true;
   let h = 0x811c9dc5;
   for (let i = 0; i < t.id.length; i++) { h ^= t.id.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -158,6 +160,11 @@ export async function chooseTeam(env: Env, req: Request, me: string) {
 
 /** a station by its trace id (404 when it is not one) */
 export async function stationById(env: Env, id: unknown): Promise<Trace> {
+  if (typeof id === 'string' && id.startsWith('shop:')) { // P14: a partner shop's center (tier center, running today)
+    const p = (await partnersAll(env)).find((x) => 'shop:' + x.id === id && x.tier === 'center');
+    if (!p) throw new HttpError(404, 'no_station');
+    return asSite(p);
+  }
   const t = typeof id === 'string' ? await traceById(env, id) : null;
   if (!t || !isStation(env, t)) throw new HttpError(404, 'no_station');
   return t;

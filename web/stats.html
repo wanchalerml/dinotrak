@@ -76,6 +76,22 @@
     <h2>Cloudflare ของเกม (วันตามเวลา UTC)</h2>
     <div class="wrap"><table id="st-usage"><thead><tr><th>วัน</th><th>คำขอ Worker</th><th>คำขอ Durable Objects</th><th>DO GB-s</th><th>D1 อ่าน (แถว)</th><th>D1 เขียน (แถว)</th><th>หมายเหตุ</th></tr></thead><tbody></tbody></table></div>
     <p class="note" id="st-costnote"></p>
+    <h2>🏪 ร้านพาร์ตเนอร์ AaiixZ <span class="note" id="st-pnote"></span></h2>
+    <div class="beta" id="st-partners">
+      <p class="note">ทีมขายคุยร้าน → ร้านจ่ายนอกเกม (ใบแจ้งหนี้/ใบกำกับในนาม hashbx) → แอดมินเพิ่มร้านที่นี่ · ไม่มีหน้าจ่ายเงินในเกม · คูปองเห็นเฉพาะผู้เล่นอายุ 20 ขึ้นไป · ตรวจจุดร้านไม่ให้อยู่ริมถนน (ระบบเตือนถ้าอยู่ในช่องที่ปิดหรือมีรายงานจุดอันตราย)</p>
+      <div class="brow"><label>ราคา/เดือน (บาท) จุดขุด <input id="st-pp-dig" type="number" min="0" style="width:84px"></label><label>รอยแยก <input id="st-pp-rift" type="number" min="0" style="width:84px"></label><label>ศูนย์ไดโนเสาร์ <input id="st-pp-center" type="number" min="0" style="width:84px"></label><button type="button" id="st-ppsave">บันทึกราคา</button></div>
+      <div class="brow"><input type="hidden" id="st-pid0"><label>ชื่อร้าน <input id="st-pname" size="18"></label><label>ระดับ <select id="st-ptier"><option value="dig">⛏️ จุดขุด</option><option value="rift">🌀 รอยแยก</option><option value="center">🛰️ ศูนย์ไดโนเสาร์</option></select></label>
+        <label>พิกัด <input id="st-pll" size="22" placeholder="13.8161, 100.5609"></label><label>เริ่ม <input id="st-pfrom" type="date"></label><label>ถึง <input id="st-pto" type="date"></label></div>
+      <div class="brow"><label>ชั่วโมงตัวหายาก <input id="st-prf" type="number" min="0" max="23" style="width:56px">–<input id="st-prt" type="number" min="0" max="23" style="width:56px"> น.</label><label>รอยแยกใหญ่ (ชั่วโมง) <input id="st-praid" size="10" placeholder="11,15,18"></label>
+        <label>คูปอง/ข้อเสนอ (ผู้ใหญ่เท่านั้น) <input id="st-pcoupon" size="24"></label><label>บันทึกภายใน <input id="st-pnote2" size="16" placeholder="เลขใบแจ้งหนี้"></label><label><input type="checkbox" id="st-pactive" checked> เปิดอยู่</label>
+        <button type="button" id="st-psave">บันทึกร้าน</button><button type="button" id="st-pnew">ล้างฟอร์ม</button></div>
+      <p class="note" id="st-pmsg"></p>
+      <div class="wrap"><table id="st-plist"><thead><tr><th>ร้าน</th><th>ระดับ</th><th>ช่วง</th><th>คนเข้าร้าน 7 วัน</th><th>สถานะ</th><th></th></tr></thead><tbody></tbody></table></div>
+      <h3>🦖 วันไดโน</h3>
+      <div class="brow"><label>ชื่อ <input id="st-dname" size="18" value="วันไดโนห้าแยกลาดพร้าว"></label><label>จุดกลาง <input id="st-dll" size="22" value="13.8161, 100.5609"></label><label>รัศมี (ม.) <input id="st-dr" type="number" value="800" style="width:80px"></label>
+        <label>เริ่ม <input id="st-ds" type="datetime-local"></label><label>ถึง <input id="st-de" type="datetime-local"></label><label>ตัวหายาก × <input id="st-dm" type="number" value="3" min="1" max="10" step="0.5" style="width:60px"></label><label>รอยแยก × <input id="st-drm" type="number" value="1" min="1" max="5" step="0.5" style="width:60px"></label><button type="button" id="st-dsave">ตั้งวันไดโน</button></div>
+      <div class="wrap"><table id="st-dlist"><thead><tr><th>ชื่อ</th><th>เวลา (ไทย)</th><th>รัศมี</th><th>ตัวหายาก ×</th><th>สถานะ</th></tr></thead><tbody></tbody></table></div>
+    </div>
     <h2>ผู้เข้าชม (ก่อนเข้าสู่ระบบ) <span class="note" id="st-vnote"></span></h2>
     <div class="brow"><label>ช่วง <select id="st-vdays"><option value="1">วันนี้</option><option value="3">3 วัน</option><option value="7" selected>7 วัน</option><option value="30">30 วัน</option></select></label><label><input type="checkbox" id="st-vhours"> รายชั่วโมง 72 ชม.</label></div>
     <div class="wrap"><table id="st-vsrc"><thead><tr><th>แหล่ง (utm_source)</th><th>ผู้เข้าชม</th><th>เปิดหน้า</th><th>กดเริ่ม</th><th>เข้าสู่ระบบ</th><th>ยินยอม</th><th>จบการสอน</th></tr></thead><tbody></tbody></table></div>
@@ -97,6 +113,6 @@
   <p class="note"><a href="/">← กลับไปหน้าเกม</a></p>
 </main>
 <script src="/gauth.js?v=91cfe6ad"></script>
-<script src="/stats.js?v=79b685a0"></script>
+<script src="/stats.js?v=0c5e0b80"></script>
 </body>
 </html>

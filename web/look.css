@@ -510,3 +510,14 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-splash .sp-tag { font-size: 13px; color: #9fb0e8; }
 @keyframes dt-spin { from { transform: scale(.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dt-splash .sp-in { animation: none; } }
+
+/* P14 ร้านพาร์ตเนอร์ + วันไดโน */
+.dt-shop-m { display: flex; align-items: center; gap: 4px; padding: 3px 9px 3px 4px; border-radius: 999px; border: 2px solid #fff; background: linear-gradient(#ffe08a, #ffc94d); color: #3a2400; font: 800 12px/1 inherit; box-shadow: 0 3px 0 #7a4a00, 0 0 12px rgba(255,201,77,.6); cursor: pointer; max-width: 150px; }
+.dt-shop-m .ic { font-size: 18px; }
+.dt-shop-m .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-shop-m.t-center { background: linear-gradient(#a8f6ff, #35f2ff); box-shadow: 0 3px 0 #0d5b66, 0 0 12px rgba(53,242,255,.6); }
+.dt-shop-m.rare { animation: dt-arpulse 1.2s infinite; }
+.dt-shopcard { display: grid; gap: 3px; color: #1a1f33; font-size: 13px; }
+.dt-shopcard .cp { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #fff3c4; border: 1px dashed #c98a00; font-weight: 700; }
+.dt-dinoday { border-color: #ff4fb8 !important; background: linear-gradient(90deg, rgba(255,79,184,.18), rgba(53,242,255,.12)); font-weight: 700; font-size: 13.5px; }
+.dt-dinoday.live { box-shadow: 0 0 16px rgba(255,79,184,.5); }

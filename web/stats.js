@@ -61,7 +61,7 @@
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
     $('st-body').hidden = false;
-    loadFeedback(); loadBeta(); loadHeat(); loadVisitors();
+    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners();
   }
   // แผนด่วน 25 ต.ค. ผู้เข้าชม: แหล่ง → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · เครื่อง · แอปแชท · รายชั่วโมง
   var SRC = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
@@ -82,6 +82,57 @@
     }).catch(function () { $('st-vnote').textContent = 'โหลดไม่ได้'; });
   }
   $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
+  // P14 ร้านพาร์ตเนอร์ + วันไดโน (DT-140…145)
+  var PT = { dig: '⛏️ จุดขุด', rift: '🌀 รอยแยก', center: '🛰️ ศูนย์ไดโนเสาร์' }, plist = [];
+  function padmin(body) { return fetch(API + '/v1/admin/partners', { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
+  function pmsg(t) { $('st-pmsg').textContent = t; }
+  function ll(v) { var m = String(v || '').split(/[\s,]+/).map(Number); return m.length >= 2 && isFinite(m[0]) && isFinite(m[1]) ? m : null; }
+  function loadPartners() {
+    fetch(API + '/v1/admin/partners', { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
+      plist = j.partners || []; var pr = j.prices_satang || {};
+      ['dig', 'rift', 'center'].forEach(function (k) { $('st-pp-' + k).value = pr[k] != null ? pr[k] / 100 : ''; });
+      var b = $('st-plist').tBodies[0]; b.textContent = '';
+      plist.forEach(function (p) {
+        var tr = document.createElement('tr'), wk = (p.week || []).reduce(function (a, d) { return a + d.n; }, 0);
+        cell(tr, p.name); cell(tr, PT[p.tier] || p.tier); cell(tr, p.starts_on + ' → ' + p.ends_on); cell(tr, n(wk) + ' คน-วัน'); cell(tr, p.active ? 'เปิด' : 'ปิด');
+        var td = document.createElement('td'), e = document.createElement('button'); e.type = 'button'; e.textContent = 'แก้'; e.addEventListener('click', function () { pfill(p); }); td.appendChild(e);
+        var c = document.createElement('button'); c.type = 'button'; c.textContent = 'รายงานสัปดาห์ CSV'; c.addEventListener('click', function () { pcsv(p); }); td.appendChild(c);
+        tr.appendChild(td); b.appendChild(tr);
+      });
+      if (!plist.length) { var tr0 = document.createElement('tr'); cell(tr0, 'ยังไม่มีร้าน', true); b.appendChild(tr0); }
+      var db = $('st-dlist').tBodies[0]; db.textContent = ''; var now = Date.now();
+      (j.dino_days || []).forEach(function (d) { var tr = document.createElement('tr'); cell(tr, d.name); cell(tr, new Date(d.starts_at).toLocaleString('th-TH') + ' → ' + new Date(d.ends_at).toLocaleString('th-TH')); cell(tr, n(d.radius_m) + ' ม.'); cell(tr, '×' + d.rare_mult); cell(tr, !d.active ? 'ปิด' : now < d.starts_at ? 'รอเริ่ม' : now < d.ends_at ? 'กำลังจัด' : 'จบแล้ว'); db.appendChild(tr); });
+      $('st-pnote').textContent = plist.filter(function (p) { return p.active; }).length + ' ร้านเปิดอยู่';
+    }).catch(function () { $('st-pnote').textContent = 'โหลดไม่ได้'; });
+  }
+  function pfill(p) {
+    $('st-pid0').value = p ? p.id : ''; $('st-pname').value = p ? p.name : ''; $('st-ptier').value = p ? p.tier : 'dig'; $('st-pll').value = p ? p.lat + ', ' + p.lng : '';
+    $('st-pfrom').value = p ? p.starts_on : ''; $('st-pto').value = p ? p.ends_on : ''; $('st-prf').value = p && p.rare_from != null ? p.rare_from : ''; $('st-prt').value = p && p.rare_to != null ? p.rare_to : '';
+    $('st-praid').value = p && p.raid_hours ? p.raid_hours : ''; $('st-pcoupon').value = p && p.coupon || ''; $('st-pnote2').value = p && p.note || ''; $('st-pactive').checked = !p || !!p.active; pmsg('');
+  }
+  function psave(confirmed) {
+    var c = ll($('st-pll').value); if (!c) { pmsg('ใส่พิกัดแบบ "ละติจูด, ลองจิจูด"'); return; }
+    var b = { name: $('st-pname').value, tier: $('st-ptier').value, lat: c[0], lng: c[1], starts_on: $('st-pfrom').value, ends_on: $('st-pto').value, rare_from: $('st-prf').value, rare_to: $('st-prt').value,
+      raid_hours: $('st-praid').value, coupon: $('st-pcoupon').value, note: $('st-pnote2').value, active: $('st-pactive').checked, confirm: !!confirmed };
+    if ($('st-pid0').value) b.id = +$('st-pid0').value;
+    padmin(b).then(function (j) {
+      if (!j.ok && j.warnings) { var W = { closed_cell: 'จุดนี้อยู่ในช่องที่ปิด (ถนนใหญ่/โรงเรียน/โรงพยาบาล ฯลฯ)', danger_reports: 'มีรายงานจุดอันตรายใกล้ ๆ' }; if (confirm('คำเตือน: ' + j.warnings.map(function (w) { return W[w] || w; }).join(' · ') + '\nยืนยันบันทึกร้านนี้?')) psave(true); return; }
+      pmsg('บันทึกแล้ว'); pfill(null); loadPartners();
+    }).catch(function (e) { pmsg('บันทึกไม่ได้: ' + e.message); });
+  }
+  function pcsv(p) {
+    fetch(API + '/v1/admin/partners/report?csv=1&id=' + p.id, { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.blob(); }).then(function (bl) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = 'dinotrak-shop-' + p.id + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function () { pmsg('ดาวน์โหลดรายงานไม่ได้'); });
+  }
+  $('st-psave').addEventListener('click', function () { psave(false); }); $('st-pnew').addEventListener('click', function () { pfill(null); });
+  $('st-ppsave').addEventListener('click', function () { padmin({ action: 'prices', dig: +$('st-pp-dig').value, rift: +$('st-pp-rift').value, center: +$('st-pp-center').value }).then(function () { pmsg('บันทึกราคาแล้ว'); loadPartners(); }).catch(function (e) { pmsg('บันทึกราคาไม่ได้: ' + e.message); }); });
+  $('st-dsave').addEventListener('click', function () {
+    var c = ll($('st-dll').value); if (!c) { pmsg('ใส่จุดกลางวันไดโนแบบ "ละติจูด, ลองจิจูด"'); return; }
+    var tz = function (v) { return v ? new Date(v + ':00+07:00').toISOString() : ''; };
+    padmin({ action: 'dinoday', name: $('st-dname').value, lat: c[0], lng: c[1], radius_m: +$('st-dr').value, starts_at: tz($('st-ds').value), ends_at: tz($('st-de').value), rare_mult: +$('st-dm').value, rift_mult: +$('st-drm').value })
+      .then(function () { pmsg('ตั้งวันไดโนแล้ว'); loadPartners(); }).catch(function (e) { pmsg('ตั้งไม่ได้: ' + e.message + ' (ช่วงยาวสุด 7 วัน · รัศมี 50–20,000 ม.)'); });
+  });
   var TOK = null, KIND = { bug: '🐞 บั๊ก', idea: '💡 ไอเดีย', other: '💬 อื่น ๆ' };
   function loadFeedback() {
     if (!TOK) return;

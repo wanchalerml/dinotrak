@@ -400,7 +400,7 @@
   var keyOf = function (r) { return r.kind === 'tracks' ? 't:' + r.track : r.id; };
   var byId = function (k) { return rf.list.filter(function (r) { return keyOf(r) === k; })[0]; };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  var nameOf = function (r) { var sp = rf.species[r.species] || {}; return r.kind === 'tracks' ? 'รอยเท้าตัวหายาก' : (r.tutorial ? '🎓 ตัวแรกของคุณ: ' : '') + (r.wide ? '⭐ ' : '') + (r.mode === 'dig' ? 'ฟอสซิล ' : '') + (sp.name_th || r.species); };
+  var nameOf = function (r) { var sp = rf.species[r.species] || {}; return r.kind === 'tracks' ? 'รอยเท้าตัวหายาก' : (r.tutorial ? '🎓 ตัวแรกของคุณ: ' : '') + (r.shop ? '🏪 ' + r.shop.name + (r.shop.rare ? ' ✨ชั่วโมงตัวหายาก' : '') + ': ' : '') + (r.dinoday ? '🦖 ' : '') + (r.wide ? '⭐ ' : '') + (r.mode === 'dig' ? 'ฟอสซิล ' : '') + (sp.name_th || r.species); };
 
   function loadSpecies() {
     if (rf.order.length) return Promise.resolve();
@@ -1976,6 +1976,60 @@
   }
   $('dt-navclose').addEventListener('click', function () { $('dt-navdlg').close(); });
   [$('dt-navgoogle'), $('dt-navapple')].forEach(function (a) { a.addEventListener('click', function () { setTimeout(function () { if ($('dt-navdlg').open) $('dt-navdlg').close(); }, 300); }); });
+  // ── P14 ค่ายเกม AaiixZ: ร้านพาร์ตเนอร์บนแผนที่ + วันไดโน (DT-140…145) · คูปองเซิร์ฟเวอร์ส่งเฉพาะผู้ใหญ่ (เด็กเห็นแค่จุดในเกม) ──
+  var shp = { list: [], days: [], m: {}, at: 0 };
+  var TIER = { dig: '⛏️ จุดขุด', rift: '🌀 รอยแยก', center: '🛰️ ศูนย์ไดโนเสาร์' };
+  function refreshShops() {
+    var p = gps.last || gps.server; if (!loggedIn || !consentOk || !p || Date.now() - shp.at < 55000) return;
+    shp.at = Date.now(); var q = '?lat=' + p.lat.toFixed(5) + '&lng=' + p.lng.toFixed(5);
+    token().then(function (t) { return Promise.all([api('/v1/partners' + q, t), api('/v1/dinodays' + q, t)]); }).then(function (r) {
+      shp.list = r[0].partners || []; shp.days = r[1].days || []; drawShops(); drawDays();
+    }).catch(function () { shp.at = 0; });
+  }
+  setInterval(refreshShops, 15000);
+  function shopCard(x) {
+    var d = el('div', 'dt-shopcard'); d.appendChild(el('b', '', '🏪 ' + x.name)); d.appendChild(el('small', '', TIER[x.tier] + ' · ' + x.dist_m + ' ม.'));
+    if (x.tier !== 'dig' && x.rare_from != null) d.appendChild(el('small', '', (x.rare_now ? '✨ ตอนนี้ชั่วโมงตัวหายาก!' : '✨ ชั่วโมงตัวหายาก') + ' ' + x.rare_from + ':00–' + x.rare_to + ':00'));
+    if (x.raid_hours && x.raid_hours.length) d.appendChild(el('small', '', '🦖 รอยแยกใหญ่ ' + x.raid_hours.map(function (h) { return h + ':00'; }).join(' · ')));
+    if (x.photo) d.appendChild(el('small', '', '📸 จุดถ่ายรูปไดโนเสาร์ 3D (กด 📷 AR)'));
+    if (x.coupon) d.appendChild(el('p', 'cp', '🎟 ' + x.coupon));
+    var b = el('button', 'dt-chipbtn', '🧭 นำทาง'); b.type = 'button'; b.addEventListener('click', function () { openNav(x.name, x); }); d.appendChild(b);
+    return d;
+  }
+  function drawShops() {
+    if (!map || !window.maplibregl) return;
+    var keep = {};
+    shp.list.forEach(function (x) {
+      keep[x.id] = 1; var m = shp.m[x.id];
+      if (!m) {
+        var e = el('button', 'dt-shop-m t-' + x.tier); e.type = 'button'; e.setAttribute('aria-label', 'ร้านพาร์ตเนอร์ ' + x.name);
+        e.appendChild(el('span', 'ic', x.tier === 'dig' ? '⛏️' : x.tier === 'center' ? '🛰️' : '🌀')); e.appendChild(el('span', 'n', x.name));
+        m = shp.m[x.id] = new maplibregl.Marker({ element: e, anchor: 'bottom' }).setLngLat([x.lng, x.lat]).addTo(map);
+        e.addEventListener('click', function (ev) { ev.stopPropagation(); var cur = shp.list.filter(function (y) { return y.id === x.id; })[0] || x; new maplibregl.Popup({ offset: 28, maxWidth: '260px' }).setLngLat([cur.lng, cur.lat]).setDOMContent(shopCard(cur)).addTo(map); });
+      }
+      m.getElement().classList.toggle('rare', !!x.rare_now);
+    });
+    Object.keys(shp.m).forEach(function (id) { if (!keep[id]) { shp.m[id].remove(); delete shp.m[id]; } });
+    window.__dtShops = shp.list; // เทสต์อ่าน
+  }
+  function circle(d) { var pts = [], k = Math.cos(d.lat * Math.PI / 180); for (var i = 0; i <= 48; i++) { var a = i / 48 * 2 * Math.PI; pts.push([d.lng + Math.sin(a) * d.radius_m / (111320 * k), d.lat + Math.cos(a) * d.radius_m / 111320]); } return pts; }
+  function drawDays() {
+    var live = shp.days.filter(function (d) { return d.live; }), here = live.filter(function (d) { return d.inside; })[0] || live[0] || shp.days[0], box = $('dt-dinoday');
+    box.hidden = !here;
+    if (here) {
+      var t = function (ms) { return new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); };
+      box.textContent = '🦖 วันไดโน: ' + here.name + ' · ตัวหายากเจอบ่อยขึ้น ×' + here.rare_mult + ' · ' + (here.live ? 'ถึง ' + t(here.ends_at) + (here.inside ? ' · คุณอยู่ในพื้นที่!' : '') : 'เริ่ม ' + t(here.starts_at));
+      box.classList.toggle('live', !!here.live);
+    }
+    if (!map || !map.getStyle || !map.isStyleLoaded()) return;
+    var fc = { type: 'FeatureCollection', features: shp.days.map(function (d) { return { type: 'Feature', properties: { live: d.live ? 1 : 0 }, geometry: { type: 'Polygon', coordinates: [circle(d)] } }; }) };
+    if (map.getSource('dt-dinoday')) map.getSource('dt-dinoday').setData(fc);
+    else {
+      map.addSource('dt-dinoday', { type: 'geojson', data: fc });
+      map.addLayer({ id: 'dt-dinoday-fill', type: 'fill', source: 'dt-dinoday', paint: { 'fill-color': '#ff4fb8', 'fill-opacity': ['case', ['==', ['get', 'live'], 1], 0.12, 0.05] } });
+      map.addLayer({ id: 'dt-dinoday-line', type: 'line', source: 'dt-dinoday', paint: { 'line-color': '#ff4fb8', 'line-width': 2, 'line-dasharray': [2, 1.5] } });
+    }
+  }
   // ── 📷 AR กล้อง (P12a · ar.js): ส่งของรอบตัวที่หน้านี้รู้อยู่แล้วให้ AR — ไม่มีคำขอใหม่ไปเซิร์ฟเวอร์ ภาพกล้องไม่ออกจากเครื่อง ──
   var RAR_COL = { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' };
   function arItems() {

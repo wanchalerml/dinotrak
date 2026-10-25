@@ -74,6 +74,9 @@ export interface Env {
   /** the 1-minute tutorial (urgent plan 25 ต.ค.): the first rift this far beside a new tracker · its one calm phase */
   TUT_NEAR_M?: string;
   TUT_CALM_MS?: string;
+  /** P14 AaiixZ partner shops (DT-140…): calm / check-in range at a shop · footfall radius */
+  PARTNER_RANGE_M?: string;
+  PARTNER_VISIT_M?: string;
 }
 
 export class HttpError extends Error {
