@@ -1934,6 +1934,42 @@ else {
     await pg.click('#dt-arclose');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-121 UI 🦖 AR on the real ground (P12b WebXR, Kelvin 26 ต.ค.): phones with WebXR AR get the button · it asks for immersive-ar with hit-test + the overlay · a phone that refuses = message, compass AR and its camera come back · no WebXR (iPhone) = no button', async () => {
+    const init = () => { window.__xrCalls = []; Object.defineProperty(navigator, 'xr', { configurable: true, value: { isSessionSupported: (m) => Promise.resolve(m === 'immersive-ar'), requestSession: (m, o) => { window.__xrCalls.push({ m, o: { requiredFeatures: o.requiredFeatures, optionalFeatures: o.optionalFeatures, root: o.domOverlay && o.domOverlay.root && o.domOverlay.root.id } }); const e = new Error('no ARCore'); e.name = 'NotSupportedError'; return Promise.reject(e); } } }); };
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-arxr'), base, { camera: true, init, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT });
+    await pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0, null, { timeout: BOOT });
+    await pg.click('#dt-arbtn'); await pg.waitForSelector('#dt-arfloor', { state: 'visible', timeout: 20000 });
+    await pg.waitForFunction(() => document.getElementById('dt-arvideo').videoWidth > 0, null, { timeout: 10000 });
+    await pg.click('#dt-arfloor');
+    await pg.waitForFunction(() => window.__xrCalls.length === 1 && !document.getElementById('dt-armsg').hidden, null, { timeout: 10000 });
+    const c = await pg.evaluate(() => window.__xrCalls[0]);
+    eq(c.m, 'immersive-ar'); eq(c.o.requiredFeatures.includes('hit-test'), true, JSON.stringify(c)); eq(c.o.optionalFeatures.includes('dom-overlay') && c.o.root === 'dt-arxr', true, JSON.stringify(c));
+    eq(/เข็มทิศ/.test(await pg.textContent('#dt-armsg')), true, await pg.textContent('#dt-armsg'));
+    await pg.waitForFunction(() => document.getElementById('dt-arvideo').srcObject && document.getElementById('dt-ar').open, null, { timeout: 10000 }); // compass AR + camera back
+    eq(await pg.isVisible('#dt-arxr'), false);
+    await pg.click('#dt-arflip'); eq(await pg.isVisible('#dt-arfloor'), false, 'no ground mode in selfie'); await pg.click('#dt-arclose');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    // a phone that grants the session (a stand-in session: the page's own placing code runs; the browser's camera/plane finding is not tested here)
+    const okInit = () => { const ev = {}; const fake = { addEventListener: (n, f) => { ev[n] = f; }, removeEventListener: () => {}, end: () => { if (ev.end) ev.end(); return Promise.resolve(); }, requestReferenceSpace: () => Promise.resolve({}), requestHitTestSource: () => Promise.resolve({ cancel: () => {} }), updateRenderState: () => {}, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {}, renderState: {}, inputSources: [] };
+      Object.defineProperty(navigator, 'xr', { configurable: true, value: { isSessionSupported: () => Promise.resolve(true), requestSession: () => Promise.resolve(fake) } }); };
+    const x = await page(sessionOf('user-ui-arxr'), base, { camera: true, init: okInit, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await x.pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0, null, { timeout: BOOT });
+    await x.pg.click('#dt-arbtn'); await x.pg.waitForSelector('#dt-arfloor', { state: 'visible', timeout: 20000 }); await x.pg.click('#dt-arfloor');
+    await x.pg.waitForFunction(() => window.__dtAR.xrOn(), null, { timeout: 10000 });
+    eq(await x.pg.evaluate(() => [document.getElementById('dt-ar').open, !!document.getElementById('dt-arvideo').srcObject]).then(JSON.stringify), '[false,false]', 'compass AR and its camera closed (WebXR has the camera)');
+    eq(await x.pg.isVisible('#dt-arxr'), true, 'overlay with the buttons'); eq(/วงกลม/.test(await x.pg.textContent('#dt-arxrhint')), true, 'hint "' + await x.pg.textContent('#dt-arxrhint') + '" ' + x.errors.join(' | '));
+    eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(0.5, -2)), 1); eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(-1, -3)), 2);
+    const pl = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl[0].y, -1.4, 'stands on the found ground ' + JSON.stringify(pl)); eq(pl[0].s, 1, 'life size');
+    await x.pg.click('#dt-arxrsize'); const pl2 = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl2.every((q) => q.s <= 1 && q.s * q.len <= 1.61), true, 'room size ' + JSON.stringify(pl2));
+    await x.pg.click('#dt-arxrclear'); eq((await x.pg.evaluate(() => window.__dtAR.xrPlaced())).length, 0);
+    await x.pg.click('#dt-arxrclose'); await x.pg.waitForFunction(() => !window.__dtAR.xrOn(), null, { timeout: 5000 }); eq(await x.pg.isVisible('#dt-arxr'), false);
+    eq(x.errors.length, 0, 'page errors ' + x.errors.join(' | ')); await x.ctx.close();
+    const b = await page(sessionOf('user-ui-arxr'), base, { camera: true, init: () => Object.defineProperty(navigator, 'xr', { configurable: true, value: undefined }), geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await b.pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT }); await b.pg.click('#dt-arbtn');
+    await b.pg.waitForFunction(() => document.getElementById('dt-ar').open && window.__dtAR.opened >= 1, null, { timeout: 20000 }); await sleep(800);
+    eq(await b.pg.isVisible('#dt-arfloor'), false, 'no WebXR = no button'); await b.ctx.close();
+  });
   await t('UI tap outside a window (Kelvin 24 ต.ค. "แตะหน้าจอหลัก ปิด popup"): 📖 log closes · a tap inside keeps it · the consent window stays until answered', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-backdrop'), base);
     await pg.waitForSelector('#dt-dexbtn', { state: 'visible', timeout: BOOT }); await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dex[open]', { timeout: 10000 });

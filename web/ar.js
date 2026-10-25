@@ -1,4 +1,4 @@
-/* DinoTrak — AR กล้อง ระดับ B "เข็มทิศ" (P12a · docs/AR-PVP-PLAN.md · Kelvin 25 ต.ค. 2569 "เพิ่ม AR: ถ่ายรูป/วิดีโอไดโนเสาร์ซ้อนกับโลกจริงผ่านกล้อง"
+/* DinoTrak — AR กล้อง ระดับ B "เข็มทิศ" + P12b "วางบนพื้นจริง" (WebXR, Android Chrome · ดูท้ายไฟล์) (P12a · docs/AR-PVP-PLAN.md · Kelvin 25 ต.ค. 2569 "เพิ่ม AR: ถ่ายรูป/วิดีโอไดโนเสาร์ซ้อนกับโลกจริงผ่านกล้อง"
    · "#ไดโนเสาร์เดินข้างๆ AR และถ่ายรูป selfie avatar AR #เห็นคนอื่นๆและไดโนเสาร์ รอยแยกและศูนย์ติดตาม AR")
    · ภาพกล้อง (getUserMedia) เป็นพื้นหลัง + three.js โปร่งใสซ้อนทับ หมุนตามเซนเซอร์ทิศ (DeviceOrientation: Android = absolute, iPhone = webkitCompassHeading)
      ใช้ได้ทั้ง iPhone และ Android ทุกเครื่อง · ไม่มีเซนเซอร์/ทิศเพี้ยน = ลากจอหมุนมองเอง
@@ -86,9 +86,16 @@ window.DinoAR = (function () {
       else if (it.kind === 'player' && window.DinoAvatar) { obj = DinoAvatar.build(it.cfg || {}, it.seed || it.id, { lite: true }); h = 1.8; }
     } catch (e) { obj = null; }
     if (!obj) return null;
-    var g = new T.Group(); g.add(obj); if (ring) g.add(ring); scene.add(g);
+    var g = new T.Group(); g.add(obj); if (ring) g.add(ring); g.add(shadowOf(it.kind === 'dino' ? (obj.userData.len || it.len || 3) * 0.32 : SHR[it.kind] || 0.6)); scene.add(g);
     var tag = document.createElement('div'); tag.className = 'dt-artag k-' + it.kind; $('dt-arlabels').appendChild(tag);
     return { it: it, g: g, obj: obj, ring: ring, h: h, tag: tag, roared: 0, mood: it.mood, rage: 0 };
+  }
+  // เงาใต้เท้า: ของทุกชิ้นยืนบนพื้น (ระดับ y = 0 ใต้กล้อง 1.5 ม.) ไม่ลอย (Kelvin 26 ต.ค.)
+  var SHR = { trace: 0.8, station: 1.1, player: 0.38 }, SHM = null;
+  function shadowOf(r) {
+    if (!SHM) { var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      SHM = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }); }
+    var m = new T.Mesh(new T.PlaneGeometry(r * 2, r * 2), SHM); m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.renderOrder = -1; return m;
   }
   function drop(id) { var e = st.ents[id]; if (!e) return; scene.remove(e.g); e.tag.remove(); delete st.ents[id]; }
   // รายการของรอบตัว (เรียกทุก 1 วิ): ใกล้สุดของแต่ละชนิดตามจำนวนที่กำหนด
@@ -269,7 +276,7 @@ window.DinoAR = (function () {
   }
   function flip() {
     if (!st || st.rec) return;
-    st.selfie = !st.selfie; $('dt-arflip').setAttribute('aria-pressed', String(st.selfie)); $('dt-arradar').hidden = st.selfie;
+    st.selfie = !st.selfie; $('dt-arflip').setAttribute('aria-pressed', String(st.selfie)); $('dt-arradar').hidden = st.selfie; $('dt-arfloor').hidden = !st.xrOk || st.selfie;
     if (st.selfie && !st.me) meBuild();
     if (st.me && st.selfie && DinoAvatar.emote) DinoAvatar.emote(st.me, 'wave');
     camera(st.selfie); sync(); hint();
@@ -301,6 +308,7 @@ window.DinoAR = (function () {
       init(); P = new T.Vector3(); size();
       buddyBuild(); if (st.selfie) meBuild();
       perm.then(function (r) { if (!st) return; if (r === 'granted') window.addEventListener(oriEvt(), onOri); hint(); });
+      $('dt-arfloor').hidden = true; xrCheck().then(function (ok) { if (st) { st.xrOk = !!ok; $('dt-arfloor').hidden = !ok || st.selfie; } });
       window.addEventListener('resize', size);
       sync(); st.timer = setInterval(sync, 1000); st.raf = requestAnimationFrame(frame);
       if (window.__dtAR) window.__dtAR.opened++;
@@ -322,6 +330,101 @@ window.DinoAR = (function () {
     if (cb) try { cb(); } catch (e) {}
   }
 
+  // ── P12b ยืนบนพื้นจริง (Kelvin 26 ต.ค. "แก้ตอนนี้เลย: ไดโนเสาร์ลอยตามทิศเข็มทิศ ยังไม่ได้ยืนบนพื้นจริง") ──
+  // WebXR immersive-ar + hit-test (Android Chrome ที่มี "Google Play Services for AR") · กล้องจับพื้นจริง → วงเล็งบนพื้น → แตะ = ไดโนเสาร์ยืนตรงนั้น
+  // ตัวอยู่กับที่บนพื้นจริง เดินวนรอบ/เข้าใกล้ได้ · ขนาดจริง ↔ ย่อพอดีห้อง · เลือกตัว: ไดโนเสาร์ใกล้ ๆ (รอยแยกรอบตัว) + คู่หู · วางได้ 6 ตัว
+  // iPhone: Safari ยังไม่มี WebXR → ไม่มีปุ่มนี้ ใช้โหมดเข็มทิศ (มีเงาใต้เท้า) · รูปในโหมดนี้: เบราว์เซอร์ไม่ให้หน้าเว็บอ่านภาพกล้อง → จับภาพหน้าจอของมือถือ
+  var xr = null;
+  function xrCheck() {
+    try { return navigator.xr && navigator.xr.isSessionSupported ? Promise.resolve(navigator.xr.isSessionSupported('immersive-ar')).catch(function () { return false; }) : Promise.resolve(false); }
+    catch (e) { return Promise.resolve(false); }
+  }
+  function xrPicks(o) {
+    var p = o.fix && o.fix(), out = [], seen = {};
+    if (o.buddy && o.buddy.id) out.push({ species: o.buddy.id, len: o.buddy.len || 3, name: 'คู่หูของคุณ', mood: 'tame', d: -1 });
+    (o.items ? o.items() : []).forEach(function (it) { if (it.kind === 'dino' && it.species) out.push({ species: it.species, len: it.len || 3, name: it.name, mood: it.mood, d: p ? bearing(p, it).d : 0, id: it.id }); });
+    out.sort(function (a, b) { return a.d - b.d; });
+    if (o.focus) out.sort(function (a, b) { return (b.id === o.focus) - (a.id === o.focus); });
+    return out.filter(function (x) { if (seen[x.species]) return false; seen[x.species] = 1; return true; }).slice(0, 8);
+  }
+  function xrHint(t) { var tr = window.DT_I18N ? DT_I18N.t : String; $('dt-arxrhint').textContent = tr(t || (!xr.found ? 'ส่องกล้องลงพื้นช้า ๆ แล้วขยับมือถือนิดหน่อย จนเห็นวงกลมบนพื้น' : xr.placed.length ? 'แตะพื้นอีกที = วางอีกตัว · เดินวนรอบดูได้' : 'แตะจอเพื่อให้ไดโนเสาร์ยืนตรงวงกลม')); }
+  function xrPickBtn() { var tr = window.DT_I18N ? DT_I18N.t : String, pk = xr.picks[xr.i]; $('dt-arxrpick').textContent = '🦖 ' + tr(pk.name || '') + (xr.picks.length > 1 ? ' ⇄' : ''); }
+  function xrStart() {
+    if (!st || xr || !T || !R) return;
+    var o = st.o, picks = xrPicks(o);
+    if (!picks.length) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสมุดบันทึก'); return; }
+    var opts = { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'light-estimation'], domOverlay: { root: $('dt-arxr') } };
+    if (window.__dtAR) window.__dtAR.xrReq = opts;
+    // กล้องเดิมต้องปิดก่อน (WebXR ใช้กล้องเอง) · เรียกในจังหวะแตะปุ่มทันที
+    if (st.stream) { st.stream.getTracks().forEach(function (t) { t.stop(); }); st.stream = null; }
+    var req; try { req = navigator.xr.requestSession('immersive-ar', opts); } catch (e) { req = Promise.reject(e); }
+    Promise.resolve(req).then(function (s) { close(); xrRun(s, o, picks); }).catch(function (e) {
+      if (!st) return; var why = 'เปิดโหมดวางบนพื้นจริงไม่ได้ในเครื่องนี้ (' + ((e && e.name) || 'error') + ') · ใช้โหมดเข็มทิศแทน';
+      Promise.resolve(camera(st.selfie)).then(function () { if (st) msg(why); }); // กล้องเดิมกลับมาก่อน (มันล้างข้อความ) แล้วค่อยบอก
+      if (window.__dtAR) window.__dtAR.xrErr = (e && e.message) || String(e);
+    });
+  }
+  function xrRun(s, o, picks) {
+    var sc = new T.Scene(); if (window.Dino3D) Dino3D.lights(sc); else sc.add(new T.HemisphereLight('#ffffff', '#7a8f6a', 1));
+    var ret = new T.Mesh(new T.RingGeometry(0.2, 0.28, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x35f2ff, transparent: true, opacity: 0.9 }));
+    ret.matrixAutoUpdate = false; ret.visible = false; sc.add(ret);
+    xr = { s: s, sc: sc, cam: new T.PerspectiveCamera(70, 1, 0.05, 500), ret: ret, hit: null, picks: picks, i: 0, real: true, placed: [], found: false, last: performance.now() };
+    $('dt-arxr').hidden = false; $('dt-arxrsize').setAttribute('aria-pressed', 'true'); xrPickBtn(); xrHint();
+    R.xr.enabled = true; R.xr.setReferenceSpaceType('local');
+    Promise.resolve(R.xr.setSession(s)).catch(function () {});
+    s.requestReferenceSpace('viewer').then(function (vs) { return s.requestHitTestSource({ space: vs }); }).then(function (src) { if (xr) xr.hit = src; })
+      .catch(function () { if (xr) xrHint('เครื่องนี้หาพื้นไม่ได้ ลองที่สว่างขึ้น'); });
+    s.addEventListener('select', xrPlace);
+    s.addEventListener('end', xrEnd);
+    R.setAnimationLoop(xrFrame);
+    if (window.__dtAR) window.__dtAR.xr++;
+  }
+  var XP = null, XQ = null, XS = null, XC = null;
+  function xrFrame(time, frame) {
+    if (!xr) return;
+    var now = performance.now(), dt = Math.min(0.1, (now - xr.last) / 1000), t = now / 1000; xr.last = now;
+    if (frame && xr.hit) {
+      var ref = R.xr.getReferenceSpace(), res = frame.getHitTestResults(xr.hit), pose = res.length && res[0].getPose(ref);
+      if (pose) { xr.ret.visible = true; xr.ret.matrix.fromArray(pose.transform.matrix); if (!xr.found) { xr.found = true; xrHint(); vib(30); } } else xr.ret.visible = false;
+    }
+    xr.placed.forEach(function (p) {
+      if (window.Dino3D) Dino3D.animate(p.obj, dt, t, p.rage > 0 ? p.len * 0.6 : 0);
+      if (p.rage > 0) { p.rage -= dt; if (p.rage <= 0 && window.Dino3D) Dino3D.setMood(p.obj, p.mood); }
+    });
+    R.render(xr.sc, xr.cam);
+  }
+  function xrPlace() {
+    if (!xr) return;
+    if (!xr.ret.visible) { xrHint('ยังไม่เห็นพื้น · ส่องกล้องลงพื้นช้า ๆ ให้เห็นวงกลมก่อน'); return; }
+    var pk = xr.picks[xr.i], obj = null;
+    try { obj = Dino3D.build(pk.species, pk.len, {}); } catch (e) { obj = null; }
+    if (!obj) return;
+    XP = XP || new T.Vector3(); XQ = XQ || new T.Quaternion(); XS = XS || new T.Vector3(); XC = XC || new T.Vector3();
+    xr.ret.matrix.decompose(XP, XQ, XS);
+    var len = obj.userData.len || pk.len || 3, g = new T.Group(); g.add(obj); g.add(shadowOf(len * 0.32));
+    g.position.copy(XP); g.scale.setScalar(xr.real ? 1 : Math.min(1, 1.6 / Math.max(0.4, len)));
+    R.xr.getCamera(xr.cam).getWorldPosition(XC); g.rotation.y = Math.atan2(XC.x - XP.x, XC.z - XP.z); // หันหน้าหาผู้เล่น
+    var mood = pk.mood === 'tame' ? 'tame' : 'fierce';
+    if (window.Dino3D) Dino3D.setMood(obj, mood === 'tame' ? 'tame' : 'rampage');
+    xr.sc.add(g); xr.placed.push({ g: g, obj: obj, mood: mood, rage: mood === 'tame' ? 0 : 2.2, len: len, real: len });
+    if (mood !== 'tame') sfx('roar'); vib([40, 30, 90]);
+    while (xr.placed.length > 6) xr.sc.remove(xr.placed.shift().g);
+    xrHint();
+  }
+  function xrSize() {
+    if (!xr) return; xr.real = !xr.real; $('dt-arxrsize').setAttribute('aria-pressed', String(xr.real));
+    var tr = window.DT_I18N ? DT_I18N.t : String; $('dt-arxrsize').textContent = tr(xr.real ? '📏 ขนาดจริง' : '🔍 ย่อพอดีห้อง');
+    xr.placed.forEach(function (p) { p.g.scale.setScalar(xr.real ? 1 : Math.min(1, 1.6 / Math.max(0.4, p.len))); });
+  }
+  function xrEnd() {
+    if (!xr) return;
+    R.setAnimationLoop(null); R.xr.enabled = false;
+    if (xr.hit && xr.hit.cancel) try { xr.hit.cancel(); } catch (e) {}
+    xr = null; $('dt-arxr').hidden = true; size0();
+  }
+  function size0() { try { var w = window.innerWidth || 384, h = window.innerHeight || 830; R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); R.setSize(w, h, false); } catch (e) {} }
+  function xrExit() { if (xr) { try { xr.s.end(); } catch (e) { xrEnd(); } } }
+
   function wire() {
     var dlg = $('dt-ar'); if (!dlg) return;
     $('dt-arclose').addEventListener('click', close);
@@ -330,6 +433,13 @@ window.DinoAR = (function () {
     $('dt-arshot').addEventListener('click', shot);
     $('dt-arrec').addEventListener('click', function () { if (st && st.rec) recStop(); else recStart(); });
     $('dt-arflip').addEventListener('click', flip);
+    $('dt-arfloor').addEventListener('click', xrStart);
+    $('dt-arxrclose').addEventListener('click', xrExit);
+    $('dt-arxrpick').addEventListener('click', function () { if (!xr) return; xr.i = (xr.i + 1) % xr.picks.length; xrPickBtn(); });
+    $('dt-arxrsize').addEventListener('click', xrSize);
+    $('dt-arxrclear').addEventListener('click', function () { if (!xr) return; xr.placed.forEach(function (p) { xr.sc.remove(p.g); }); xr.placed = []; xrHint(); });
+    // แตะปุ่มบนชั้นซ้อน ≠ แตะวางไดโนเสาร์
+    $('dt-arxr').addEventListener('beforexrselect', function (e) { if (e.target.closest('button')) e.preventDefault(); });
     $('dt-arsave').addEventListener('click', save);
     $('dt-arshare').addEventListener('click', share);
     $('dt-arback').addEventListener('click', function () { $('dt-arresult').hidden = true; var c = $('dt-arclip'); try { c.pause(); } catch (e) {} });
@@ -340,7 +450,7 @@ window.DinoAR = (function () {
   var api = { supported: supported, canRecord: canRecord, open: open, close: close, isOpen: function () { return !!st; } };
   // เทสต์อ่าน/หมุนมอง (หน้าเทสต์มี ?api= เท่านั้น)
   if (/[?&]api=/.test(location.search)) window.__dtAR = {
-    opened: 0, shots: 0,
+    opened: 0, shots: 0, xr: 0, xrReq: null, xrErr: null, xrOn: function () { return !!xr; }, xrPlaceAt: function (x, z) { if (!xr) return false; xr.ret.matrix.makeTranslation(x, -1.4, z); xr.ret.visible = true; xrPlace(); return xr.placed.length; }, xrPlaced: function () { return xr ? xr.placed.map(function (p) { return { x: +p.g.position.x.toFixed(2), y: +p.g.position.y.toFixed(2), z: +p.g.position.z.toFixed(2), s: +p.g.scale.x.toFixed(3), len: p.len }; }) : null; }, xrSize: function () { xrSize(); }, xrExit: function () { xrExit(); },
     ents: function () { return st ? Object.keys(st.ents).map(function (id) { var e = st.ents[id]; return { id: id, kind: e.it.kind, species: e.it.species, d: Math.round(e.b.d), deg: Math.round(e.b.deg), shown: !e.tag.hidden, focus: e.tag.classList.contains('focus'), text: e.tag.textContent }; }) : []; },
     look: function (deg) { if (st) ori.yaw = wrap(deg); },
     heading: function () { return st ? Math.round(heading()) : null; },

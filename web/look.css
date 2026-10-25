@@ -530,3 +530,11 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-shopcard .cp { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: #fff3c4; border: 1px dashed #c98a00; font-weight: 700; }
 .dt-dinoday { border-color: #ff4fb8 !important; background: linear-gradient(90deg, rgba(255,79,184,.18), rgba(53,242,255,.12)); font-weight: 700; font-size: 13.5px; }
 .dt-dinoday.live { box-shadow: 0 0 16px rgba(255,79,184,.5); }
+
+/* P12b ยืนบนพื้นจริง (WebXR immersive-ar) */
+.dt-arfloor { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(118px + env(safe-area-inset-bottom)); padding: 10px 18px; border-radius: 99px; border: 3px solid #10163a; background: #7dff9a; color: #10163a; font: inherit; font-weight: 800; font-size: 15px; box-shadow: 0 4px 0 #10163a, 0 6px 16px rgba(0,0,0,.4); cursor: pointer; }
+.dt-arfloor[hidden] { display: none; }
+.dt-arxr { position: fixed; inset: 0; z-index: 60; color: #fff; pointer-events: none; }
+.dt-arxr[hidden] { display: none; }
+.dt-arxr button { pointer-events: auto; }
+.dt-arxrbar { position: absolute; left: 0; right: 0; bottom: calc(34px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 12px; }

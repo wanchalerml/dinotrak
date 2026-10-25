@@ -4,6 +4,22 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "🦖 วางบนพื้นจริง": "🦖 Place on the real ground",
+ "📏 ขนาดจริง": "📏 Life size",
+ "🧹 ล้าง": "🧹 Clear",
+ "ถ่ายรูปในโหมดนี้ใช้ปุ่มจับภาพหน้าจอของมือถือ · ภาพกล้องอยู่ในเครื่องนี้เท่านั้น · ระวังรถ อย่าเดินลงถนน": "To take a photo in this mode use your phone's screenshot · the camera picture stays on this phone · watch for traffic, don't walk into the road",
+ "ออกจากโหมดพื้นจริง": "Leave real-ground mode",
+ "คู่หูของคุณ": "Your buddy",
+ "ส่องกล้องลงพื้นช้า ๆ แล้วขยับมือถือนิดหน่อย จนเห็นวงกลมบนพื้น": "Point the camera at the ground slowly and move the phone a little until a circle appears on the ground",
+ "แตะพื้นอีกที = วางอีกตัว · เดินวนรอบดูได้": "Tap again = place another · walk around them",
+ "แตะจอเพื่อให้ไดโนเสาร์ยืนตรงวงกลม": "Tap the screen to make the dinosaur stand on the circle",
+ "ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสมุดบันทึก": "No dinosaur nearby to place · walk near a rift, or pick a buddy in your log",
+ "เปิดโหมดวางบนพื้นจริงไม่ได้ในเครื่องนี้ ({0}) · ใช้โหมดเข็มทิศแทน": "Real-ground mode can't start on this phone ({0}) · using compass mode",
+ "เปิดโหมดวางบนพื้นจริงไม่ได้ในเครื่องนี้ (": "Real-ground mode can't start on this phone (",
+ ") · ใช้โหมดเข็มทิศแทน": ") · using compass mode",
+ "เครื่องนี้หาพื้นไม่ได้ ลองที่สว่างขึ้น": "This phone can't find the ground · try somewhere brighter",
+ "ยังไม่เห็นพื้น · ส่องกล้องลงพื้นช้า ๆ ให้เห็นวงกลมก่อน": "No ground yet · point the camera at the ground slowly until you see the circle",
+ "🔍 ย่อพอดีห้อง": "🔍 Room size",
  "🏆 แข่งชวนเพื่อน": "🏆 Invite race",
  "26 ต.ค. 12:00 – 28 ต.ค. 23:59": "26 Oct 12:00 – 28 Oct 23:59",
  "📩 ส่งช่องทางติดต่อรับรางวัล": "📩 Send your contact to claim the prize",
