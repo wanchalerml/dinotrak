@@ -499,7 +499,7 @@
       : l <= 0 ? 'รอยแยกปิดแล้ว ' + (dig ? 'ฟอสซิลจมกลับลงไป' : 'มันจางหายกลับไปยุคของมัน')
       : r.attempts_left <= 0 ? CALM_ERR.no_attempts
       : !near ? 'เดินเข้าไปอีก ' + (d - range(r)) + ' ม. (ต้องห่างไม่เกิน ' + range(r) + ' ม.)'
-      : dig ? 'กระดูกที่หลุดมากับรอยแยก ขุดให้ครบทุกชิ้นแล้วปลุกชีพ'
+      : dig ? 'ร่องรอยโบราณที่หลุดมากับรอยแยก ขุดให้ครบทุกชิ้นแล้วปลุกชีพ'
       : d <= 15 ? 'ใกล้มาก รอยแยกนิ่งขึ้น จับจังหวะง่ายขึ้น' : '';
   }
   function tick() {
@@ -575,12 +575,12 @@
     if (st.dirt[i] > 0) {
       st.dirt[i]--;
       b.className = 'd' + st.dirt[i] + (st.bone[i] && st.dirt[i] > 0 ? ' hint' : '') + (st.bone[i] && st.dirt[i] === 0 ? ' bone' : '');
-      b.setAttribute('aria-label', st.dirt[i] ? (st.bone[i] ? 'มีอะไรแข็ง ๆ' : 'ดิน') : st.bone[i] ? 'กระดูก' : 'ว่าง');
+      b.setAttribute('aria-label', st.dirt[i] ? (st.bone[i] ? 'มีอะไรแข็ง ๆ' : 'ดิน') : st.bone[i] ? 'ร่องรอยโบราณ' : 'ว่าง');
       FX.sfx('dig');
-      if (st.bone[i] && st.dirt[i] === 0) { fb.textContent = 'เจอกระดูก!'; fb.className = 'dt-feedback hit'; FX.sfx('hit'); FX.burst(b, '#fff3c4', 6); }
+      if (st.bone[i] && st.dirt[i] === 0) { fb.textContent = 'เจอร่องรอยโบราณ!'; fb.className = 'dt-feedback hit'; FX.sfx('hit'); FX.burst(b, '#fff3c4', 6); }
     } else if (st.bone[i]) {
       FX.sfx('crack'); FX.vib(40); FX.shake($('dt-diggrid'));
-      st.cracks++; b.className = 'd0 crack'; fb.textContent = 'กระดูกร้าว! (' + st.cracks + ')'; fb.className = 'dt-feedback miss';
+      st.cracks++; b.className = 'd0 crack'; fb.textContent = 'ร่องรอยโบราณร้าว! (' + st.cracks + ')'; fb.className = 'dt-feedback miss';
     }
     if (st.c.bones.every(function (k) { return st.dirt[k] === 0; })) setTimeout(function () { finishDig(st); }, 250);
   }
@@ -600,8 +600,8 @@
       rf.busy = false; st.r.attempts_left = k.attempts_left; gotProgress(k.progress); if (k.calmed) tutDone(3);
       var sp = rf.species[st.r.species] || {};
       if (k.calmed) FX.celebrate($('dt-digresult'), '+1 📖'); else FX.sfx('lose');
-      if (k.calmed) { markDone(st.r); digEnd('ขุดครบ! ปลุกชีพ ' + (sp.name_th || '') + ' สำเร็จ บันทึกลงสมุดแทร็กเกอร์แล้ว' + (k.cracks ? ' (กระดูกร้าว ' + k.cracks + ')' : ''), 'win', false); }
-      else digEnd('ยังไม่สำเร็จ: เจอกระดูก ' + k.cleared + ' จาก ' + k.bones + ' ชิ้น · กระดูกร้าว ' + k.cracks + ' (ได้ไม่เกิน ' + k.cracks_ok + ') · เหลือ ' + k.attempts_left + ' ครั้ง', 'lose', k.attempts_left > 0 && here(st.r) <= rf.range && left(st.r) > 0);
+      if (k.calmed) { markDone(st.r); digEnd('ขุดครบ! ปลุกชีพ ' + (sp.name_th || '') + ' สำเร็จ บันทึกลงสมุดแทร็กเกอร์แล้ว' + (k.cracks ? ' (ร่องรอยโบราณร้าว ' + k.cracks + ')' : ''), 'win', false); }
+      else digEnd('ยังไม่สำเร็จ: เจอร่องรอยโบราณ ' + k.cleared + ' จาก ' + k.bones + ' ชิ้น · ร่องรอยโบราณร้าว ' + k.cracks + ' (ได้ไม่เกิน ' + k.cracks_ok + ') · เหลือ ' + k.attempts_left + ' ครั้ง', 'lose', k.attempts_left > 0 && here(st.r) <= rf.range && left(st.r) > 0);
       renderRifts();
     }).catch(function (e) { rf.busy = false; digEnd(calmErr(e), 'lose', false); refreshRifts(true); });
   }
@@ -1387,7 +1387,7 @@
     var wide = !!(wideMq && wideMq.matches);
     if (!sheetMin) return wide ? '▶ ซ่อนรายการ ดูแผนที่เต็มจอ' : 'ย่อรายการ ดูแผนที่';
     var parts = [];
-    if (rf.list.length) parts.push('รอยแยก ' + rf.list.length);
+    if (rf.list.length) parts.push('ไดโนเสาร์ ' + rf.list.length);
     if (tr.list.length) parts.push('ร่องรอย ' + tr.list.length);
     if (stn.list.length) parts.push('สถานี ' + stn.list.length);
     return (wide ? '◀ รายการ' : '▴ แสดงรายการ') + (parts.length ? ' · ' + parts.join(' · ') : '');
@@ -1908,7 +1908,7 @@
   // DT-85 สอนเล่น 5 ขั้น (เซิร์ฟเวอร์จำ เดินหน้าอย่างเดียว) · ไฮไลต์ปุ่มที่ต้องกด
   var TUT = [null,
     ['เปิด GPS ให้เกมรู้ตำแหน่ง (กด "อนุญาต" เมื่อถาม) รอจน "บันทึกรอย ✓"', '#dt-gps'],
-    ['แตะรอยแยกที่ใกล้ที่สุดในรายการ "รอยแยกใกล้คุณ"', '#dt-riftlist button'],
+    ['แตะตัวที่ใกล้ที่สุดในรายการ "ไดโนเสาร์ใกล้คุณ"', '#dt-riftlist button'],
     ['เดินเข้าไปไม่เกิน 40 ม. กด "สงบสัตว์" แล้วแตะหัวใจตามจังหวะ (พลาด = มันอาละวาด)', '#dt-calmbtn'],
     ['เปิดสมุดแทร็กเกอร์ 📖 ดูตัวที่คุณบันทึก (ลูบหัวได้!)', '#dt-dexbtn'],
     ['สแกนร่องรอยโบราณใกล้ ๆ (วัด สวน พิพิธภัณฑ์) รับไอเทม', '#dt-tracelist .scan']];

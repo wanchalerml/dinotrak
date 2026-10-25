@@ -4,6 +4,20 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "ไดโนเสาร์ใกล้คุณ": "Dinosaurs near you",
+ "แตะหรือลากนิ้วเพื่อขุดดินทีละชั้น เจอร่องรอยโบราณแล้วหยุด อย่าทุบซ้ำ ร่องรอยโบราณจะร้าว": "Tap or drag your finger to dig away one layer at a time. Stop when you find an Ancient Trace — don't hit it again or it will crack",
+ "ร่องรอยโบราณที่หลุดมากับรอยแยก ขุดให้ครบทุกชิ้นแล้วปลุกชีพ": "Ancient Traces that slipped through the rift. Dig up every piece to bring it back to life",
+ "เจอร่องรอยโบราณ!": "Found an Ancient Trace!",
+ "ร่องรอยโบราณร้าว! ({0})": "Ancient Trace cracked! ({0})",
+ "ร่องรอยโบราณร้าว! (": "Ancient Trace cracked! (",
+ "(ร่องรอยโบราณร้าว {0})": "(cracked traces: {0})",
+ "(ร่องรอยโบราณร้าว": "(cracked traces:",
+ "ยังไม่สำเร็จ: เจอร่องรอยโบราณ {0} จาก {1} ชิ้น · ร่องรอยโบราณร้าว {2} (ได้ไม่เกิน {3}) · เหลือ {4} ครั้ง": "Not yet: found {0} of {1} Ancient Traces · cracked {2} (max {3}) · {4} tries left",
+ "ยังไม่สำเร็จ: เจอร่องรอยโบราณ": "Not yet: Ancient Traces found",
+ "ชิ้น · ร่องรอยโบราณร้าว": "· cracked",
+ "ไดโนเสาร์ {0}": "Dinosaurs {0}",
+ "ไดโนเสาร์": "Dinosaurs",
+ "แตะตัวที่ใกล้ที่สุดในรายการ \"ไดโนเสาร์ใกล้คุณ\"": "Tap the closest one in the \"Dinosaurs near you\" list",
  "ข้อตกลง": "Terms",
  "เล่นกลางแจ้งอย่างปลอดภัย ระวังรถ อย่าเข้าที่ส่วนบุคคล ไม่เล่นขณะขับขี่ ·": "Play outdoors safely: watch for traffic, stay out of private places, never play while driving ·",
  "ข้อตกลงการใช้งาน": "Terms of use",
