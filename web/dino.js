@@ -1266,7 +1266,7 @@
   $('dt-socialclose').addEventListener('click', function () { $('dt-social').close(); });
 
   // ศูนย์ติดตามปรากฏการณ์ (ในโค้ดยังชื่อ station — เดิม "สถานีวิจัย", Kelvin 25 ต.ค. เปลี่ยนชื่อ) + ทีม (DT-63)
-  var stn = { list: [], at: 0, team: null };
+  var stn = { list: [], at: 0, team: null, sel: null };
   function refreshStations(force) {
     if (!loggedIn || (!force && Date.now() - stn.at < 8000)) return Promise.resolve();
     stn.at = Date.now();
@@ -1283,7 +1283,8 @@
     $('dt-stationempty').hidden = stn.list.length > 0; $('dt-stationcount').textContent = stn.list.length ? stn.list.length + ' แห่ง' : '';
     var now = Date.now();
     stn.list.forEach(function (x) {
-      var li = el('li'), info = li.appendChild(el('div'));
+      var li = el('li'), info = li.appendChild(el('div', 'dt-stninfo')); li.setAttribute('data-stn', x.id); li.classList.toggle('sel', stn.sel === x.id);
+      info.setAttribute('role', 'button'); info.tabIndex = 0; info.addEventListener('click', function () { showStation(x.id); }); info.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') showStation(x.id); });
       info.appendChild(el('b', '', (x.special ? '⭐ ' : '🏛 ') + x.name + ' ')); if (x.leader) info.appendChild(teamChip(x.leader));
       var pts = info.appendChild(el('div', 'dt-pts'));
       Object.keys(TEAM).forEach(function (k) { pts.appendChild(el('i', '', TEAM[k][1] + ' ' + (x.points[k] || 0))); });
@@ -1301,7 +1302,7 @@
       ol.appendChild(li);
     });
     if (tr.list.length) w3Traces(tr.list.slice(0, 12)); // ไฟสถานีเปลี่ยนสีตามทีมที่ถือ
-    drawStations(); if (tr.list.length) drawTraces(tr.list.slice().sort(function (a, b) { return there(a) - there(b); }).slice(0, 12)); // ร่องรอยที่เป็นศูนย์ = หมุดศูนย์แทน
+    w3Stations(); drawStations(); if (tr.list.length) drawTraces(tr.list.slice().sort(function (a, b) { return there(a) - there(b); }).slice(0, 12)); // ร่องรอยที่เป็นศูนย์ = หมุดศูนย์แทน
   }
   // หมุดศูนย์บนแผนที่ (Kelvin 25 ต.ค. "แสดงสถานีวิจัยบน map"): เสาสัญญาณสีทีมที่ถือ (ยังไม่มีใครถือ = สีเงิน) + ป้าย 📶 · มีรอยแยกใหญ่ = ป้าย 🦖 กะพริบ
   //   แตะ = เปิดการ์ดศูนย์ เลื่อนไปแถวนั้น และพาแผนที่ไปที่ศูนย์
@@ -1319,7 +1320,7 @@
       }
       var e = m.getElement();
       if (e.getAttribute('data-look') !== want) { e.innerHTML = ART.icon('station', col) + '<span class="dt-tsym" style="--tc:' + col + '">' + (x.raid ? '🦖' : '📶') + '</span>'; e.setAttribute('data-look', want); }
-      e.classList.toggle('raid', !!x.raid); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
+      e.classList.toggle('raid', !!x.raid); e.classList.toggle('sel', stn.sel === x.id); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
     });
     Object.keys(stnM).forEach(function (id) { if (!keep[id]) { stnM[id].remove(); delete stnM[id]; } });
     w3Zoom(); declutter();
@@ -1343,12 +1344,25 @@
       });
     }, 60);
   }
+  // แตะแถวในรายการ (Kelvin 25 ต.ค. "กดที่รายการศูนย์ติดตามแล้วแสดงบน map เหมือนรอยแยก"): พาแผนที่ไปที่ศูนย์ ซูมพอเห็นเสา 3 มิติ หมุดเรืองแสง
+  //   จอแคบ (แผงรายการบังแผนที่) = ย่อแผงลงให้เห็นแผนที่
+  function showStation(id) {
+    var x = stn.list.filter(function (y) { return y.id === id; })[0]; if (!x) return;
+    stn.sel = id;
+    Array.prototype.forEach.call(document.querySelectorAll('#dt-stationlist li'), function (li) { li.classList.toggle('sel', li.getAttribute('data-stn') === stn.sel); });
+    Object.keys(stnM).forEach(function (k) { stnM[k].getElement().classList.toggle('sel', k === stn.sel); });
+    if (!map) return;
+    setFollow(false); if (w3.cam) camChar(false);
+    map.easeTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), w3Ready() ? 17.6 : 16.5), duration: 600 });
+    if (!(wideMq && wideMq.matches) && !sheetMin) setSheet(true);
+  }
   function focusStation(id) {
     var x = stn.list.filter(function (y) { return y.id === id; })[0]; if (!x) return;
     if (rf.sel) closeRift(); // การ์ดศูนย์ซ่อนอยู่ระหว่างดูรอยแยก
     var card = $('dt-stations'); card.hidden = false; if (sheetMin) setSheet(false);
     var row = document.querySelector('#dt-stationlist button[data-checkin="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     if (row) { row = row.parentNode; row.classList.add('flash'); setTimeout(function () { row.classList.remove('flash'); }, 1800); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    stn.sel = id; Array.prototype.forEach.call(document.querySelectorAll('#dt-stationlist li'), function (li) { li.classList.toggle('sel', li.getAttribute('data-stn') === id); });
     Object.keys(stnM).forEach(function (k) { stnM[k].getElement().classList.toggle('sel', k === id); });
     if (map) { setFollow(false); map.easeTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 16), duration: 500 }); }
   }
@@ -1688,15 +1702,24 @@
   function w3Traces(live) {
     if (!w3Ready() || !window.Props3D) return;
     var keep = {}, st = {};
-    (stn.list || []).forEach(function (x) { st[x.id] = x; });
+    (stn.list || []).forEach(function (x) { st[x.id] = 1; });
     live.forEach(function (x) {
-      var sx = st['t:' + x.id] || st[x.id], id = (sx ? 'stn:' : 'trace:') + x.id, col = sx && sx.leader ? TEAM_COL[sx.leader] : '#c9d3ff';
-      keep[id] = 1;
-      var e = w3.world.get(id);
-      if (e && sx && e.col !== col) { w3.world.remove(id); e = null; }
-      if (!e) { var l = tlook(x), o = sx ? Props3D.build('station', col) : Props3D.build('trace', { color: l[0], sym: l[1] }); w3.world.add(id, { obj: o, lng: x.lng, lat: x.lat, minZoom: sx ? 17 : 17.8, col: col, heading: 180, tick: sx ? null : function (dt, t, e) { e.obj.userData.spin(dt); } }); }
+      if (st[x.id] || st['t:' + x.id]) return; // ศูนย์ = เสาสัญญาณ (w3Stations) ไม่ใช่รอยแยกร่องรอย
+      var id = 'trace:' + x.id; keep[id] = 1;
+      if (!w3.world.get(id)) { var l = tlook(x), o = Props3D.build('trace', { color: l[0], sym: l[1] }); w3.world.add(id, { obj: o, lng: x.lng, lat: x.lat, minZoom: 17.8, heading: 180, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); }
     });
-    w3.world.each(function (id) { if (/^(trace|stn):/.test(id) && !keep[id]) w3.world.remove(id); });
+    w3.world.each(function (id) { if (/^trace:/.test(id) && !keep[id]) w3.world.remove(id); });
+  }
+  // เสาสัญญาณของทุกศูนย์ในรายการ (ไม่ใช่เฉพาะที่อยู่ใน 12 ร่องรอยใกล้สุด) — ไฟสีทีมที่ถือ
+  function w3Stations() {
+    if (!w3Ready() || !window.Props3D) return;
+    var keep = {};
+    stn.list.forEach(function (x) {
+      var id = 'stn:' + x.id, col = x.leader ? TEAM_COL[x.leader] : '#c9d3ff', e = w3.world.get(id); keep[id] = 1;
+      if (e && e.col !== col) { w3.world.remove(id); e = null; }
+      if (!e) w3.world.add(id, { obj: Props3D.build('station', col), lng: x.lng, lat: x.lat, minZoom: 17, col: col, heading: 180 });
+    });
+    w3.world.each(function (id) { if (/^stn:/.test(id) && !keep[id]) w3.world.remove(id); });
   }
   function setDinoMood(k, m) { var d = w3.dinos[k]; if (d) Dino3D.setMood(d.obj, m); if (rf.sel === k) moodTag(); }
   function moodTag() {

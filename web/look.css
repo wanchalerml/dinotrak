@@ -361,3 +361,7 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 
 /* ป้ายสัญลักษณ์ที่ซ้อนกับป้ายของหมุดข้าง ๆ (declutter ใน dino.js) */
 .dt-tsym.hid { visibility: hidden; }
+/* แถวศูนย์: แตะชื่อ = แสดงบนแผนที่ · แถวที่เลือกอยู่เรืองฟ้า */
+.dt-stationlist .dt-stninfo { cursor: pointer; border-radius: 8px; }
+.dt-stationlist .dt-stninfo:focus-visible { outline: 2px solid #7cf2ff; }
+.dt-stationlist li.sel { background: rgba(53,242,255,.12); box-shadow: inset 3px 0 0 #7cf2ff; border-radius: 10px; }

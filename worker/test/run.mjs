@@ -1486,6 +1486,13 @@ else {
       eq(await pg.locator('.dt-stn-m').count(), await pg.locator('#dt-stationlist li').count(), 'one pin per center');
       eq(await pg.locator('.dt-trace-m[aria-label*="Wat Temple"], .dt-trace-m[aria-label$="' + (await pg.textContent('#dt-stationlist li b')).replace(/^\S+ /, '').trim() + '"]').count(), 0, 'the center is not also a trace pin');
       await pg.evaluate(() => document.querySelector('.dt-stn-m').click()); await pg.waitForSelector('#dt-stationlist li.flash', { timeout: 5000 }); // the list sheet may cover the pin on a phone-size page
+      // tap the center's name in the list = shown on the map like a rift (Kelvin 25 ต.ค.): its row and pin are selected, the map goes there
+      await pg.evaluate(() => { document.querySelectorAll('.dt-stn-m').forEach((e) => e.classList.remove('sel')); });
+      await pg.evaluate(() => document.querySelector('#dt-stationlist .dt-stninfo').click());
+      await pg.waitForSelector('.dt-stn-m.sel', { timeout: 5000 });
+      eq(await pg.locator('#dt-stationlist li.sel').count(), 1, 'the row is selected');
+      eq(await pg.evaluate(() => document.getElementById('dt-sheet').classList.contains('min')), true, 'phone size: the list folds away so the map shows');
+      await pg.click('#dt-grip'); // back to the list for the check-in below
     }
     await pg.click('#dt-stationlist button[data-checkin="t:temple"]');
     await pg.waitForFunction(() => /ประจำการแล้ว/.test(document.getElementById('dt-stationmsg').textContent), null, { timeout: 10000 });
