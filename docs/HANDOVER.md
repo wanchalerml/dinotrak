@@ -14,7 +14,7 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 - CI `api.yml` รันเมื่อแก้ `worker/**` เท่านั้น (ประหยัดนาที) · `zones.yml` อ่าน `rrevx-places` ผ่าน `worker/zones/places/wrangler.toml`
 
 **ลำดับเปิดใช้ (ยังไม่เสร็จ)**
-1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ⏳ push เข้า repo (รอ `#dino-repo`)
+1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ✅ push เข้า repo แล้ว 25 ต.ค. (Kelvin สร้าง repo ผ่าน `#dino-repo`)
 2. ⏳ `#dino-oauth` → ได้ Client ID → ใส่ `web/gauth.js` (`CLIENT_ID`) + `worker/wrangler.toml` (`GOOGLE_CLIENT_IDS`)
 3. ⏳ `#dino-secrets` → GitHub Actions ของ repo นี้ deploy เซิร์ฟเวอร์ได้ (ต้องรอนาที Actions กลับมาด้วย `#gh-actions-billing`) → deploy p11 + migration 0018 · **แล้วปิด deploy ใน repo rrevx** (ไม่งั้นทับกัน)
 4. ⏳ `#dino-pages` → dinotrak.app เปิดเกมจาก repo นี้
