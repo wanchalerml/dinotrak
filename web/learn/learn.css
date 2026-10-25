@@ -27,6 +27,7 @@ ul.src { padding-left: 20px; font-size: 15px; overflow-wrap: anywhere; }
 .cards li a { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; text-decoration: none; color: var(--ink); }
 .cards li a b { display: block; color: var(--accent); }
 .cards li a span { color: var(--muted); font-size: 15px; }
+.draft { background: #3a2f10; border-left: 4px solid var(--amber); border-radius: 10px; padding: 10px 14px; font-size: 15px; }
 .cta { margin-top: 32px; background: linear-gradient(#232d6a, #1b2350); border: 2px solid var(--accent); border-radius: 14px; padding: 14px 16px; }
 .cta p { color: var(--muted); font-size: 15px; margin: 4px 0 12px; }
 details { background: var(--card); border-radius: 10px; padding: 10px 14px; margin: 0 0 8px; }

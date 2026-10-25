@@ -4,6 +4,12 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง | AaiixZ": "DinoTrak — Track dinosaurs on the real map | AaiixZ",
+ "DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง": "DinoTrak — Track dinosaurs on the real map",
+ "เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา": "A real-world walking game: follow dinosaurs that slipped out of a rift in time with GPS, dig up fossils and collect 15 Thai dinosaurs and 20 from around the world · in development",
+ "เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่": "The game needs JavaScript to play · read about Thai dinosaurs at",
+ "ไดโนเสาร์ไทยมีกี่ชนิด": "How many Thai dinosaurs are there?",
+ "ความรู้ไดโนเสาร์": "Dinosaur knowledge",
  "🎬 ฉากตัวอย่างด่าน": "🎬 Stage previews",
  "😤 สงบสัตว์": "😤 Calm",
  "🥚 ไข่ฟัก": "🥚 Egg hatch",
