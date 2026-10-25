@@ -122,7 +122,14 @@ export async function clips(h) {
 
   const note = (pg, t) => pg.evaluate((x) => window.__clip.note(x), t);
   const tap = (pg, sel, type) => pg.evaluate(([s, t]) => window.__clip.tap(s, t), [sel, type]);
-  const cam = (pg, o) => pg.evaluate((x) => { try { window.__dtMap.easeTo(Object.assign({ duration: 2500 }, x)); } catch (e) {} }, o);
+  // a camera move that survives the page's follow-me (it eases to the tracker on every fix and would stop the move half way):
+  // while a move runs, every other easeTo of the map carries the move's zoom/pitch/bearing for its own end time
+  const cam = (pg, o) => pg.evaluate((x) => { try {
+    const m = window.__dtMap; if (!m) return;
+    if (!m.__clipOrig) { m.__clipOrig = m.easeTo.bind(m); m.easeTo = function (opt, ev) { const a = window.__clipAnim; if (a && opt && !opt.clipOwn) { const t = Math.min(1, (performance.now() + (opt.duration || 0) - a.t0) / a.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; opt = Object.assign({}, opt); for (const k of ['zoom', 'pitch', 'bearing']) if (a.to[k] != null) opt[k] = a.from[k] + (a.to[k] - a.from[k]) * e; } if (opt) delete opt.clipOwn; return m.__clipOrig(opt, ev); }; }
+    const dur = x.duration || 2500; window.__clipAnim = { from: { zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() }, to: x, t0: performance.now(), dur };
+    m.easeTo(Object.assign({}, x, { duration: dur, clipOwn: true }));
+  } catch (e) {} }, o);
   const scout = async (sub, at, ok) => { // the Worker's own rift list around a place (as a helper account sees it)
     const tok = h.es256(h.good(sub)); await get('/v1/me', tok);
     await rawPost('/v1/me/consent', tok, { age_band: '20p', version: h.CONSENT_VER }); await rawPost('/v1/tutorial', tok, { step: 9 });
