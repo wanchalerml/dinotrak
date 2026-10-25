@@ -1406,7 +1406,7 @@ else {
     await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${tr.track}`, { timeout: BOOT });
     await pg.evaluate((k) => window.__dtRifts.select(k), `t:${tr.track}`);
     eq(await pg.textContent('#dt-rname'), 'รอยเท้าตัวหายาก'); eq(await pg.isVisible('#dt-calmbtn'), false, 'nothing to calm yet');
-    if ((await mapState(pg)) === 'พร้อม') await pg.waitForFunction(() => document.querySelectorAll('.dt-print').length >= 4, null, { timeout: 10000 });
+    if ((await mapState(pg)) === 'พร้อม') await pg.waitForFunction(() => document.querySelectorAll('.dt-print').length >= 4, null, { timeout: BOOT });
     await pg.screenshot({ path: `${OUT}/p2b-tracks.png` });
     await sleep(6000); await ctx.setGeolocation({ latitude: last.lat, longitude: last.lng, accuracy: 5 }); // 180 m in 6 s, a run not a teleport
     try { await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 25000 }); }
