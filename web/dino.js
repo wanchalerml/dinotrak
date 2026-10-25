@@ -323,7 +323,7 @@
       map.addSource('dt-acc', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'dt-acc', type: 'circle', source: 'dt-acc', paint: { 'circle-color': 'rgba(47,179,168,.18)', 'circle-stroke-color': 'rgba(47,179,168,.6)', 'circle-stroke-width': 1, 'circle-radius': 0 } });
       map.on('dragstart', function () { setFollow(false); if (w3.cam) camChar(false); });
-      map.on('zoomend', w3Zoom);
+      map.on('zoomend', w3Zoom); map.on('moveend', declutter);
       w3Start();
       if (rf.list.length) renderRifts();
       var p = gps.last || gps.server; if (p) { map.jumpTo({ center: [p.lng, p.lat], zoom: 16 }); if (gps.last) drawMe(gps.last); }
@@ -710,6 +710,7 @@
       var e = m.getElement(); e.setAttribute('aria-label', 'ร่องรอยโบราณ ' + x.name); e.classList.toggle('cd', x.until > Date.now()); e.classList.toggle('sel', tr.sel === x.id);
     });
     Object.keys(tr.markers).forEach(function (id) { if (!keep[id]) { tr.markers[id].remove(); delete tr.markers[id]; } });
+    declutter();
     w3Traces(live);
   }
   function selectTrace(id) {
@@ -1321,7 +1322,26 @@
       e.classList.toggle('raid', !!x.raid); e.setAttribute('aria-label', 'ศูนย์ติดตามปรากฏการณ์ ' + x.name);
     });
     Object.keys(stnM).forEach(function (id) { if (!keep[id]) { stnM[id].remove(); delete stnM[id]; } });
-    w3Zoom();
+    w3Zoom(); declutter();
+  }
+  // ป้ายสัญลักษณ์ (🛕🌳📡…) ของหมุดที่อยู่ชิดกันบนจอซ้อนกันอ่านไม่ออก (ภาพ Kelvin 25 ต.ค.) → แสดงป้ายเดียวต่อบริเวณ
+  //   ศูนย์มาก่อน แล้วร่องรอยที่ใกล้ตัวที่สุด · ตัวหมุดยังอยู่ครบ แตะได้ทุกอัน
+  var declTimer = 0;
+  function declutter() {
+    if (!map) return;
+    clearTimeout(declTimer);
+    declTimer = setTimeout(function () {
+      var items = [];
+      Object.keys(stnM || {}).forEach(function (k) { items.push({ m: stnM[k], p: 0 }); });
+      tr.list.forEach(function (x) { if (tr.markers[x.id]) items.push({ m: tr.markers[x.id], p: 1 + there(x) }); });
+      items.sort(function (a, b) { return a.p - b.p; });
+      var shown = [];
+      items.forEach(function (it) {
+        var sym = it.m.getElement().querySelector('.dt-tsym'); if (!sym) return;
+        var q = map.project(it.m.getLngLat()), near = shown.some(function (s) { return Math.abs(s.x - q.x) < 30 && Math.abs(s.y - q.y) < 30; });
+        sym.classList.toggle('hid', near); if (!near) shown.push(q);
+      });
+    }, 60);
   }
   function focusStation(id) {
     var x = stn.list.filter(function (y) { return y.id === id; })[0]; if (!x) return;

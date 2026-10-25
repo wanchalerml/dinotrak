@@ -358,3 +358,6 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-stationlist li.flash { animation: dt-stnflash 1.8s ease-out; border-radius: 10px; }
 @keyframes dt-stnflash { 0%, 40% { background: rgba(53,242,255,.25); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .dt-stn-m.raid .dt-tsym, .dt-stn-m.sel::after, .dt-stationlist li.flash { animation: none; } }
+
+/* ป้ายสัญลักษณ์ที่ซ้อนกับป้ายของหมุดข้าง ๆ (declutter ใน dino.js) */
+.dt-tsym.hid { visibility: hidden; }
