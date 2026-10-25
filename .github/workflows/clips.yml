@@ -1,0 +1,43 @@
+# Gameplay clips for the posting chat (dino-post): the real page + a local copy of the game server, played by a script in Chrome,
+# 60 s each at 1080×1920, with the real map (maps.rrevx.com — the dev chat's sandbox has no internet, this runner does).
+# Run workflow by hand only. The clips land on the branch "clips" (replaced each run, nothing else on it) + a 7-day Actions artifact.
+# Test accounts on the local server only: nothing touches the live game or its players. See worker/test/clips.mjs.
+name: Gameplay clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Scenes (regex, empty = all): 01-calm 02-dig 03-tracks 04-traces-eggs 05-giant-rift 06-character 07-level-missions 08-first-minute'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency: { group: clips, cancel-in-progress: true }
+
+jobs:
+  clips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults: { run: { working-directory: worker } }
+    env: { WRANGLER_SEND_METRICS: 'false' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null && ffmpeg -version | head -1
+      - name: Record
+        run: npm test
+        env: { CHROMIUM_PATH: /usr/bin/google-chrome, CLIPS: '1', CLIPS_NET: '1', ONLY: '^$no-tests', CLIP_ONLY: '${{ inputs.only }}', CLIP_OUT: '${{ runner.temp }}/clips', CLIP_DPR: '1.6' }
+      - uses: actions/upload-artifact@v4
+        with: { name: dinotrak-clips, path: '${{ runner.temp }}/clips/*', retention-days: 7 }
+      - name: Branch "clips"
+        working-directory: ${{ runner.temp }}/clips
+        run: |
+          ls -la
+          git init -q -b clips && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Gameplay clips from run ${{ github.run_number }} [CF-Pages-Skip] [skip actions]"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" clips

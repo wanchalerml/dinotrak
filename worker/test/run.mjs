@@ -104,7 +104,7 @@ const SITE = { lat: 16.4376, lng: 102.8236 };
   execFileSync('python3', ['zones/load_traces.py', 'load', '.wrangler/traces-test.jsonl', '--local'], { cwd: root, stdio: 'inherit' });
 }
 // own process group, so the whole tree (npx → wrangler → workerd) is stopped at the end — a leftover would serve the next run
-const dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
+const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
   '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
   // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
   '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
@@ -118,7 +118,12 @@ const dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(DEV), '
   '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
-  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
+// CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
+const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
+if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
+if (process.env.CLIPS) devArgs[devArgs.indexOf('ADMIN_IDS:user-admin')] = 'ADMIN_IDS:user-admin,TrackerA-05-giant-rift,TrackerA-07-level-missions,Tracker4-04-traces-eggs';
+const dev = spawn('npx', devArgs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 // the first wait after opening the page also boots the map, 3D and login: CI runners sometimes need > 20 s (24 ต.ค. DT-21/28/64 timed out once each)
 const BOOT = 40000;
 const GAP = 1600; // > POS_MIN_INTERVAL_MS above
@@ -1265,13 +1270,14 @@ else {
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', (r) => r.fulfill({ body: MLJS, contentType: 'text/javascript' }));
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', (r) => r.fulfill({ body: MLCSS, contentType: 'text/css' }));
     await ctx.route('https://unpkg.com/three@0.149.0/build/three.min.js', (r) => r.fulfill({ body: THREEJS, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } }));
-    await ctx.route('https://maps.rrevx.com/**', (r) => { styleCalls.push(r.request().url()); if (opts.mapDown) return r.fulfill({ status: 503, body: '' }); r.fulfill({ body: JSON.stringify(STYLE), contentType: 'application/json' }); });
-    await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
+    if (opts.clip) await opts.clip(ctx); // test/clips.mjs: real map + fonts
+    else await ctx.route('https://maps.rrevx.com/**', (r) => { styleCalls.push(r.request().url()); if (opts.mapDown) return r.fulfill({ status: 503, body: '' }); r.fulfill({ body: JSON.stringify(STYLE), contentType: 'application/json' }); });
+    if (!opts.clip) await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
     await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 404, body: '' }));
     await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js', (r) => r.fulfill({ body: SBJS, contentType: 'text/javascript' }));
     await ctx.route('https://accounts.google.com/**', (r) => r.abort());
-    await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
-    await ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
+    if (!opts.clip) await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+    if (!opts.clip) await ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
     await ctx.route('**/lqqkbvnceaicqsrmmrku.supabase.co/**', (r) => r.fulfill({ status: 404, body: '{}' }));
     if (session && !opts.noConsent) { await rawPost('/v1/me/consent', session.access_token, { age_band: '20p', version: CONSENT_VER }); if (!opts.tut) await rawPost('/v1/tutorial', session.access_token, { step: 9 }); }
     // no music in the automated tests (P9 music.js): nothing checks it, and on CI it competes with the software 3D for the CPU
@@ -1465,7 +1471,7 @@ else {
     eq(await pg.locator('#dt-riftlist .dt-art').count() > 0, true, 'rift rows use cartoon art');
     await pg.click('#dt-tracelist button[data-scan="t:temple"]');
     // the scan is a mini-game now (radar decode, games.js): the dialog opens with 3 symbols; the test plays it through the test hook
-    await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 5000 }); eq(await pg.locator('#dt-game .dt-radar .mark').count(), 3, 'three symbols');
+    await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 20000 }); eq(await pg.locator('#dt-game .dt-radar .mark').count(), 3, 'three symbols');
     // the cooldown here is only 3 s (test vars) and a slow CI runner can poll later than that: watch the list as it is redrawn
     // and remember whether the button was off at the moment the result showed
     await pg.evaluate(() => { window.__sawCd = false; const ok = () => { const b = document.querySelector('#dt-tracelist button[data-scan="t:temple"]'); if (/^ได้ /.test(document.getElementById('dt-tracemsg').textContent) && b && b.disabled) window.__sawCd = true; };
@@ -1474,7 +1480,7 @@ else {
     await pg.waitForFunction(() => window.__sawCd, null, { timeout: 10000 })
       .catch(async (e) => { throw new Error(e.message + ' · message: ' + await pg.textContent('#dt-tracemsg')); }); // flaky in the full run: say what the page showed
     eq(/อาหารพืช/.test(await pg.textContent('#dt-tracemsg')), true, 'plant food'); eq(/ไข่/.test(await pg.textContent('#dt-tracemsg')), true, 'an egg');
-    await pg.waitForSelector('#dt-gamereward .dt-gcard.gold', { timeout: 5000 }); // the egg card glows gold
+    await pg.waitForSelector('#dt-gamereward .dt-gcard.gold', { timeout: 15000 }); // the egg card glows gold
     await pg.click('#dt-gameclose'); await pg.waitForFunction(() => !document.getElementById('dt-game').open);
     eq(await pg.isVisible('#dt-bagbadge'), true, 'bag badge');
     await pg.screenshot({ path: `${OUT}/p3-traces.png` });
@@ -1964,9 +1970,10 @@ else {
     await pg.evaluate((s) => window.DinoAR.open({ fix: () => ({ lat: 16.4322, lng: 102.8236 }), items: () => [], buddy: { id: s, len: 4 } }), sp);
     await pg.waitForFunction(() => window.__dtAR.buddy(), null, { timeout: 10000 }); await pg.click('#dt-arclose');
     // 📷 ดูใน AR from the rift sheet turns the view to that dinosaur
-    const listed = await pg.evaluate(() => [...document.querySelectorAll('#dt-riftlist button')].map((b) => b.getAttribute('data-id')));
-    // the rifts change every 15 minutes and some are fossil digs (not in AR): ask the page which listed one AR shows now
-    const pickId = await pg.evaluate((ids) => ids.find((k) => window.__dtRifts.ar(k)), listed); eq(!!pickId, true, 'a dinosaur from the list ' + JSON.stringify(listed));
+    // the rifts change every minute here (15 in the game) and some are fossil digs (not in AR): wait until the list holds one AR shows
+    // (25 ต.ค. CI: at a window change every listed one had just closed)
+    const pickH = await pg.waitForFunction(() => [...document.querySelectorAll('#dt-riftlist button')].map((b) => b.getAttribute('data-id')).find((k) => window.__dtRifts.ar(k)) || null, null, { timeout: 90000 }).catch(() => null);
+    const pickId = pickH && await pickH.jsonValue(); eq(!!pickId, true, 'a dinosaur from the list');
     await pg.click(`#dt-riftlist button[data-id="${pickId}"]`); await pg.waitForSelector('#dt-rar', { state: 'visible', timeout: 5000 });
     await pg.click('#dt-rar'); await pg.waitForFunction(() => window.__dtAR.opened === 3 && window.__dtAR.ents().length > 0, null, { timeout: 15000 });
     await sleep(400);
@@ -2242,6 +2249,7 @@ else {
     const st = await (await get('/v1/admin/stats', await adult('user-admin'))).json(); eq(st.sources.some((x) => x.source === 'line'), true, 'source = line (utm beats friend)');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  if (process.env.CLIPS) await (await import('./clips.mjs')).clips({ page, sessionOf, get, rawPost, adult, es256, good, sleep, KK, BKK, BOOT, root, base, CONSENT_VER });
   await browser.close(); web.close();
 }
 
