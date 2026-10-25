@@ -1381,14 +1381,16 @@ else {
   await t('DT-50/54 UI: 💎 shop → pay on (fake) Stripe → back → gems in → item for gems · installable (manifest + icons)', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-shop'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
     await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
-    await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-packs button[data-pack="gems_60"]', { timeout: 10000 });
+    // CI runners are slower than the dev box (25 Oct: this wait ran out once at 10 s) → 20 s, and say what the shop showed
+    const shopWait = (sel) => pg.waitForSelector(sel, { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' · shop open: ' + await pg.evaluate(() => document.getElementById('dt-shop').open) + ' · msg: ' + await pg.textContent('#dt-shopmsg')); });
+    await pg.click('#dt-shopbtn'); await shopWait('#dt-packs button[data-pack="gems_60"]');
     eq(await pg.locator('#dt-shopitems li').count(), 5, 'five items'); eq(await pg.isDisabled('#dt-shopitems button[data-item="food_pack"]'), true, 'no gems yet');
     eq(await pg.textContent('#dt-packs button[data-pack="gems_60"]'), '฿35');
     await pg.screenshot({ path: `${OUT}/p5-shop.png` });
     await Promise.all([pg.waitForURL(/127\.0\.0\.1:8800\/(\?|$)/, { timeout: 15000 }), pg.click('#dt-packs button[data-pack="gems_60"]')]);
     await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '60', null, { timeout: 15000 });
     eq(/paid=/.test(pg.url()), false, 'paid= removed from the address'); eq(/อำพัน 60/.test(await pg.textContent('#dt-msg')), true, 'thank-you message');
-    await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-shopitems button[data-item="food_pack"]:not([disabled])', { timeout: 10000 });
+    await pg.click('#dt-shopbtn'); await shopWait('#dt-shopitems button[data-item="food_pack"]:not([disabled])');
     await pg.click('#dt-shopitems button[data-item="food_pack"]');
     await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '20', null, { timeout: 10000 });
     await pg.screenshot({ path: `${OUT}/p5-shop-bought.png` });
