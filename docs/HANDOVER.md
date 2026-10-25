@@ -16,9 +16,9 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 **ลำดับเปิดใช้ (ยังไม่เสร็จ)**
 1. ✅ โค้ดย้ายแล้ว + เทสต์ในเครื่อง · ✅ push เข้า repo แล้ว 25 ต.ค. (Kelvin สร้าง repo ผ่าน `#dino-repo`)
 2. ✅ `#dino-oauth` (25 ต.ค.): โปรเจกต์ Google Cloud `dinotrak` · Client "DinoTrak web" `1059567098768-c9oo9sclnrbuspvtgmg8rvurrnkhmkr7.apps.googleusercontent.com` (สาธารณะ) ใส่ `web/gauth.js` + `worker/wrangler.toml` แล้ว · consent screen External / In production ไม่มีโลโก้ · Client secret ไม่ได้เก็บ (เกมไม่ใช้)
-3. ⚠️ `#dino-secrets` (25 ต.ค.): ใส่ `CLOUDFLARE_API_TOKEN` แล้ว แต่ token "DinoTrak Pages deploy" มีสิทธิ์แค่ **Cloudflare Pages: Edit** → deploy Worker/D1 ไม่ได้ → ต้อง `#dino-token-fix` (เพิ่มสิทธิ์ ด้านล่าง) · นาที Actions แก้แล้ว (งบ $10/เดือน ใช้ร่วม bisedd/rrevx/dinotrak, เต็มแล้วหยุด) · `CLOUDFLARE_ACCOUNT_ID` ไม่ต้องใส่ (อยู่ใน wrangler.toml) → แล้ว deploy p11 + migration 0018 · **แล้วปิด deploy ใน repo rrevx** (ไม่งั้นทับกัน)
-4. ⏳ `#dino-pages` → dinotrak.app เปิดเกมจาก repo นี้
-5. ⏳ rrevx.com/dino/* → 301 ไป dinotrak.app (แก้ใน repo rrevx) · dinotrak.com → dinotrak.app
+3. ✅ `#dino-secrets` + `#dino-token-fix` (25 ต.ค.): token "DinoTrak Pages deploy" มีสิทธิ์ Pages + Workers + D1 + Analytics แล้ว · **p11 deploy แล้ว 25 ต.ค. 13:06** (run 40167112864: migration 0018 + 0019, `/v1/health` p11, `/v1/auth/google` ตอบ, CORS dinotrak.app) · workflow dino-* ของ repo rrevx ลบแล้ว (rrevx `d8c6a07`) → Worker deploy จาก repo นี้ที่เดียว
+4. ⏳ `#dino-pages-1` (สร้างโปรเจกต์ Pages, ….pages.dev) → `#dino-pages-2` (ย้ายโดเมน dinotrak.app + www, dinotrak.com → dinotrak.app)
+5. ⏳ หน้าเก่า rrevx.com/dino: แถบ "ย้ายไป dinotrak.app" ก่อน (ผู้เล่นเดิมเปิดหน้าเก่า 1 ครั้งหลัง p11 = เซิร์ฟเวอร์จำอีเมล → ล็อกอินที่ใหม่ได้รหัสเดิม) แล้วค่อย 301 ไป dinotrak.app (แก้ใน repo rrevx)
 6. ⏳ นโยบายความเป็นส่วนตัวฉบับใหม่ (โดเมนใหม่ + ไม่ใช้ Supabase) → เลขฉบับยินยอมใหม่ · ทนาย (dino-07)
 7. ⏳ หลัง 4 สัปดาห์: เลิกรับ token Supabase (ลบ `supabaseUser`, `SUPABASE_*`) · ลบ `site/dino`, `workers/dino-api`, dino workflows ออกจาก repo rrevx
 
@@ -60,13 +60,19 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 5. ไม่ต้องคัดลอก token ใหม่ (Edit ไม่เปลี่ยนค่า) · ถ้า Cloudflare แสดงค่า token ใหม่ ให้ Kelvin วางทับ secret `CLOUDFLARE_API_TOKEN` ใน https://github.com/wanchalerml/dinotrak/settings/secrets/actions เอง
 6. รายงาน `#dino-token-fix` + ภาพหน้าสรุป
 
-**`#dino-pages` — dinotrak.app เปิดเกมจาก repo ใหม่** (ทำหลังแชทแจ้งว่า push แล้ว + ใส่ Client ID แล้ว)
+**`#dino-pages-1` — สร้างโปรเจกต์ Pages (ไม่แตะโดเมน)**
 1. https://dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → GitHub → ถ้าขอสิทธิ์ ให้ Kelvin อนุญาต repo `wanchalerml/dinotrak` → เลือก repo
-2. Project name `dinotrak` · Production branch `main` · Framework preset: None · **Build command: เว้นว่าง** · **Build output directory: `web`** → Save and Deploy → รอขึ้น → ถ่ายภาพลิงก์ `….pages.dev` แล้วเปิดดูว่าเห็นหน้าเกม
-3. โดเมน dinotrak.app: ปิดกฎส่งต่อเดิมก่อน — Websites → dinotrak.app → Rules → Redirect Rules → **ปิด (Disable)** กฎที่ส่งไป rrevx.com/dino (ไม่ต้องลบ) → ภาพหน้าจอ
-4. กลับไปที่ Pages project `dinotrak` → Custom domains → Set up a custom domain → `dinotrak.app` → ถ้าบอกว่ามี DNS record เดิมชน ให้ถ่ายภาพแล้ว**หยุดถาม Kelvin** → ทำซ้ำกับ `www.dinotrak.app`
-5. เปิด https://dinotrak.app ใน Chrome → ต้องเห็นหน้าเกม DinoTrak + ปุ่ม "Sign in with Google" → ถ่ายภาพ (ยังไม่ต้องล็อกอิน)
-6. รายงาน `#dino-pages` + ภาพ · dinotrak.com แชทจะเขียนคำสั่งแยก (เปลี่ยนให้ส่งต่อไป dinotrak.app)
+2. Project name `dinotrak` · Production branch `main` · Framework preset: None · **Build command: เว้นว่าง** · **Build output directory: `web`** → Save and Deploy → รอ Success → ภาพลิงก์ `….pages.dev`
+3. เปิด `….pages.dev`, `/privacy.html`, `/terms.html` → เห็นหน้าเกม/หน้านโยบาย → ภาพ (ล็อกอินบน pages.dev ไม่ได้ = ปกติ Google อนุญาตเฉพาะ dinotrak.app)
+4. รายงาน `#dino-pages-1` + ลิงก์ + ภาพ
+
+**`#dino-pages-2` — ย้ายโดเมนมาที่ Pages** (ทำหลัง `#dino-pages-1` · เซิร์ฟเวอร์ p11 ขึ้นแล้ว)
+1. Websites → **dinotrak.app** → Rules → Redirect Rules → **ปิด (Disable)** กฎที่ส่งไป rrevx.com/dino (ไม่ต้องลบ) → ภาพ
+2. Workers & Pages → `dinotrak` → Custom domains → Set up a custom domain → `dinotrak.app` → ถ้าบอกว่ามี DNS record เดิมชน ให้ภาพแล้ว**หยุดถาม Kelvin** → ทำซ้ำกับ `www.dinotrak.app` → รอสถานะ Active → ภาพ
+3. Websites → **dinotrak.com** → Rules → Redirect Rules → แก้กฎเดิม (ที่ส่งไป rrevx.com/dino) ให้ปลายทางเป็น Dynamic `concat("https://dinotrak.app", http.request.uri.path)` · 301 · ติ๊ก Preserve query string → ภาพก่อนกด Save → **หยุดถาม Kelvin** → Save
+4. เปิดใน Chrome (หน้าต่างไม่ระบุตัวตนก็ได้): https://dinotrak.app → หน้าเกม + ปุ่ม "Sign in with Google" · https://www.dinotrak.app · https://dinotrak.com → ต้องไปจบที่ dinotrak.app · https://dinotrak.app/privacy.html → ภาพทุกหน้า
+5. Kelvin ลองกด Sign in with Google ที่ dinotrak.app เอง (Cowork ไม่กรอกรหัส) → ควรเห็นชื่อ DinoTrak ในหน้าเลือกบัญชี แล้วกลับมาเข้าเกม → ภาพ
+6. รายงาน `#dino-pages-2` + ภาพ · มีปัญหา/เมนูไม่ตรง หยุดถาม
 
 ## 0c) เอฟเฟกต์หลังสำเร็จ (Kelvin 25 ต.ค. ภาพหน้าจอ "ปรับกระดูกที่ขุดพบแล้ว และสัตว์ที่สงบสำเร็จแล้วใหม่ให้มีเอฟเฟกต์แปลกตาขึ้น")
 - **ขุดแล้ว = ศิลาปลุกชีพ** (`Props3D.build('relic', { species })`): กระดูกทองลอยหมุน · วงอักขระทองหมุนบนพื้น · ลำแสงทอง · ผลึกอำพัน 5 ก้อนโคจร · ประกายลอยขึ้นตามลำแสง · **โฮโลแกรมเส้นแสงสีฟ้าของตัวที่ปลุกชีพ** หมุนอยู่เหนือกระดูก กระพริบแบบสัญญาณ
