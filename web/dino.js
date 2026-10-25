@@ -1590,11 +1590,13 @@
   // แตะแผนที่ (ที่ว่าง ไม่ใช่หมุด/ปุ่ม) = ซ่อนรายการ (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ลากแผนที่ไม่นับ · ไม่จำค่า (กด ◀ รายการ เปิดคืน)
   // MapLibre ยิง click หลังลากแผนที่ได้บางครั้ง (เทสต์ 25 ต.ค. เจอ) → นับเป็นแตะเฉพาะตอนแผนที่ไม่ได้ขยับตั้งแต่กดลง
   function mapTapHides(m) {
-    var moved = false;
-    m.on('mousedown', function () { moved = false; }); m.on('touchstart', function () { moved = false; });
+    var moved = false, at0 = null;
+    // ลากแล้วปล่อยเร็ว ๆ (เครื่องช้า) MapLibre อาจยิง click ก่อน dragstart → วัดระยะนิ้วเองด้วย (> 6 px = ลาก ไม่ใช่แตะ)
+    m.on('mousedown', function (e) { moved = false; at0 = e.point; }); m.on('touchstart', function (e) { moved = false; at0 = e.point; });
     m.on('dragstart', function () { moved = true; }); m.on('rotatestart', function () { moved = true; }); m.on('pitchstart', function () { moved = true; });
     m.on('click', function (e) {
       var t = e.originalEvent && e.originalEvent.target;
+      if (at0 && e.point && Math.abs(e.point.x - at0.x) + Math.abs(e.point.y - at0.y) > 6) moved = true;
       if (!moved && t === m.getCanvas() && dv.on && $('dt-devtap').checked) { devGo(e.lngLat.lat, e.lngLat.lng, false); return; } // DEV: แตะ = วาร์ป
       if (!moved && t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true);
     });
