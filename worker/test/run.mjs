@@ -952,7 +952,7 @@ await t('DT-126 pioneer medal: numbered in order of consent, shown in /v1/me, co
 await t('DT-150…153 ad budget 26–28 Oct: the invite race counts new friends who calmed their first dino · one phone once · not the inviter\'s phone · not team · ban · board hidden until on (admins see it), never for under-10s, no ids · utm_medium=paid splits sources + spend per sign-in', async () => {
   const adm = await adult('user-admin'), now = Date.now(), sql = (c) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', c], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
   eq((await rawPost('/v1/admin/contest', await adult('user-ct-x'), { on: true })).status, 403, 'admins only');
-  eq((await rawPost('/v1/admin/contest', adm, { start: new Date(now - 3600e3).toISOString(), end: new Date(now + 3600e3).toISOString() })).status, 200);
+  eq((await rawPost('/v1/admin/contest', adm, { on: false, start: new Date(now - 3600e3).toISOString(), end: new Date(now + 3600e3).toISOString() })).status, 200); // 0025 turned it on
   const a = await adult('user-ct-a'), code = (await (await get('/v1/progress', a)).json()).invite.code, D = (c) => c.repeat(32);
   eq((await (await get('/v1/contest?dev=' + D('a'), a)).json()).on, false, 'hidden while off');
   const join = async (sub, dev) => { const t = await adult(sub); const r = await rawPost('/v1/referral', t, { code, dev }); eq(r.status, 200, sub + ' ' + await r.text()); return t; };
