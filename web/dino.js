@@ -450,7 +450,7 @@
     return r.calmed ? (r.mode === 'dig' ? 'ขุดแล้ว ✓' : 'สงบแล้ว ✓') : (here(r) <= range(r) ? 'ถึงแล้ว · ' : here(r) + ' ม. · ') + mmss(left(r));
   }
   function renderRifts() {
-    var live = rf.list.filter(function (r) { return left(r) > 0; }).sort(function (a, b) { return here(a) - here(b); });
+    var live = rf.list.filter(function (r) { return left(r) > 0; }).sort(function (a, b) { return (b.tutorial ? 1 : 0) - (a.tutorial ? 1 : 0) || here(a) - here(b); }); // ตัวแรกของการสอนอยู่บนสุดเสมอ (แหล่งฟอสซิลกว้าง/ตัวหายากใกล้ ๆ เคยแย่งแถวแรก)
     var ol = $('dt-riftlist'); ol.textContent = '';
     // รอยแยกกว้างที่แหล่งฟอสซิลจริง (DT-34) อยู่บนสุดเสมอ เป็นจุดหมายให้เดินไป
     var wideFirst = live.filter(function (r) { return r.wide; }).concat(live.filter(function (r) { return !r.wide; }));
@@ -467,6 +467,7 @@
     $('dt-nearempty').hidden = live.length > 0;
     drawRifts(live);
     if (rf.sel) updateRift();
+    if (pg && pg.tut < 4) coach(); // แถวใหม่ไม่มีไฮไลต์ของการสอน
   }
   function marker(key, cls, at, label, onClick) {
     var m = rf.markers[key];
@@ -2343,7 +2344,9 @@
     var s = TUT[pg.tut + 1]; $('dt-coachstep').textContent = 'สอนเล่น ' + (pg.tut + 1) + '/4'; $('dt-coachtext').textContent = s[0];
     $('dt-coachbtns').hidden = !(pg.tut === 0 && !gps.last);
     var pic = $('dt-coachpic'); if (ART.is3d && ART.is3d() && pic.getAttribute('data-3d') !== '1') { pic.innerHTML = ART.sprite('minimocursor', 'alive'); pic.setAttribute('data-3d', '1'); }
-    var t = document.querySelector(s[1]); if (t) t.classList.add('coach-hl');
+    var t = document.querySelector(s[1]), tu = s[1] === '#dt-riftlist button' && rf.list.filter(function (r) { return r.tutorial && left(r) > 0; })[0];
+    if (tu) t = document.querySelector('#dt-riftlist button[data-id="' + keyOf(tu) + '"]') || t; // ชี้ตัวแรกของการสอน ไม่ใช่แถวแรกที่เป็นอะไรก็ได้
+    if (t) t.classList.add('coach-hl');
   }
   function tutDone(step) {
     if (step === 4) step = 5; // ขั้นสุดท้าย (เปิดสมุด) = จบการสอนเลย
