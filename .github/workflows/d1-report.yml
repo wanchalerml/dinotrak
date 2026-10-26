@@ -1,0 +1,43 @@
+# Read-only numbers from the live game database for the dev chat (it cannot reach Cloudflare itself): fixed queries,
+# counts only — no player ids, names, emails, IPs or positions are printed. Run workflow by hand.
+name: Live numbers (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'From Bangkok day (YYYY-MM-DD)'
+        type: string
+        default: '2026-10-25'
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WRANGLER_SEND_METRICS: 'false'
+      SINCE: ${{ inputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - run: npm ci
+      - run: node scripts/set-d1-ids.mjs >/dev/null
+      - name: Queries
+        run: |
+          case "$SINCE" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo bad date; exit 1;; esac
+          q() { echo "### $1"; npx wrangler d1 execute rrevx-dino --remote --json --command "$2" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);for(const r of j[0].results)console.log(JSON.stringify(r))}catch(e){console.log(s.slice(0,2000))}})'; }
+          q "funnel by day / device / os / app (steps: 1 open, 2 got Google credential, 4 signed in, 8 consent, 16 tutorial, 32 tapped Google button)" \
+            "select day, device, os, coalesce(app,'-') as app, count(*) as visitors, sum(steps & 2 > 0) as credential, sum(steps & 4 > 0) as signed_in, sum(steps & 8 > 0) as consent, sum(steps & 32 > 0) as tapped from visits where day >= '$SINCE' group by day, device, os, app order by day, visitors desc"
+          q "funnel by source (android only)" \
+            "select day, source, count(*) as visitors, sum(steps & 2 > 0) as credential, sum(steps & 4 > 0) as signed_in from visits where day >= '$SINCE' and os = 'android' group by day, source order by day, visitors desc"
+          q "landing pages (android)" "select landing, count(*) as n from visits where day >= '$SINCE' and os = 'android' group by landing order by n desc limit 10"
+          q "client errors" "select day, app, msg, src, count(*) as n from client_errors where day >= '$SINCE' group by day, app, msg, src order by n desc limit 40"
+          q "new players per day" "select substr(created_at, 1, 10) as day, count(*) as n from players where created_at >= '$SINCE' group by day"
+          q "auth results (if the table exists)" "select day, os, app, result, count(*) as n from auth_events where day >= '$SINCE' group by day, os, app, result order by day, n desc" || true
+          q "config: beta" "select key, value from config where key in ('beta_mode', 'beta_countries', 'beta_cap')"
