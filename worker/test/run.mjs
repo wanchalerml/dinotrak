@@ -1256,7 +1256,7 @@ else {
     if (!f.startsWith(SITE) || !existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f));
   }).listen(8800);
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'].concat(process.env.CLIPS ? ['--autoplay-policy=no-user-gesture-required'] : []) });
   globalThis.__browser = browser;
   const SBJS = readFileSync(join(root, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
   const THREEJS = readFileSync(join(root, 'node_modules/three/build/three.min.js')); // same bytes as unpkg three@0.149.0 (the page checks SRI)

@@ -40,8 +40,32 @@ export async function clips(h) {
       .clip-card img{width:92px;height:92px;border-radius:22px;box-shadow:0 0 30px rgba(53,242,255,.6)}
       .clip-card .k{font-size:15px;letter-spacing:.12em;color:#9fdcff}.clip-card .t{font-size:30px;font-weight:800;line-height:1.25;padding:0 22px;text-shadow:0 3px 0 #000}
       .clip-card .s{font-size:16px;color:#ffd36e;padding:0 26px}.clip-card .u{margin-top:8px;font-size:24px;font-weight:800;color:#35f2ff}
-      .clip-note{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147483645;pointer-events:none;text-align:center;font:700 15px/1.35 Anuphan,sans-serif;color:#fff;
-        background:rgba(6,9,28,.72);border:2px solid rgba(53,242,255,.7);border-radius:14px;padding:8px 10px;transition:opacity .4s}`;
+      .clip-note{position:fixed;left:14px;right:14px;top:13%;z-index:2147483645;pointer-events:none;text-align:center;font:700 19px/1.4 Anuphan,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.6);
+        background:rgba(6,9,28,.62);border:2px solid rgba(53,242,255,.75);border-radius:16px;padding:9px 12px;transition:opacity .35s,transform .35s}
+      .clip-note.in{animation:clip-in .35s ease-out}@keyframes clip-in{from{transform:translateY(-8px);opacity:0}}`;
+    try { localStorage.setItem('dino_music', '1'); } catch (e) {}
+    window.__clipAudio = [];
+    try {
+      AudioContext.prototype.suspend = function () { return Promise.resolve(); };
+      const con = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (dest, ...rest) {
+        const r = con.call(this, dest, ...rest);
+        try {
+          const c = dest && dest.context;
+          if (c && c instanceof AudioContext && dest === c.destination) {
+            if (!c.__tap) {
+              c.__tap = c.createMediaStreamDestination();
+              const rec = new MediaRecorder(c.__tap.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 160000 }), item = { rec, chunks: [], t0: 0 };
+              rec.ondataavailable = (e) => { if (e.data && e.data.size) item.chunks.push(e.data); };
+              rec.onstart = () => { item.t0 = Date.now(); };
+              rec.start(1000); window.__clipAudio.push(item);
+            }
+            con.call(this, c.__tap);
+          }
+        } catch (e) {}
+        return r;
+      };
+    } catch (e) {}
     const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); };
     if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
     addEventListener('pointerdown', (e) => { if (!e.clientX && !e.clientY) return; const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 600); }, true);
@@ -49,7 +73,7 @@ export async function clips(h) {
       card(k, t, s, u) { const c = document.createElement('div'); c.className = 'clip-card'; c.innerHTML = '<img src="/icons/icon-192.png" alt=""><div class="k"></div><div class="t"></div><div class="s"></div><div class="u"></div>';
         c.querySelector('.k').textContent = k; c.querySelector('.t').textContent = t; c.querySelector('.s').textContent = s || ''; c.querySelector('.u').textContent = u || ''; document.body.appendChild(c); return c; },
       hide(c) { c.style.opacity = '0'; setTimeout(() => c.remove(), 700); },
-      note(t) { let n = document.querySelector('.clip-note'); if (!t) { if (n) n.style.opacity = '0'; return; } if (!n) { n = document.createElement('div'); n.className = 'clip-note'; document.body.appendChild(n); } n.textContent = t; n.style.opacity = '1'; },
+      note(t) { let n = document.querySelector('.clip-note'); if (!t) { if (n) n.style.opacity = '0'; return; } if (!n) { n = document.createElement('div'); n.className = 'clip-note'; document.body.appendChild(n); } if (n.textContent !== t) { n.classList.remove('in'); void n.offsetWidth; n.classList.add('in'); } n.textContent = t; n.style.opacity = '1'; },
       // a finger on an element (a tap the page reacts to, drawn where it lands)
       tap(sel, type) { const e = typeof sel === 'string' ? document.querySelector(sel) : sel; if (!e) return false; const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
         e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true }));
@@ -68,7 +92,7 @@ export async function clips(h) {
       const ts = f.metadata.timestamp; if (t0 === null) t0 = ts;
       if (join1) { join1 = false; skip = ts - t0 - (frames.length ? frames[frames.length - 1].t : 0) - 1 / 30; }
       const file = join(fdir, String(frames.length).padStart(5, '0') + '.jpg'); writeFileSync(file, Buffer.from(f.data, 'base64'));
-      frames.push({ file, t: ts - t0 - skip });
+      frames.push({ file, t: ts - t0 - skip, src: ts });
     });
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
     const start = Date.now();
@@ -77,7 +101,7 @@ export async function clips(h) {
       cut() { off = true; offAt = Date.now(); },
       go() { if (!off) return; offMs += Date.now() - offAt; off = false; join1 = true; },
       end() { this.endT = frames.length ? frames[frames.length - 1].t : 0; },
-      async stop() {
+      async stop(audio = []) {
         await sleep(300); await cdp.send('Page.stopScreencast').catch(() => {});
         if (frames.length < 2) throw new Error(name + ': no frames');
         // ran long: keep the first LEN-4 s and the end card (the address) as the last 4 s
@@ -86,9 +110,26 @@ export async function clips(h) {
         const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, ((frames[i + 1] || { t: f.t + 1 / 30 }).t - f.t)).toFixed(4)}`).join('\n') + `\nfile '${frames[frames.length - 1].file}'\n`;
         writeFileSync(join(fdir, 'list.txt'), list);
         const out = join(DIR, name + '.mp4'), span = frames[frames.length - 1].t;
-        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(fdir, 'list.txt'),
-          '-vf', `scale=1080:1920:flags=lanczos,fps=30,tpad=stop_mode=clone:stop_duration=${Math.max(0, LEN - span + 1).toFixed(2)},format=yuv420p`,
-          '-t', String(LEN), '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high', '-movflags', '+faststart', out]);
+        // sound: the kept stretches of source time (the cuts), the same for every audio track
+        const segs = []; for (const f of frames) { const off = f.src - f.t, s0 = segs[segs.length - 1]; if (s0 && Math.abs(s0.off - off) < 0.08) s0.end = f.src; else segs.push({ off, start: f.src, end: f.src }); }
+        segs.forEach((g, i) => { g.end = i + 1 < segs.length ? g.end + Math.max(0, (segs[i + 1].start - segs[i + 1].off) - (g.end - g.off)) : g.end + (LEN - (g.end - g.off)); });
+        const base = frames[0].src, aIn = [], fl = [];
+        audio.forEach((a, i) => { aIn.push('-i', a.file); const d = a.t0 / 1000 - base;
+          const lead = d >= 0 ? `adelay=${Math.round(d * 1000)}:all=1` : `atrim=start=${(-d).toFixed(3)},asetpts=PTS-STARTPTS`;
+          fl.push(`[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,${lead},apad,asplit=${segs.length}${segs.map((_, k) => `[a${i}s${k}]`).join('')}`);
+          segs.forEach((g, k) => fl.push(`[a${i}s${k}]atrim=start=${(g.start - base).toFixed(3)}:end=${(g.end - base).toFixed(3)},asetpts=PTS-STARTPTS[a${i}c${k}]`));
+          fl.push(`${segs.map((_, k) => `[a${i}c${k}]`).join('')}concat=n=${segs.length}:v=0:a=1[a${i}]`); });
+        // a whoosh under the title card, a chime under the end card
+        const n0 = audio.length + 1, endAt = Math.min(this.endT ?? LEN - 4, LEN - 4);
+        fl.push(`anoisesrc=d=1.6:c=pink:a=0.35:r=48000,highpass=f=300,lowpass=f=5000,afade=in:d=0.5,afade=out:st=0.6:d=1.0,aformat=channel_layouts=stereo,adelay=150:all=1[wh]`);
+        fl.push(`sine=f=1318.5:d=1.8:r=48000,volume=0.18,afade=out:st=0.1:d=1.7,aformat=channel_layouts=stereo[c1];sine=f=1760:d=1.6:r=48000,volume=0.12,afade=out:st=0.1:d=1.5,aformat=channel_layouts=stereo,adelay=120:all=1[c2];[c1][c2]amix=inputs=2:normalize=0,adelay=${Math.round(endAt * 1000 + 200)}:all=1[ch]`);
+        const mixIn = audio.map((_, i) => `[a${i}]`).join('') + '[wh][ch]';
+        fl.push(`${mixIn}amix=inputs=${audio.length + 2}:normalize=0:duration=longest,loudnorm=I=-14:LRA=11:TP=-1.5,aresample=48000,apad,atrim=end=${LEN}[aout]`);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(fdir, 'list.txt'), ...aIn,
+          '-filter_complex', `[0:v]scale=1080:1920:flags=lanczos,fps=30,tpad=stop_mode=clone:stop_duration=${Math.max(0, LEN - span + 1).toFixed(2)},format=yuv420p[vout];` + fl.join(';'),
+          '-map', '[vout]', '-map', '[aout]', '-t', String(LEN), '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high',
+          '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+        void n0;
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '6', '-i', out, '-frames:v', '1', '-vf', 'scale=540:960', join(DIR, name + '.jpg')]);
         const fps = frames.length / Math.max(1, span);
         rmSync(fdir, { recursive: true, force: true });
@@ -110,6 +151,7 @@ export async function clips(h) {
     try {
       if (!opts.noConsent) await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
       if (opts.before) await opts.before(pg, ctx, sess);
+      await pg.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
       await sleep(1500);
       const rec = await record(pg, name);
       const card = await pg.evaluateHandle(([k, t, s]) => window.__clip.card(k, t, s), ['AaiixZ : DinoTrak', title, sub]);
@@ -118,7 +160,10 @@ export async function clips(h) {
       const left = LEN - 4 - rec.elapsed(); if (left > 0) await sleep(left * 1000);
       rec.end(); await pg.evaluate(() => { window.__clip.note(''); const c = window.__clip.card('AaiixZ : DinoTrak', 'ออกตามรอยไดโนเสาร์ในโลกจริง', 'เล่นฟรีบนมือถือ · ไม่ต้องติดตั้งแอป', 'dinotrak.com'); const w = document.createElement('div'); w.className = 's'; w.style.cssText = 'color:#c9d6ff;font-size:13px;margin-top:14px'; w.textContent = 'อยู่ระหว่างพัฒนา · เล่นแล้วระวังรถ อย่าเดินลงถนน'; c.appendChild(w); });
       await sleep(Math.max(4300, (LEN - rec.elapsed()) * 1000 + 600));
-      made.push({ ...(await rec.stop()), title, errors: errors.slice(0, 3) });
+      const auds = await pg.evaluate(async () => Promise.all(window.__clipAudio.map((a) => new Promise((ok) => { a.rec.onstop = async () => { const b = new Blob(a.chunks, { type: 'audio/webm' }), r = new FileReader(); r.onload = () => ok({ t0: a.t0, data: String(r.result).split(',')[1] }); r.readAsDataURL(b); }; try { a.rec.stop(); } catch (e) { ok({ t0: a.t0, data: '' }); } }))));
+      const audio = auds.filter((a) => a.data && a.t0).map((a, i) => { const f = join(DIR, `${name}-a${i}.webm`); writeFileSync(f, Buffer.from(a.data, 'base64')); return { file: f, t0: a.t0 }; });
+      made.push({ ...(await rec.stop(audio)), title, audio: audio.length, errors: errors.slice(0, 3) });
+      audio.forEach((a) => rmSync(a.file, { force: true }));
     } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); try { await pg.screenshot({ path: join(DIR, name + '-failed.png') }); } catch {} rmSync(join(DIR, name + '-frames'), { recursive: true, force: true }); }
     clearInterval(beat); await ctx.close();
   }
@@ -157,10 +202,10 @@ export async function clips(h) {
 
   // the calm, shortened with jump cuts: the start, the last round, the result
   const calmCut = async (pg, rec, hit) => {
-    await playCalm(pg, hit); await sleep(10000); rec.cut();
+    await playCalm(pg, hit); await note(pg, '💓 แตะหัวใจตอนวงแหวนหดลงพอดี ยิ่งตรงจังหวะ ความดุร้ายยิ่งลด'); await sleep(7000); await note(pg, ''); await sleep(3000); rec.cut();
     const n = await pg.evaluate(() => (document.getElementById('dt-bossphase').textContent.match(/\/(\d+)/) || [])[1] || '1');
     if (n !== '1') await pg.waitForFunction((k) => document.getElementById('dt-bossphase').textContent.startsWith('ด่าน ' + k), n, { timeout: 150000 }).catch(() => {});
-    await sleep(1200); rec.go(); await sleep(7000); rec.cut();
+    await sleep(1200); rec.go(); await note(pg, '⚔️ ด่านสุดท้าย! อย่าพลาดจังหวะ'); await sleep(4500); await note(pg, ''); await sleep(2500); rec.cut();
     await pg.waitForFunction(() => /สงบได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 150000 }).catch(() => {}); rec.go(); await sleep(4500);
   };
   // 1) สงบไดโนเสาร์: เดินไปที่รอยแยกบนแผนที่ → สงบด้วยจังหวะหัวใจ (ด่านบอส) → เชื่อง → ลงสมุด
@@ -169,15 +214,15 @@ export async function clips(h) {
     await scene('01-calm', 'เจอไดโนเสาร์ระหว่างเดิน\nสงบมันด้วยจังหวะหัวใจ', 'รอยแยกเวลาเปิดอยู่จริงบนแผนที่', {
       geo: async () => { r = await scout('user-clip-scout1', KK, (x, now) => x.kind === 'rift' && x.mode === 'calm' && x.closes_at - now > 300000); return back(r, 45); },
     }, async (pg, ctx, sess, rec) => {
-      await note(pg, '📍 รอยแยกเวลาอยู่ห่าง 45 ม. · เดินไปหามัน'); await panel(pg, false); await cam(pg, { zoom: 18.4, pitch: 62, bearing: 30 });
+      await note(pg, '📍 ระหว่างทาง… รอยแยกเวลาเปิดอยู่ห่างไป 45 เมตร'); await panel(pg, false); await cam(pg, { zoom: 18.4, pitch: 62, bearing: 30 });
       await walk(ctx, back(r, 45), back(r, 6), 2.6);
-      await cam(pg, { zoom: 19.4, pitch: 68, bearing: 70, duration: 3000 }); await note(pg, '🦖 ตัวจริงขนาดเท่าของจริง กำลังดุ!'); await sleep(3500);
+      await cam(pg, { zoom: 19.4, pitch: 68, bearing: 70, duration: 3000 }); await note(pg, '🦖 ไดโนเสาร์ขนาดเท่าตัวจริง และมันกำลังดุ!'); await sleep(3500);
       await panel(pg, true); await sleep(600);
       await pg.waitForSelector(`#dt-riftlist button[data-id="${r.id}"]`, { timeout: 20000 }); await tap(pg, `#dt-riftlist button[data-id="${r.id}"]`);
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(2200);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
       await calmCut(pg, rec, 0.9);
-      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 เชื่องแล้ว · ลงสมุดแทร็กเกอร์');
+      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 สงบได้แล้ว! มันเชื่อง และถูกบันทึกลงสมุดแทร็กเกอร์');
       await sleep(5000);
     });
   }
@@ -187,17 +232,17 @@ export async function clips(h) {
     await scene('02-dig', 'ขุดฟอสซิล\nปลุกชีพไดโนเสาร์ล้านปี', 'แหล่งฟอสซิลบนแผนที่จริง', {
       geo: async () => { r = await scout('user-clip-scout2', { lat: KK.lat + 0.01, lng: KK.lng }, (x, now) => x.kind === 'rift' && x.mode === 'dig' && x.closes_at - now > 200000); return back(r, 40, 140); },
     }, async (pg, ctx) => {
-      await note(pg, '🦴 รอยแยกสีทอง = มีฟอสซิลฝังอยู่'); await panel(pg, false); await cam(pg, { zoom: 18.6, pitch: 60, bearing: -20 });
+      await note(pg, '🦴 รอยแยกสีทอง แปลว่ามีฟอสซิลฝังอยู่ข้างใต้'); await panel(pg, false); await cam(pg, { zoom: 18.6, pitch: 60, bearing: -20 });
       await walk(ctx, back(r, 40, 140), back(r, 5, 140), 2.4); await sleep(1500); await panel(pg, true); await sleep(500);
       await pg.waitForSelector(`#dt-riftlist button[data-id="${r.id}"]`, { timeout: 20000 }); await tap(pg, `#dt-riftlist button[data-id="${r.id}"]`);
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(1800);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtDig && window.__dtDig.bones, null, { timeout: 15000 }); await sleep(1200);
-      await note(pg, '⛏️ เคาะหินทีละช่อง · กระดูกอยู่ตรงไหน?');
+      await note(pg, '⛏️ เคาะหินทีละช่อง… กระดูกซ่อนอยู่ตรงไหน?');
       // a player's way: try around, then follow the hints to the bones
       const order = await pg.evaluate(() => { const d = window.__dtDig, n = document.querySelectorAll('#dt-diggrid > *').length, out = [3, 17, 30, 44, 9, 38]; d.bones.forEach((b) => out.push(b, b)); return out.filter((i) => i < n); });
       for (const i of order) { await pg.evaluate((k) => window.__clip.tap(document.querySelectorAll('#dt-diggrid > *')[k]), i); await sleep(650); if (await pg.evaluate(() => /ปลุกชีพ/.test(document.getElementById('dt-digresult').textContent))) break; }
       await note(pg, ''); await pg.waitForFunction(() => /ปลุกชีพ|หมดเวลา/.test(document.getElementById('dt-digresult').textContent), null, { timeout: 40000 }); await sleep(3500);
-      await tap(pg, '#dt-digclose'); await panel(pg, false); await cam(pg, { zoom: 19.3, pitch: 66, bearing: 40, duration: 4000 }); await note(pg, '✨ จุดที่ขุดแล้วกลายเป็นวัตถุโบราณเรืองแสง'); await sleep(5000);
+      await tap(pg, '#dt-digclose'); await panel(pg, false); await cam(pg, { zoom: 19.3, pitch: 66, bearing: 40, duration: 4000 }); await note(pg, '✨ ปลุกชีพสำเร็จ! จุดที่ขุดกลายเป็นวัตถุโบราณเรืองแสง'); await sleep(5000);
     });
   }
   // 3) รอยเท้าตัวหายาก: ตามรอยเท้าบนแผนที่ → มันโผล่ออกมา
@@ -207,16 +252,16 @@ export async function clips(h) {
       geo: async () => { r = await scout('user-clip-scout3', { lat: KK.lat - 0.008, lng: KK.lng + 0.004 }, (x, now) => x.kind === 'tracks' && x.closes_at - now > 200000); return r.tracks[0]; },
     }, async (pg, ctx, sess, rec) => {
       await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${r.track}`, { timeout: BOOT });
-      await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await note(pg, '👣 รอยเท้าใหม่ ๆ · ตามไปทางนี้'); await sleep(2500);
+      await pg.evaluate((k) => window.__dtRifts.select(k), `t:${r.track}`); await note(pg, '👣 รอยเท้าสด ๆ ของตัวหายาก… ตามไปก่อนมันหายใน 15 นาที'); await sleep(2500);
       await panel(pg, false); await cam(pg, { zoom: 17.8, pitch: 58, bearing: 0 }); await sleep(1500);
       for (let i = 1; i < r.tracks.length; i++) { if (i === 2) rec.cut(); if (i === r.tracks.length - 1) rec.go(); await walk(ctx, r.tracks[i - 1], r.tracks[i], 3.2); }
       rec.go(); await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 30000 }).catch(() => {});
-      await cam(pg, { zoom: 19.2, pitch: 66, bearing: 120, duration: 3500 }); await note(pg, '‼️ เจอแล้ว! ตัวหายากโผล่ออกมา'); await sleep(4500);
+      await cam(pg, { zoom: 19.2, pitch: 66, bearing: 120, duration: 3500 }); await note(pg, '‼️ เจอแล้ว! ตัวหายากโผล่ออกมาจากรอยแยก'); await sleep(4500);
       await panel(pg, true); await sleep(500); await pg.evaluate(() => { const c = document.getElementById('dt-rift'); if (c && !c.hidden) c.scrollIntoView({ block: 'center' }); }); await sleep(1500); await note(pg, '');
       // the animal stands a little way off the last print: walk up to it (cut short)
       const j = await (await get('/v1/rifts', sess.access_token)).json(), d0 = (x) => Math.hypot((x.lat - HERE.lat) * 111320, (x.lng - HERE.lng) * 111320 * Math.cos(HERE.lat * Math.PI / 180));
       const an = (j.rifts || []).filter((x) => x.kind === 'rift' && x.rarity === 'rare').sort((a, b) => d0(a) - d0(b))[0];
-      if (an && d0(an) > 30) { await note(pg, '🚶 เดินเข้าไปหามัน'); const st = HERE; await sleep(1500); rec.cut(); await walk(ctx, st, back(an, 8, 200), 2.6); await sleep(1500); rec.go(); await note(pg, ''); }
+      if (an && d0(an) > 30) { await note(pg, '🚶 ค่อย ๆ เดินเข้าไปหามัน'); const st = HERE; await sleep(1500); rec.cut(); await walk(ctx, st, back(an, 8, 200), 2.6); await sleep(1500); rec.go(); await note(pg, ''); }
       if (await pg.isVisible('#dt-calmbtn')) {
         await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 }).catch(() => {});
         await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 }).catch(() => {});
@@ -226,17 +271,17 @@ export async function clips(h) {
   }
   // 4) ร่องรอยโบราณ + ไข่: สแกน (เรดาร์ถอดรหัส) → ได้ไข่ → ใส่ตู้ฟัก → เดินแล้วฟัก
   await scene('04-traces-eggs', 'สแกนร่องรอยโบราณ\nได้ไข่ไดโนเสาร์มาฟัก', 'วัด พิพิธภัณฑ์ อนุสาวรีย์ ใกล้บ้านคุณ', { geo: { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 } }, async (pg, ctx) => {
-    await note(pg, '✨ รอยแยกเวลาที่สถานที่สำคัญ = ร่องรอยโบราณ'); await panel(pg, false); await cam(pg, { zoom: 18.8, pitch: 62, bearing: -30 });
+    await note(pg, '✨ วัด พิพิธภัณฑ์ อนุสาวรีย์ใกล้บ้าน มีร่องรอยโบราณซ่อนอยู่'); await panel(pg, false); await cam(pg, { zoom: 18.8, pitch: 62, bearing: -30 });
     await walk(ctx, { lat: KK.lat - 0.0003, lng: KK.lng - 0.0002 }, { lat: KK.lat - 0.00004, lng: KK.lng - 0.00002 }, 2.4); await sleep(1500);
     await panel(pg, true); await sleep(700);
     await pg.waitForSelector('#dt-tracelist button[data-scan]:not([disabled])', { timeout: 30000 }); await tap(pg, '#dt-tracelist button[data-scan]:not([disabled])');
-    await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 10000 }); await note(pg, '📡 แตะตอนคลื่นเรดาร์กวาดผ่านสัญลักษณ์');
+    await pg.waitForSelector('#dt-game[open] .dt-radar .mark', { timeout: 10000 }); await note(pg, '📡 แตะตอนคลื่นเรดาร์กวาดผ่านสัญลักษณ์ ถอดรหัสให้ครบ 3 ตัว');
     // tap when the sweep is on a symbol, as a player does
     await pg.evaluate(() => { const st = document.getElementById('dt-gamestage'); window.__radar = setInterval(() => { const m = document.querySelector('#dt-game .dt-radar .mark.near'); if (!m) return; const b = m.getBoundingClientRect(); st.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, pointerType: 'touch' })); }, 90); });
-    await pg.waitForSelector('#dt-gamereward .dt-gcard', { timeout: 30000 }).catch(() => {}); await pg.evaluate(() => clearInterval(window.__radar)); await note(pg, '🥚 ได้ไข่ + อาหาร'); await sleep(4000);
+    await pg.waitForSelector('#dt-gamereward .dt-gcard', { timeout: 30000 }).catch(() => {}); await pg.evaluate(() => clearInterval(window.__radar)); await note(pg, '🥚 ได้ไข่ไดโนเสาร์ + อาหาร!'); await sleep(4000);
     await tap(pg, '#dt-gameclose'); await sleep(900); await note(pg, '');
     await tap(pg, '#dt-bagbtn'); await pg.waitForSelector('#dt-egglist button[data-egg]', { timeout: 10000 }); await sleep(1800);
-    await tap(pg, '#dt-egglist button[data-egg]'); await note(pg, '🚶 ใส่ตู้ฟัก แล้วเดินให้ครบระยะ ไข่ก็ฟัก'); await sleep(3500);
+    await tap(pg, '#dt-egglist button[data-egg]'); await note(pg, '🚶 ใส่ตู้ฟัก แล้วเดินให้ครบระยะ ไข่ก็ฟักออกมา'); await sleep(3500);
     await pg.evaluate(() => document.getElementById('dt-bag').close()); await note(pg, '');
     // the hatch screen (DEV stage preview: the walking it needs is km, not a minute)
     await pg.evaluate(() => { document.getElementById('dt-devbtn').click(); }); await sleep(800);
@@ -248,39 +293,39 @@ export async function clips(h) {
     await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(600);
     await pg.evaluate(() => { const s = document.getElementById('dt-devsp'); const o = [...s.options].find((x) => /tyranno/i.test(x.value)) || s.options[0]; s.value = o.value; document.querySelector('#dt-dev [data-pv="raid"]').click(); });
     await pg.waitForFunction(() => !document.getElementById('dt-raidstart').hidden && !document.getElementById('dt-raidstart').disabled, null, { timeout: 20000 });
-    await note(pg, '👥 ผู้เล่นมาครบ · กดเริ่มพร้อมกัน'); await sleep(3500); await note(pg, '');
+    await note(pg, '👥 รอยแยกยักษ์ ต้องช่วยกันหลายคน · มาครบแล้ว เริ่มพร้อมกัน!'); await sleep(3500); await note(pg, '');
     for (let round = 0; round < 2; round++) {
-      await tap(pg, '#dt-raidstart');
+      await tap(pg, '#dt-raidstart'); if (!round) { await sleep(1500); await note(pg, '💚 แตะตามจังหวะพร้อมกัน แถบเต็มเมื่อไหร่ บอสเชื่อง'); setTimeout(() => note(pg, '').catch(() => {}), 6000); }
       await pg.evaluate(() => { const b = document.getElementById('dt-raidtap'); clearInterval(window.__rt); let last = 0; window.__rt = setInterval(() => { if (b.hidden || !b.classList.contains('beat') || performance.now() - last < 250) return; last = performance.now(); const r = b.getBoundingClientRect(); setTimeout(() => b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerType: 'touch' })), 40); }, 30); });
       await pg.waitForFunction(() => !document.getElementById('dt-raidstart').hidden, null, { timeout: 60000 }).catch(() => {}); await sleep(4000);
     }
   });
   // 6) แต่งตัวละคร แล้วเดินบนแผนที่ + คู่หูไดโนเสาร์
   await scene('06-character', 'แต่งตัวละครของคุณ\nเดินในโลกจริงบนแผนที่ 3 มิติ', 'ชาย/หญิง ทรงผม ชุด อุปกรณ์ สีนีออน', {}, async (pg, ctx) => {
-    await tap(pg, '#dt-avatarbtn'); await pg.waitForFunction(() => window.__dtAvatar, null, { timeout: 20000 }); await sleep(1500);
+    await tap(pg, '#dt-avatarbtn'); await pg.waitForFunction(() => window.__dtAvatar, null, { timeout: 20000 }); await note(pg, '👤 แต่งตัวละครของคุณ: ชาย/หญิง ทรงผม ชุด สีนีออน'); await sleep(1500);
     for (const [k, v] of [['body', 'f'], ['hair', 'ponytail'], ['top', null], ['bottom', 'skirt'], ['gear', 'visor'], ['neon', '#ff4fb8'], ['hair', null], ['neon', '#35f2ff'], ['body', 'm'], ['gear', null]]) {
       await pg.evaluate(([kk, vv]) => { const bs = [...document.querySelectorAll(`#dt-avopts button[data-k="${kk}"]`)]; if (!bs.length) return; const b = vv ? bs.find((x) => x.getAttribute('data-v') === vv) || bs[1] : bs[(Math.floor(performance.now() / 997) % (bs.length - 1)) + 1]; b.scrollIntoView({ block: 'center' }); window.__clip.tap(b); }, [k, v]);
       await sleep(1700);
     }
-    await tap(pg, '#dt-avatarsave'); await sleep(1500); await tap(pg, '#dt-avatarclose'); await sleep(800);
+    await note(pg, ''); await tap(pg, '#dt-avatarsave'); await sleep(1500); await tap(pg, '#dt-avatarclose'); await sleep(800);
     await panel(pg, false); await tap(pg, '#dt-camchar'); await sleep(2500);
     const p0 = { lat: KK.lat - 0.0008, lng: KK.lng - 0.0008 };
-    await note(pg, '🚶 เดินจริง ตัวละครก็เดินตาม'); await walk(ctx, { lat: KK.lat, lng: KK.lng }, p0, 1.6); await note(pg, '');
+    await note(pg, '🚶 เดินในโลกจริง ตัวละครก็เดินตามบนแผนที่ 3 มิติ'); await walk(ctx, { lat: KK.lat, lng: KK.lng }, p0, 1.6); await note(pg, '');
     await cam(pg, { bearing: 160, duration: 5000 }); await sleep(5000);
   });
   // 7) ภารกิจรายวัน + เลเวลอัป (ลำแสงขึ้นฟ้า) + เช็กอิน
   await scene('07-level-missions', 'ภารกิจรายวัน · เลเวลอัป\nลำแสงพุ่งขึ้นฟ้า', 'ทุกวันมีภารกิจใหม่ · ของรางวัลทุกเลเวล', { admin: true }, async (pg) => {
-    await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจวันนี้: เดิน สงบ สแกน'); await sleep(5000);
+    await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจใหม่ทุกวัน: เดิน · สงบไดโนเสาร์ · สแกนร่องรอย'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-miss'); if (d && d.open) d.close(); }); await note(pg, '');
     await panel(pg, false); await cam(pg, { zoom: 19.6, pitch: 55, bearing: 20 }); await sleep(3000);
-    await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500); await note(pg, '🎉 เลเวลอัป = ลำแสงพุ่งจากตัวคุณขึ้นฟ้า + ของรางวัล');
+    await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500); await note(pg, '🎉 เลเวลอัป! ลำแสงพุ่งจากตัวคุณขึ้นฟ้า พร้อมของรางวัล');
     for (let i = 0; i < 4; i++) { await pg.evaluate(() => document.querySelector('#dt-dev [data-pv="level"]').click()); await sleep(800); await cam(pg, { bearing: 20 + (i + 1) * 60, pitch: 50 + (i % 2) * 15, duration: 4000 }); await sleep(6500); if (i === 1) await note(pg, ''); }
   });
   // 8) เริ่มเล่นครั้งแรก: ยินยอม → สอนเล่น → ตัวแรกในไม่ถึงนาที
   await scene('08-first-minute', 'เล่นครั้งแรก\nได้ไดโนเสาร์ตัวแรกในนาทีเดียว', 'มีสอนเล่นทีละขั้น', { tut: true, noConsent: true, before: async (pg) => { await pg.waitForSelector('#dt-consent[open]', { timeout: BOOT }); } }, async (pg) => {
-    await note(pg, '✅ ยืนยันอายุ แล้วเริ่มเลย'); await sleep(1500);
+    await note(pg, '✅ เข้าเกมครั้งแรก: เลือกช่วงอายุ แล้วเริ่มเลย'); await sleep(1500);
     await tap(pg, '#dt-consent [data-age="20p"]'); await sleep(1300); await tap(pg, '#dt-locok'); await sleep(1300);
-    await tap(pg, '#dt-consentok'); await note(pg, '');
+    await tap(pg, '#dt-consentok'); await sleep(800); await note(pg, '🏅 1,000 คนแรกได้เหรียญแทร็กเกอร์ผู้บุกเบิก'); setTimeout(() => note(pg, '🦖 ตัวแรกโผล่ข้างตัวคุณทันที ไม่ต้องเดินไกล').catch(() => {}), 4500); setTimeout(() => note(pg, '').catch(() => {}), 10000);
     // the coach marks show the way; follow them
     const t1 = Date.now();
     while (Date.now() - t1 < 40000) {
@@ -289,7 +334,7 @@ export async function clips(h) {
       if (s === 'calm') await playCalm(pg, 0.95); if (s === 'done') break; await sleep(s === 'tap' || s === 'next' ? 2200 : 600);
     }
     await sleep(3500); await tap(pg, '#dt-calmclose'); await sleep(1200);
-    await note(pg, '📖 เปิดสมุดแทร็กเกอร์ = จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
+    await note(pg, '📖 เปิดสมุดแทร็กเกอร์ จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await panel(pg, false); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
   });
   // 9) AR: the camera is a test picture in Chromium → AR is filmed on a real phone (docs/HANDOVER.md 0k #dino-ar-test), not here
