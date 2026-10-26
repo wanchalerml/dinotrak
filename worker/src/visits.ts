@@ -7,7 +7,7 @@ import { HttpError } from './env';
 import { bkkDay } from './stats';
 
 // #dino-android-login 26 ต.ค.: gtap = แตะปุ่ม Google (ก่อนหน้า start = ได้ token จาก Google แล้วเท่านั้น) · nogis = ปุ่มของ Google โหลดไม่ได้ ใช้แบบ redirect
-export const STEPS = { open: 1, start: 2, login: 4, consent: 8, tutorial: 16, gtap: 32, nogis: 64, gstuck: 128 } as const;
+export const STEPS = { open: 1, start: 2, login: 4, consent: 8, tutorial: 16, gtap: 32, nogis: 64, gstuck: 128, demo: 256, demowin: 512 } as const;
 const tidy = (v: unknown, n = 40) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[^a-z0-9_.\-/]/g, '').slice(0, n) : '') || null;
 /** utm_source spellings → one bucket (the numbers page groups by these) */
 export function bucket(s: string | null | undefined): string {
@@ -70,7 +70,7 @@ export async function visitors(env: Env, url: URL) {
   const [byDay, bySource, byDevice, byApp, byHour, sources, landing, auth] = await Promise.all([
     all(`select day, ${funnel} from visits where day >= ? group by day order by day desc`, from),
     all(`select source, ${funnel} from visits where day >= ? group by source order by visitors desc`, from),
-    all(`select device, os, count(*) as visitors, ${has(32)} as tapped, ${has(64)} as nogis, ${has(128)} as stuck, ${has(2)} as started, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? group by device, os order by visitors desc`, from),
+    all(`select device, os, count(*) as visitors, ${has(32)} as tapped, ${has(64)} as nogis, ${has(128)} as stuck, ${has(256)} as demo, ${has(512)} as demowin, ${has(16)} as tutorial, ${has(2)} as started, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? group by device, os order by visitors desc`, from),
     all(`select coalesce(app, 'browser') as app, count(*) as visitors, ${has(4)} as signed_in from visits where day >= ? group by 1 order by visitors desc`, from),
     hours ? all(`select day, hour, group_concat(source) as srcs, count(*) as visitors, ${has(2)} as started, ${has(4)} as signed_in from visits where day >= ? group by day, hour order by day desc, hour desc`, from) : Promise.resolve([] as Row[]),
     all(`select source, campaign, refdom, count(*) as visitors from visits where day >= ? group by source, campaign, refdom order by visitors desc limit 30`, from),

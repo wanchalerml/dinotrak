@@ -57,6 +57,11 @@
   .xl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; padding-right: 34px; }
   .legend { font-size: 12px; color: var(--muted); margin: 6px 0 0; display: flex; gap: 14px; align-items: center; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  .pager[hidden] { display: none; }
+  .pager button { font: inherit; min-width: 34px; min-height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .pager button:disabled { opacity: .4; cursor: default; }
+  .pager input { font: inherit; width: 3.5em; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--line); text-align: center; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
   .hb { display: grid; gap: 6px; font-size: 13px; }
@@ -82,7 +87,7 @@
       <div class="panel"><h3 id="st-sct">ผู้เข้าชมรายวัน</h3><p class="readout" id="st-sread">ชี้หรือแตะที่แท่งเพื่อดูตัวเลข</p><div class="cols" id="st-scols"></div><div class="xl" id="st-sxl"></div>
         <p class="legend"><span><i style="background:#9cc8b6"></i>ผู้เข้าชม</span><span><i style="background:var(--accent)"></i>เข้าสู่ระบบได้</span></p></div>
       <div class="two">
-        <div class="panel"><h3>เปิดหน้า → เล่นจริง</h3><div class="hb" id="st-sfun"></div></div>
+        <div class="panel"><h3>เปิดหน้า → เล่นจริง</h3><div class="chips" id="st-sfundev"><button type="button" data-k="" class="on">ทุกเครื่อง</button><button type="button" data-k="mobile">มือถือ</button><button type="button" data-k="desktop">คอม</button></div><div class="hb" id="st-sfun"></div><p class="note" style="margin:8px 0 0">#dino-first60 เป้า 2 พ.ย.: เปิดหน้า → เล่นตัวอย่าง ≥ 40% · จบการสอน ≥ 60% ของคนที่เริ่ม · "เล่นตัวอย่าง" นับตั้งแต่ 27 ต.ค.</p></div>
         <div class="panel"><h3>มาจากไหน</h3><div class="hb" id="st-ssrc"></div><h3 style="margin-top:14px">เครื่อง</h3><div class="hb" id="st-sdev"></div></div>
       </div>
     </div>
@@ -163,6 +168,6 @@
   <p class="note"><a href="/">← กลับไปหน้าเกม</a></p>
 </main>
 <script src="/gauth.js?v=daa58821"></script>
-<script src="/stats.js?v=fa27763b"></script>
+<script src="/stats.js?v=b041d568"></script>
 </body>
 </html>

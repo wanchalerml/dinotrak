@@ -56,6 +56,24 @@ export async function tutorial(env: Env, req: Request, me: string) {
   return { tutorial: step };
 }
 
+// #dino-first60 (Kelvin 27 ต.ค.): the dinosaur calmed in the sign-in-free demo ("เล่นเลย") goes into the log after sign-in + consent —
+// once, only before the tracker's first catch. The server picks the species (the page only says "I won the demo"); the tutorial
+// then skips its own first dinosaur and goes on to "open your log". POST /v1/tutorial/demo
+export const DEMO_SPECIES = 'minimocursor';
+export async function demoClaim(env: Env, me: string) {
+  const row = await env.DB.prepare('select tut from players where id = ?').bind(me).first<{ tut: number }>();
+  if (!row) throw new HttpError(403, 'consent_required');
+  const any = await env.DB.prepare('select 1 as x from captures where player_id = ? limit 1').bind(me).first();
+  if (row.tut >= 3 || any) return { claimed: false, tutorial: row.tut };
+  const sp = await env.DB.prepare('select id from species where id = ?').bind(DEMO_SPECIES).first<{ id: string }>();
+  if (!sp) return { claimed: false, tutorial: row.tut };
+  await env.DB.batch([
+    env.DB.prepare("insert or ignore into captures (player_id, species_id, rift_id, caught_at, score, how) values (?, ?, ?, ?, 1, 'calm')").bind(me, sp.id, 'demo~' + me.slice(0, 8), new Date().toISOString()),
+    env.DB.prepare('update players set tut = 3 where id = ? and tut < 3').bind(me),
+  ]);
+  return { claimed: true, species: sp.id, tutorial: 3 };
+}
+
 // POST /v1/me/source {source, medium, campaign} — the first visit's utm / friend link, once, within a day of joining
 const tidy = (v: unknown) => (typeof v === 'string' ? v.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 60) : '');
 export async function setSource(env: Env, req: Request, me: string) {

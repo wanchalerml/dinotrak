@@ -1,4 +1,4 @@
-# DinoTrak game API — dino-api.rrevx.com (Cloudflare Worker; api.dinotrak.app later). Deploy: .github/workflows/api.yml · docs: docs/HANDOVER.md
+# DinoTrak game API — dino-api.rrevx.com (Cloudflare Worker; api.dinotrak.com later). Deploy: .github/workflows/api.yml · docs: docs/HANDOVER.md
 # Game data lives here (D1 + Durable Objects). Login: Google Sign-In checked here (src/auth.ts) → the game's own session.
 # The rrevx Supabase login is still accepted during the move (docs/SPLIT-PLAN.md), then SUPABASE_* go.
 # The Worker keeps its name (rrevx-dino-api) and its D1/DOs: only ONE repo may deploy it — this one (rrevx's workflow is retired).

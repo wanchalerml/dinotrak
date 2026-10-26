@@ -23,7 +23,7 @@ import { claimMedal, medalsOf, TIERS } from './medals';
 import { gridOf, hourOf } from './weather';
 import { nearby, setShare, shareOf } from './nearby';
 import { contest, contestAdmin } from './contest';
-import { claimReferral, feedback, feedbackList, feedbackSet, progress, setSource, tutorial } from './progress';
+import { claimReferral, demoClaim, feedback, feedbackList, feedbackSet, progress, setSource, tutorial } from './progress';
 import { acceptFriend, addFriend, chooseTeam, event, joinRaid, myTrades, openGift, profile, raidSocket, removeFriend, rename, sendGift, social, startTrade, stationById, tradeAction } from './social';
 
 export { Cell } from './cell';
@@ -271,6 +271,7 @@ export default {
         'GET /v1/progress': (u) => progress(env, u),
         'POST /v1/referral': (u) => claimReferral(env, req, u),
         'POST /v1/tutorial': (u) => tutorial(env, req, u),
+        'POST /v1/tutorial/demo': (u) => demoClaim(env, u),
         'POST /v1/me/source': (u) => setSource(env, req, u),
         'POST /v1/feedback': (u) => feedback(env, req, u),
         'GET /v1/contest': (u) => contest(env, url, u),

@@ -311,7 +311,7 @@ await t('DT-20/21 rifts around the server-known fix: open now, within ~700 m, ne
   for (const r of j.rifts.filter((x) => x.kind === 'rift')) {
     eq(r.opens_at <= j.server_time && j.server_time < r.closes_at, true, 'open now ' + r.id);
     eq(r.dist_m < 800, true, 'near ' + r.dist_m); eq(/^[0-9a-f]{15}\.\d+$/.test(r.id), true, r.id);
-    eq(r.attempts_left, 3); eq(r.calmed, false); eq(['calm', 'dig'].includes(r.mode), true, 'mode'); eq(r.biome, 'g', 'no zones here = general');
+    eq(r.attempts_left, 5, 'level 1: 3 + 2 beginner tries (DT-131)'); eq(r.calmed, false); eq(['calm', 'dig'].includes(r.mode), true, 'mode'); eq(r.biome, 'g', 'no zones here = general');
     eq('tid' in r || 'bearing' in r, false, 'trail secrets stay on the server');
   }
   eq(j.rifts.every((r, i, a) => i === 0 || a[i - 1].dist_m <= r.dist_m), true, 'sorted by distance');
@@ -334,7 +334,7 @@ await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early
   const tok = es256(good('user-calm-1'));
   eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
   const s = await startCalm(tok, r.id); eq(s.status, 200); const c = await s.json();
-  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 2); eq(c.duration_ms, 5500, '2 phases of 2.5 s + 0.5 s breather'); eq(c.phases.length, 2); eq(c.phases[1].start, 3000); eq(c.beats.some((b) => b > 3000), true, 'beats in phase 2'); eq(c.species, r.species);
+  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 4); eq(c.beginner, true, 'DT-131 level 1'); eq(c.duration_ms, 5500, '2 phases of 2.5 s + 0.5 s breather'); eq(c.phases.length, 2); eq(c.phases[1].start, 3000); eq(c.beats.some((b) => b > 3000), true, 'beats in phase 2'); eq(c.species, r.species);
   const early = await finishCalm(tok, r.id, c.attempt, c.beats); eq(early.status, 400); eq((await early.json()).error, 'too_early');
   eq((await finishCalm(tok, r.id, 'not-the-attempt', c.beats)).status, 404, 'unknown attempt');
   await sleep(c.duration_ms);
@@ -355,9 +355,9 @@ await t('DT-23 3 attempts per tracker per rift: no taps = not calmed · 4th = 42
   eq((await finishCalm(tok, r.id, c1.attempt, Array(c1.beats.length * 3 + 6).fill(100))).status, 400, 'too many taps');
   const k1 = await (await finishCalm(tok, r.id, c1.attempt, [...c1.beats, ...Array.from({ length: c1.beats.length + 3 }, (_, i) => 5 + i)])).json(); // strays before the first beat (phase 2 beats are closer together: +301 ms could land on the next one)
   eq(k1.calmed === false || k1.score < 1, true, 'stray taps lower the score: ' + k1.score);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 4; i++) { // level 1 = 5 tries (DT-131)
     eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200); // a fight now lasts longer than the test's POS_FRESH_MS (the page sends a fresh fix before each start too)
-    const c = await (await startCalm(tok, r.id)).json(); eq(c.attempts_left, 1 - i, JSON.stringify(c));
+    const c = await (await startCalm(tok, r.id)).json(); eq(c.attempts_left, 3 - i, JSON.stringify(c));
     await sleep(c.duration_ms);
     const k = await (await finishCalm(tok, r.id, c.attempt, [])).json(); eq(k.calmed, false); eq(k.score, 0);
   }
@@ -506,9 +506,9 @@ await t('DT-33 items: the right food widens the window · no item = 400 · brush
   await walkTo(tok, U, r);
   const diet = sp.get(r.species).diet, food = diet === 'plant' ? 'food_plant' : 'food_meat';
   const c = await (await post('/v1/rifts/start', tok, { rift: r.id, use: food })).json();
-  eq(c.food, 'liked', JSON.stringify(c)); eq(c.tol_ms, TOL[r.rarity] + 40 + 40, 'near + food'); eq(c.inv[food], bag0[food] - 1, 'spent');
+  eq(c.food, 'liked', JSON.stringify(c)); eq(c.tol_ms, TOL[r.rarity] + 40 + 40 + 80, 'near + food + level-1 help (DT-131)'); eq(c.inv[food], bag0[food] - 1, 'spent');
   await walkTo(tok, U, d);
-  const b = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'brush' })).json(); eq(b.cracks_ok, (d.rarity === 'common' ? 2 : 1) + 1, JSON.stringify(b)); eq(b.grid.layers, 2);
+  const b = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'brush' })).json(); eq(b.cracks_ok, (d.rarity === 'common' ? 2 : 1) + 1 + 1, 'brush + level-1 help (DT-131) ' + JSON.stringify(b)); eq(b.grid.layers, 2);
   const h = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'hammer' })).json(); eq(h.grid.layers, 1, 'hammer');
   const taps = h.bones.map((i, n) => [n * 30, i]); await sleep(taps.at(-1)[0] + 50);
   const f = await (await post('/v1/rifts/finish', tok, { rift: d.id, attempt: h.attempt, taps })).json(); eq(f.calmed, true, 'one tap per bone after the hammer: ' + JSON.stringify(f));
@@ -620,7 +620,7 @@ await t('DT-50 who may buy: no login 401 · under 10 = 403 · 10–19 needs the 
   eq((await rawPost('/v1/shop/checkout', tok, { pack: 'gems_999' })).status, 404);
   const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60' })).json();
   const sx = stripeSessions.get(c.session); eq(!!sx, true, 'session made'); eq(sx.amount_total, 3500); eq(sx.currency, 'thb'); eq(sx.metadata.game, 'dinotrak'); eq(sx.metadata.player, 'user-shop-1');
-  eq(sx.success_url, 'https://dinotrak.app/?paid={CHECKOUT_SESSION_ID}', 'back to dinotrak.app without an Origin');
+  eq(sx.success_url, 'https://dinotrak.com/?paid={CHECKOUT_SESSION_ID}', 'back to dinotrak.com without an Origin (#dino-link-com)');
 });
 await t('DT-50 a minor\'s daily cap: ฿50 cap → one ฿35 pack ok, a second one the same day = 409 daily_cap', async () => {
   cfgSet('minor_daily_cap_satang', '5000');
@@ -1006,6 +1006,18 @@ await t('DT-123 #dino-android-login: sign-in results counted per os/app/via (ok 
   const d = vs.devices.find((x) => x.os === 'android'); eq(d && d.tapped >= 3 && d.stuck >= 1 && d.nogis >= 1, true, JSON.stringify(vs.devices));
   eq((await get('/v1/admin/visitors?days=1', await adult('user-dt129'))).status, 403);
 });
+await t('DT-130 #dino-first60: the demo dinosaur goes into the log after consent — once, before the first catch, the server picks it · visit steps demo/demowin · DT-131 levels 1–10 easier (score to pass −0.1, wider window, 2 more tries, ≤ 2 phases)', async () => {
+  const p = await adult('user-f60', '20p', true);
+  const j = await (await post('/v1/tutorial/demo', p, {})).json(); eq([j.claimed, j.species, j.tutorial].join(), 'true,minimocursor,3', JSON.stringify(j));
+  eq(JSON.stringify(await (await get('/v1/dex', p)).json()).includes('minimocursor'), true, 'in the log');
+  eq((await (await post('/v1/tutorial/demo', p, {})).json()).claimed, false, 'once');
+  eq((await (await post('/v1/tutorial/demo', await adult('user-f60-done'), {})).json()).claimed, false, 'not after the tutorial');
+  eq((await post('/v1/tutorial/demo', es256(good('user-f60-nobody')), {})).status, 403, 'consent first');
+  // #dino-next ข้อ 2: the first Dino Day is in the database (migration 0027) — Sat 7 Nov 2026 10:00–18:00 Bangkok, Lat Phrao 1 km, rare ×3, rifts ×2
+  const dd = (await (await get('/v1/admin/partners', await adult('user-admin'))).json()).dino_days.find((d) => d.name === 'วันไดโนห้าแยกลาดพร้าว' && d.starts_at === Date.parse('2026-11-07T10:00:00+07:00'));
+  eq(dd && [dd.ends_at === Date.parse('2026-11-07T18:00:00+07:00'), dd.radius_m, dd.rare_mult, dd.rift_mult, dd.active, dd.lat, dd.lng].join(), 'true,1000,3,2,1,13.8163,100.5612', JSON.stringify(dd));
+  for (const step of ['demo', 'demowin']) eq((await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'f60' }, body: JSON.stringify({ step }) })).status, 200, step);
+});
 await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก"): a simulated fix jumps anywhere at once (no too-soon / teleport / speed) and counts no walking · the walk pad counts as walking · players cannot use it · real GPS after DEV is not a teleport · restart the tutorial', async () => {
   const p = await adult('user-dev-p'); eq((await rawPost('/v1/pos', p, { ...BKK, dev: true })).status, 403, 'not for players');
   const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 };
@@ -1370,9 +1382,9 @@ else {
     const st = await mapState(pg);
     eq(/สำรอง|โหลดไม่ได้|ไม่รองรับ/.test(st), true, 'fallback state: ' + st); await ctx.close();
   });
-  await t('DT-11 logged out: GPS shown, position not sent', async () => {
+  await t('DT-11 logged out: no GPS at all before sign-in + consent (#dino-first60), position not sent', async () => {
     const { pg, ctx } = await page(null);
-    await pg.waitForFunction(() => /ดี/.test(document.getElementById('dt-gps').textContent), null, { timeout: 15000 });
+    await pg.waitForFunction(() => /เปิดหลังเข้าสู่ระบบ/.test(document.getElementById('dt-gps').textContent), null, { timeout: 15000 });
     eq(await pg.textContent('#dt-pos'), 'เข้าสู่ระบบเพื่อบันทึกรอย'); await ctx.close();
   });
   await t('DT-11/12 logged in: fix sent → stored · 60 km jump = teleport shown · walking on again', async () => {
@@ -1530,6 +1542,35 @@ else {
     eq((await (await get('/v1/bag', tok)).json()).inv.food_plant, before - 1, 'food spent on the server');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-130 UI #dino-first60: signed out = a dinosaur on the map + one "เล่นเลย" button, no GPS asked · win the demo → "keep it in your log" with Google sign-in · after sign-in + consent it is in the log and the tutorial is at "open your log"', async () => {
+    const init = () => { window.__geo = 0; const w = navigator.geolocation.watchPosition.bind(navigator.geolocation); navigator.geolocation.watchPosition = (a, b, c) => { window.__geo++; return w(a, b, c); }; };
+    const a = await page(null, base, { init, viewport: { width: 360, height: 640 }, ua: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36' });
+    await a.pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 });
+    const box = await a.pg.locator('#dt-demo').boundingBox(); eq(box && box.y + box.height <= 640, true, '"เล่นเลย" in the first screen of a small phone');
+    await a.pg.waitForSelector('.dt-demom', { timeout: BOOT }); eq(await a.pg.isHidden('#dt-qr'), true, 'no QR on a phone');
+    await a.pg.screenshot({ path: `${OUT}/p15-first60.png` });
+    await a.pg.evaluate(() => { new MutationObserver(() => { const h = document.querySelector('.dt-practice .heart'); if (h && h.classList.contains('beat') && !h.__tapped) { h.__tapped = 1; document.getElementById('dt-gamestage').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); setTimeout(() => { h.__tapped = 0; }, 300); } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+    eq(await a.pg.evaluate(() => { const r = document.querySelector('.dt-demom').getBoundingClientRect(), s = document.getElementById('dt-sheet').getBoundingClientRect(); return r.bottom > 60 && r.bottom <= s.top + 4; }), true, 'the dinosaur sits above the panel');
+    eq(await a.pg.evaluate(() => { const r = document.querySelector('.dt-demom').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest('.dt-demom')); }), true, 'the dinosaur can be tapped (nothing on top of it)');
+    await a.pg.click('.dt-demom');
+    await a.pg.waitForSelector('#dt-keep[open]', { timeout: 30000 });
+    eq(await a.pg.evaluate(() => localStorage.getItem('dino_demo')), 'minimocursor'); eq(await a.pg.isVisible('#dt-keepgoogle'), true, 'Google sign-in in the dialog');
+    eq(await a.pg.evaluate(() => window.__geo), 0, 'no GPS before sign-in + consent');
+    await a.pg.screenshot({ path: `${OUT}/p15-first60-keep.png` });
+    eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
+    // the same visitor after Google: consent → the server puts the demo dinosaur in the log
+    const s = sessionOf('user-ui-first60');
+    const b = await page(s, base, { noConsent: true, tut: true, init: () => localStorage.setItem('dino_demo', 'minimocursor') });
+    await b.pg.waitForSelector('#dt-consent[open]', { timeout: 15000 });
+    await b.pg.click('#dt-ages button[data-age="20p"]'); await b.pg.check('#dt-locok'); await b.pg.click('#dt-consentok');
+    await b.pg.waitForFunction(() => /สอนเล่น 4\/4/.test(document.getElementById('dt-coachstep').textContent) && !localStorage.getItem('dino_demo'), null, { timeout: BOOT });
+    const dex = await (await get('/v1/dex', s.access_token)).json(); eq(JSON.stringify(dex).includes('minimocursor'), true, 'in the log');
+    eq(b.errors.length, 0, 'page errors ' + b.errors.join(' | ')); await b.ctx.close();
+    // a computer: QR "play on your phone" + the demo still there
+    const c = await page(null, base, { viewport: { width: 1280, height: 800 } });
+    await c.pg.waitForSelector('#dt-qrimg svg', { timeout: 15000 }); eq(await c.pg.isVisible('#dt-demo'), true);
+    await c.pg.screenshot({ path: `${OUT}/p15-first60-desktop.png` }); await c.ctx.close();
+  });
   await t('DT-40 UI: a new tracker is asked first · 10–19 needs the guardian box · then the position is recorded', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-consent'), base, { noConsent: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
     await pg.waitForSelector('#dt-consent[open]', { timeout: 15000 });
@@ -1592,16 +1633,22 @@ else {
     eq(await pg.isVisible('#dt-packwrap'), false, 'packs hidden in the app'); eq(await pg.isVisible('#dt-install'), false, 'no install button in the app');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-52 UI numbers page: admin sees the tiles and the days + visitor charts (today hourly / 7 / 30 days) · anyone else is told no', async () => {
+  await t('DT-52 UI numbers page: admin sees the tiles and the days + visitor charts (today hourly / 7 / 30 days) + DT-132 10 rows a page with a page box · anyone else is told no', async () => {
     const a = await page(sessionOf('user-admin'), base);
     await a.pg.waitForSelector('#dt-statslink:not([hidden])', { timeout: BOOT });
     await a.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
     await a.pg.waitForSelector('#st-tiles .tile', { timeout: 15000 });
     eq(await a.pg.locator('#st-tiles .tile').count() >= 10, true, 'tiles'); eq(await a.pg.locator('#st-days tbody tr').count(), 30, '30 days');
+    // DT-132 10 rows a page (Kelvin 27 ต.ค. "แสดง 10 รายการ และสามารถกรอกเลขหน้าได้")
+    eq(await a.pg.locator('#st-days tbody tr:not([hidden])').count(), 10, '10 a page'); eq(await a.pg.textContent('#st-days-pg span'), '3');
+    const day21 = await a.pg.evaluate(() => document.querySelectorAll('#st-days tbody tr')[20].cells[0].textContent);
+    await a.pg.fill('#st-days-pg input', '3'); await a.pg.press('#st-days-pg input', 'Enter');
+    eq(await a.pg.evaluate(() => document.querySelector('#st-days tbody tr:not([hidden])').cells[0].textContent), day21, 'page 3 starts at row 21');
+    await a.pg.click('#st-days-pg [data-d="-1"]'); eq(await a.pg.inputValue('#st-days-pg input'), '2', '‹ = page 2');
     // visitor summary charts (Kelvin 27 ต.ค., like the rrevx.com admin traffic tab): 7 daily bars by default · today = hourly up to now · 30 days
     await a.pg.waitForFunction(() => document.querySelectorAll('#st-scols .c').length === 7, null, { timeout: 15000 });
-    eq(await a.pg.locator('#st-skpi .tile').count() >= 5, true, 'kpis'); eq(await a.pg.locator('#st-sfun .r').count(), 6, 'funnel rows');
-    await a.pg.screenshot({ path: `${OUT}/p13-stats-visitors.png`, fullPage: false, clip: await a.pg.locator('.vs').boundingBox() });
+    eq(await a.pg.locator('#st-skpi .tile').count() >= 5, true, 'kpis'); eq(await a.pg.locator('#st-sfun .r').count(), 7, 'funnel rows');
+    await a.pg.locator('.vs').screenshot({ path: `${OUT}/p13-stats-visitors.png` });
     await a.pg.click('#st-schips [data-d="1"]');
     const hr = new Date(Date.now() + 7 * 3600e3).getUTCHours() + 1;
     await a.pg.waitForFunction((h) => document.querySelectorAll('#st-scols .c').length === h && /รายชั่วโมง/.test(document.getElementById('st-sct').textContent), hr, { timeout: 15000 });

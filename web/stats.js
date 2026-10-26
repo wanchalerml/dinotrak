@@ -41,6 +41,7 @@
       cell(tr, n(r.sessions)); cell(tr, pct(r.crash_free, 1), r.crash_free == null); cell(tr, n(r.captures)); cell(tr, baht(r.revenue_satang)); cell(tr, n(r.buyers)); cell(tr, r.refunds_satang ? baht(r.refunds_satang) : '—', !r.refunds_satang);
       tb.appendChild(tr);
     });
+    pager('st-days', 10);
     var ub = $('st-usage').tBodies[0]; ub.textContent = '';
     (j.usage || []).slice().reverse().forEach(function (u) {
       var tr = document.createElement('tr');
@@ -64,8 +65,29 @@
     var tb = $('st-tut').tBodies[0]; tb.textContent = '';
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
+    pager('st-usage', 10);
     $('st-body').hidden = false;
     loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest();
+  }
+  // Kelvin 27 ต.ค. "แสดง 10 รายการ และสามารถกรอกเลขหน้าได้": ตารางยาวแบ่งหน้า (แถวอยู่ครบ ซ่อนที่ไม่ใช่หน้านี้) · ‹ › + ช่องกรอกเลขหน้า
+  function pager(id, size) {
+    var t = $(id), rows = [].slice.call(t.tBodies[0].rows), pages = Math.max(1, Math.ceil(rows.length / size)), box = $(id + '-pg');
+    if (!box) {
+      box = document.createElement('div'); box.className = 'pager'; box.id = id + '-pg';
+      box.innerHTML = '<button type="button" data-d="-1" aria-label="หน้าก่อน">‹</button><label>หน้า <input type="number" min="1" inputmode="numeric" aria-label="เลขหน้า"> / <span></span></label><button type="button" data-d="1" aria-label="หน้าถัดไป">›</button>';
+      var wrap = t.closest('.wrap') || t; wrap.parentNode.insertBefore(box, wrap.nextSibling);
+      box.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) box.go(box.page + +b.dataset.d); });
+      var inp = box.querySelector('input');
+      inp.addEventListener('change', function () { box.go(+inp.value || 1); });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') box.go(+inp.value || 1); });
+    }
+    box.go = function (pgn) {
+      var rs = [].slice.call(t.tBodies[0].rows), np = Math.max(1, Math.ceil(rs.length / size)), p = Math.min(np, Math.max(1, Math.floor(pgn) || 1));
+      box.page = p; rs.forEach(function (r, i) { r.hidden = i < (p - 1) * size || i >= p * size; });
+      var inp = box.querySelector('input'); inp.value = p; inp.max = np; box.querySelector('span').textContent = np;
+      box.querySelector('[data-d="-1"]').disabled = p <= 1; box.querySelector('[data-d="1"]').disabled = p >= np; box.hidden = np <= 1;
+    };
+    box.go(1); return pages;
   }
   // แผนด่วน 25 ต.ค. ผู้เข้าชม: แหล่ง → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · เครื่อง · แอปแชท · รายชั่วโมง
   var SRC = new Proxy({}, { get: function (o, k) { var m = /^(.*)_paid$/.exec(k); return m ? (SRC1[m[1]] || m[1]) + ' · โฆษณา' : SRC1[k]; } });
@@ -137,10 +159,8 @@
       r.appendChild(document.createTextNode(' · เข้าสู่ระบบได้ ')); r.appendChild(el('b', '', n(p.s))); };
     cols.onmouseover = cols.onclick = function (e) { var c = e.target.closest && e.target.closest('.c'); if (c) show(+c.dataset.i); };
     $('st-sread').textContent = 'ชี้หรือแตะที่แท่งเพื่อดูตัวเลข';
-    // กรวย: นับจากตาราง visits (คนเดียวกันในวันเดียวกัน) · "แตะปุ่ม Google" นับตั้งแต่ 26 ต.ค. ~23:00
-    var T = sum(j.devices, 'tapped');
-    hbars('st-sfun', [['เปิดหน้า', V, ''], ['แตะปุ่ม Google', T, share(T), 'นับตั้งแต่ 26 ต.ค. ~23:00'], ['ได้ token Google', sum(j.days, 'started'), share(sum(j.days, 'started'))],
-      ['เข้าสู่ระบบได้', S, share(S)], ['ยินยอม (เริ่มเล่น)', sum(j.days, 'agreed'), share(sum(j.days, 'agreed'))], ['จบการสอนเล่น', sum(j.days, 'tutorial'), share(sum(j.days, 'tutorial'))]], V);
+    // กรวย (#dino-first60): เปิดหน้า → เล่นตัวอย่าง → สงบตัวแรก → แตะ Google → เข้าสู่ระบบ → ยินยอม → จบการสอน · แยกมือถือ/คอม (จากแถวตามเครื่อง)
+    funnelJ = j; funnel();
     var src = (j.sources || []).slice().sort(function (a, b) { return b.visitors - a.visitors; });
     hbars('st-ssrc', src.map(function (x) { return [SRC[x.source] || x.source, x.visitors, '· เข้าระบบ ' + n(x.signed_in)]; }), Math.max.apply(null, [1].concat(src.map(function (x) { return x.visitors; }))));
     var OS = { android: 'Android', ios: 'iPhone/iPad', other: '' }, DEV = { mobile: 'มือถือ', desktop: 'คอมพิวเตอร์' };
@@ -148,6 +168,16 @@
     hbars('st-sdev', dev.map(function (x) { return [(DEV[x.device] || x.device) + (OS[x.os] ? ' · ' + OS[x.os] : ''), x.visitors, '· เข้าระบบ ' + n(x.signed_in)]; }), Math.max.apply(null, [1].concat(dev.map(function (x) { return x.visitors; }))));
     $('st-snote').textContent = j.from === j.to ? j.to : j.from + ' ถึง ' + j.to;
   }
+  var funnelJ = null, funnelK = '';
+  function funnel() {
+    var j = funnelJ; if (!j) return;
+    var rows = (j.devices || []).filter(function (x) { return !funnelK || x.device === funnelK; }), sum = function (k) { return rows.reduce(function (a, x) { return a + (+x[k] || 0); }, 0); };
+    var V = sum('visitors'), sh = function (x) { return V ? '(' + pct(x / V, 0) + ')' : ''; };
+    hbars('st-sfun', [['เปิดหน้า', V, ''], ['▶ เล่นตัวอย่าง', sum('demo'), sh(sum('demo')), 'กด "เล่นเลย" หรือแตะไดโนเสาร์บนแผนที่ (นับตั้งแต่ 27 ต.ค.)'], ['สงบตัวแรก (ตัวอย่าง)', sum('demowin'), sh(sum('demowin'))],
+      ['แตะปุ่ม Google', sum('tapped'), sh(sum('tapped')), 'นับตั้งแต่ 26 ต.ค. ~23:00'], ['เข้าสู่ระบบได้', sum('signed_in'), sh(sum('signed_in'))], ['ยินยอม (เริ่มเล่น)', sum('agreed'), sh(sum('agreed'))], ['จบการสอนเล่น', sum('tutorial'), sh(sum('tutorial'))]], V);
+    [].forEach.call($('st-sfundev').children, function (b) { b.classList.toggle('on', b.dataset.k === funnelK); });
+  }
+  $('st-sfundev').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; funnelK = b.dataset.k; funnel(); });
   $('st-schips').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; $('st-vdays').value = b.dataset.d; loadVisitors(); });
   $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
   // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152)

@@ -104,6 +104,7 @@
     $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
+    DEMO.want = true; demoMarker(); desktopQr(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: ให้ไปเปิดใน Chrome/Safari ก่อน (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
@@ -124,9 +125,15 @@
   // เปิดจากเบราว์เซอร์ในแอปแชท (Messenger/Facebook/IG/LINE/TikTok หรือ Android WebView) → ปุ่มเปิดใน Chrome / Safari + คัดลอกลิงก์
   var IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|\bLine\/|TikTok|musical_ly|BytedanceWebview|; wv\)/i.test(navigator.userAgent) && !window.rrevApp;
   function inApp() { return IN_APP && !/[?&]gis=1/.test(location.search); }
+  function isIos() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  // ลิงก์ไปเปิดใน Chrome/Safari · ชนะโหมดตัวอย่างแล้ว = ใส่ dw=1 ให้ Chrome รู้ว่ามีตัวรอเก็บเข้าสมุด (ที่เก็บของแอปแชทกับ Chrome แยกกัน)
+  function linkOut(demoWon) { var u = new URL(URL0); u.searchParams.delete('inapp'); u.searchParams.delete('openExternalBrowser'); if (demoWon) u.searchParams.set('dw', '1'); return u; }
+  function chromeHref(demoWon) {
+    var u = linkOut(demoWon), rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:';
+    return isIos() ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
+  }
   function inAppBox() {
-    var u = new URL(URL0); u.searchParams.delete('inapp'); u.searchParams.delete('openExternalBrowser');
-    var rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:', ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var u = linkOut(false), rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:', ios = isIos();
     // iPhone: googlechromes:// = Chrome · x-safari-https:// = Safari · Android (ไม่มี Chrome ตอน intent ครั้งแรก): ลอง intent อีกครั้งจากการแตะ
     $('dt-openchrome').href = ios ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
     $('dt-opensafari').href = (https ? 'x-safari-https://' : 'x-safari-http://') + rest; $('dt-opensafari').hidden = !ios;
@@ -140,7 +147,7 @@
       pg.beta = j.beta || null; if (window.DT_I18N) DT_I18N.auto(j.beta && j.beta.country); // DT-100: นอกไทย + ยังไม่เคยเลือกภาษา = อังกฤษ
       if (j.beta && !j.beta.access) { msg(''); showBeta(j.beta, session, j.player); return; } // P9: ทดสอบแบบปิด ยังไม่มีสิทธิ์
       $('dt-beta').hidden = true;
-      loggedIn = true; $('dt-login').hidden = true; $('dt-player').hidden = false;
+      loggedIn = true; demoGone(); if ($('dt-keep').open) $('dt-keep').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
       $('dt-pid').textContent = String(j.player.id).slice(0, 8); pioBadge(j.player.pioneer); DT_TRACK('login');
       w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
       pg.band = j.player.age_band || null; nb.share = j.share || { friends: false, near: false }; shareUI(); nbStart(); // P9 (DT-98/99)
@@ -289,7 +296,7 @@
   }
   function gpsAsk() { stat('dt-gps', 'กำลังขอตำแหน่ง…', 'warn'); startGps(); }
   // ปุ่มเปิด GPS บนแผนที่: เห็นเมื่อยังไม่ได้เริ่ม GPS และไม่มีปุ่มของการสอนให้กดแทน (ผู้เล่นที่จบการสอนแล้ว / เปิดจากแอปที่ติดตั้ง)
-  function gpsFab() { var b = $('dt-gpsfab'); if (b) b.hidden = !loggedIn || gps.watch != null || !navigator.geolocation || !$('dt-coachbtns').hidden; }
+  function gpsFab() { var b = $('dt-gpsfab'); if (b) b.hidden = !loggedIn || !consentOk || gps.watch != null || !navigator.geolocation || !$('dt-coachbtns').hidden; }
   $('dt-gpsfab').addEventListener('click', function () { DT_TRACK('start'); gpsAsk(); });
   function startGps() {
     if (!navigator.geolocation) { stat('dt-gps', 'อุปกรณ์ไม่มี GPS', 'err'); return; }
@@ -372,7 +379,7 @@
       map.addLayer({ id: 'dt-acc', type: 'circle', source: 'dt-acc', paint: { 'circle-color': 'rgba(47,179,168,.18)', 'circle-stroke-color': 'rgba(47,179,168,.6)', 'circle-stroke-width': 1, 'circle-radius': 0 } });
       map.on('dragstart', function () { setFollow(false); if (w3.cam) camChar(false); });
       map.on('zoomend', w3Zoom); map.on('moveend', declutter);
-      w3Start();
+      w3Start(); demoMarker();
       if (rf.list.length) renderRifts();
       var p = gps.last || gps.server; if (p) { map.jumpTo({ center: [p.lng, p.lat], zoom: 16 }); if (gps.last) drawMe(gps.last); }
     }).catch(function () { stat('dt-mapstate', 'โหลดไม่ได้', 'err'); });
@@ -2037,7 +2044,7 @@
     box.hidden = !here;
     if (here) {
       var t = function (ms) { return new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); };
-      box.textContent = '🦖 วันไดโน: ' + here.name + ' · ตัวหายากเจอบ่อยขึ้น ×' + here.rare_mult + ' · ' + (here.live ? 'ถึง ' + t(here.ends_at) + (here.inside ? ' · คุณอยู่ในพื้นที่!' : '') : 'เริ่ม ' + t(here.starts_at));
+      box.textContent = '🦖 วันไดโน: ' + here.name + ' · ตัวหายากเจอบ่อยขึ้น ×' + here.rare_mult + (here.rift_mult > 1 ? ' · รอยแยกเปิดถี่ขึ้น ×' + here.rift_mult : '') + ' · ' + (here.live ? 'ถึง ' + t(here.ends_at) + (here.inside ? ' · คุณอยู่ในพื้นที่!' : '') : 'เริ่ม ' + t(here.starts_at)) + ' · เล่นแล้วระวังรถ 🚗'; // #dino-next ข้อ 2: ป้ายมี "เล่นแล้วระวังรถ"
       box.classList.toggle('live', !!here.live);
     }
     if (!map || !map.getStyle || !map.isStyleLoaded()) return;
@@ -2193,7 +2200,8 @@
       // ไม่มี utm: เดาจากแอปแชทที่เปิดอยู่ หรือเว็บที่ส่งมา (แผนด่วน "/stats แยกแหล่งที่มา")
       if (!src.source) { var ua = navigator.userAgent, rd = V0.refdom || ''; var g = /\bLine\//.test(ua) || /line\.me/.test(rd) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/.test(ua) || /facebook\.com|fb\.com/.test(rd) ? 'facebook' : /Instagram/.test(ua) || /instagram/.test(rd) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) || /tiktok/.test(rd) ? 'tiktok' : /youtube|youtu\.be/.test(rd) ? 'youtube' : /google\.|bing\./.test(rd) ? 'search' : ''; if (g) { src.source = g; src.medium = 'auto'; } }
       if (Object.keys(src).length && !keep.get('dino_src')) keep.set('dino_src', JSON.stringify(src));
-      if (q.has('ref') || q.has('utm_source')) { ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(function (k) { q.delete(k); }); history.replaceState(null, '', u.pathname + (q.toString() ? '?' + q : '') + u.hash); }
+      if (q.get('dw') === '1') keep.set('dino_demo', 'minimocursor'); // #dino-first60: ชนะตัวอย่างในแอปแชทแล้วมาเปิดใน Chrome
+      if (q.has('ref') || q.has('utm_source') || q.has('dw')) { ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'dw'].forEach(function (k) { q.delete(k); }); history.replaceState(null, '', u.pathname + (q.toString() ? '?' + q : '') + u.hash); }
     } catch (e) {}
   })();
   $('dt-invited').hidden = !keep.get('dino_ref');
@@ -2204,7 +2212,8 @@
     return token().then(function (t) { return api('/v1/progress', t); }).then(function (j) {
       pg.p = j; pg.tut = j.tutorial; pg.kids = !!j.kids;
       renderLevel(j); renderDaily(j.daily); renderInvite(j.invite); coach(); afterLogin(j);
-      if (pg.tut >= 1 && gps.watch == null) startGps(); else gpsFab(); // เคยเปิด GPS ในเกมแล้ว (เช่น ย้ายมา dinotrak.com / แอปที่ติดตั้ง) = ขอตำแหน่งเลย ไม่ต้องหาปุ่ม
+      if (pg.tut >= 1 && gps.watch == null) startGps(); else gpsAuto(); // #dino-first60: ก่อนเข้าสู่ระบบ + ยินยอม ไม่แตะ GPS เลย
+      demoClaim(); // เคยเปิด GPS ในเกมแล้ว (เช่น ย้ายมา dinotrak.com / แอปที่ติดตั้ง) = ขอตำแหน่งเลย ไม่ต้องหาปุ่ม
       if (gps.server && pg.tut === 0) tutDone(1); // ตำแหน่งถึงเซิร์ฟเวอร์ก่อนรู้ขั้นสอนเล่น = นับขั้น GPS ตอนนี้ (ไม่งั้นรอรอบส่งตำแหน่งถัดไป)
       $('dt-fbbtn').hidden = pg.kids;
     }).catch(function () {});
@@ -2366,13 +2375,60 @@
   $('dt-coachgps').addEventListener('click', function () { gpsAsk(); });
   $('dt-coachdemo').addEventListener('click', function () { demo(); });
   $('dt-demo').addEventListener('click', function () { demo(); });
-  // เล่นตัวอย่าง (ไม่ต้องสมัคร/เปิด GPS) → ชนะแล้วชวนเข้าสู่ระบบหรือเปิด GPS
+  // #dino-first60 (Kelvin 27 ต.ค.): "เล่นเลย" / แตะไดโนเสาร์บนแผนที่ = สงบตัวอย่างทันที ไม่ต้องล็อกอิน ไม่ใช้ GPS (ตำแหน่งตัวอย่างห้าแยกลาดพร้าว)
+  // ชนะ = "เก็บเข้าสมุด → เข้าสู่ระบบ" · หลังยินยอม เซิร์ฟเวอร์ให้ตัวนี้เข้าสมุด (POST /v1/tutorial/demo) · ก่อนยินยอมไม่ส่งอะไรนอกจากตัวนับผู้เข้าชม
+  var DEMO = { sp: 'minimocursor', at: { lng: HOME.lng + 0.0004, lat: HOME.lat + 0.0003 }, m: null, want: false, mounted: false };
+  function demoMarker() {
+    if (!map || !DEMO.want || DEMO.m || !window.maplibregl) return;
+    var b = document.createElement('button'); b.className = 'dt-demom'; b.type = 'button'; b.setAttribute('aria-label', 'ไดโนเสาร์ตัวอย่าง แตะเพื่อสงบ');
+    b.innerHTML = ART.sprite(DEMO.sp, 'alive'); var t = document.createElement('span'); t.textContent = 'แตะเพื่อสงบ!'; b.appendChild(t);
+    b.addEventListener('click', function (e) { e.stopPropagation(); demo(); });
+    DEMO.m = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([DEMO.at.lng, DEMO.at.lat]).addTo(map);
+    if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6 }); // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
+  }
+  function demoGone() { DEMO.want = false; if (DEMO.m) { DEMO.m.remove(); DEMO.m = null; } }
   function demo() {
     if (!window.DinoGames || !DinoGames.practice) return;
-    DT_TRACK('start');
-    var o = { art: ART.sprite('minimocursor', 'alive') };
-    o.then = function (win) { if (!win) return; setTimeout(function () { DinoGames.close(); if (!loggedIn) { msg('ชอบไหม? เข้าสู่ระบบด้วย Google แล้วไปตามหาตัวจริงรอบตัวคุณ'); var g = $('dt-google'); if (g) { g.classList.add('coach-hl'); g.focus(); } } else if (!gps.last) gpsAsk(); }, 1600); };
+    DT_TRACK('demo');
+    var o = { art: ART.sprite(DEMO.sp, 'alive') };
+    o.then = function (win) {
+      if (!win) return;
+      DT_TRACK('demowin'); if (!loggedIn) keep.set('dino_demo', DEMO.sp);
+      setTimeout(function () { DinoGames.close(); if (!loggedIn) keepOpen(); else if (!gps.last) gpsAsk(); }, 1200);
+    };
     DinoGames.practice(o).then(o.then);
+  }
+  function keepOpen() {
+    var d = $('dt-keep'), ia = inApp();
+    $('dt-keeppic').innerHTML = ART.sprite(DEMO.sp, 'alive');
+    $('dt-keepgoogle').hidden = ia; $('dt-keepchrome').hidden = !ia; if (ia) $('dt-keepchrome').href = chromeHref(true);
+    if (!ia && !DEMO.mounted && window.DTAuth) {
+      DEMO.mounted = true; var kb = $('dt-keepgoogle');
+      DTAuth.mount(kb, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); }, onStuck: function () { DT_TRACK('gstuck'); kb.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; kb.hidden = false; },
+        onStart: function () { if (d.open) d.close(); DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    }
+    if (!d.open) d.showModal();
+    if (window.FX && FX.celebrate) FX.celebrate($('dt-keeppic'), '💚');
+  }
+  $('dt-keepgoogle').addEventListener('click', function () { if (!sb) return; DT_TRACK('gtap'); $('dt-keep').close(); msg('กำลังไปหน้า Google…'); sb.auth.signInWithOAuth().catch(function () { msg('ยังเข้าสู่ระบบด้วย Google ไม่ได้ ลองใหม่ภายหลัง', true); }); });
+  $('dt-keepagain').addEventListener('click', function () { $('dt-keep').close(); demo(); });
+  // หลังยินยอม: ตัวที่สงบในโหมดตัวอย่างเข้าสมุด (ครั้งเดียว ก่อนจับตัวแรก) → การสอนข้ามไปขั้น "เปิดสมุด"
+  function demoClaim() {
+    if (!loggedIn || !consentOk || !keep.get('dino_demo')) return;
+    token().then(function (t) { return api('/v1/tutorial/demo', t, {}); }).then(function (j) {
+      keep.del('dino_demo'); if (!j.claimed) return;
+      pg.tut = Math.max(pg.tut || 0, j.tutorial); coach(); gpsFab();
+      if (window.FX && FX.celebrate) FX.celebrate(null, '📖'); msg('เก็บมินิโมเคอร์เซอร์เข้าสมุดแล้ว! 📖 เปิดสมุดดู แล้วเปิด GPS ตามหาตัวจริงรอบตัว');
+    }).catch(function () {});
+  }
+  // คอมพิวเตอร์: QR "เล่นบนมือถือ" (เกมเดินในโลกจริง) · บนคอมยังเล่นตัวอย่างได้
+  function desktopQr() {
+    var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    if (mobile || IN_APP) return;
+    $('dt-qr').hidden = false; if ($('dt-qrimg').firstChild) return;
+    (window.qrcode ? Promise.resolve() : addFile(['script', '/vendor/qrcode-1.4.4.js'])).then(function () {
+      var q = qrcode(0, 'M'); q.addData(location.origin + '/?utm_source=desktop_qr'); q.make(); $('dt-qrimg').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    }).catch(function () { $('dt-qr').hidden = true; });
   }
   setInterval(function () { if (pg.tut < 4 && !$('dt-coach').hidden) coach(); }, 3000); // ปุ่มเป้าหมายอาจเพิ่งโผล่ (รายการใหม่)
   // DT-86 แจ้งปัญหา/ไอเดีย พร้อมข้อมูลเครื่อง (ไม่มีพิกัด)
@@ -2450,7 +2506,7 @@
     sb.auth.getSession().then(function (r) { var s = r.data && r.data.session; if (s) showPlayer(s); else showLogin(); });
   }
   $('dt-retry').addEventListener('click', start);
-  setTimeout(function () { var sp = $('dt-splash'); if (sp) { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 700); } }, TEST ? 0 : 1400); // หน้าโหลด AaiixZ
-  start(); gpsAuto(); startMap(); setTimeout(look3d, 1200);
+  setTimeout(function () { var sp = $('dt-splash'); if (sp) { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 700); } }, TEST ? 0 : 700); // หน้าโหลด AaiixZ (#dino-first60: สั้นลง เห็นไดโนเสาร์บนแผนที่ภายใน ~2 วิ)
+  start(); startMap(); setTimeout(look3d, 1200);
   if (sb) sb.auth.onAuthStateChange(function (ev, s) { if (ev === 'SIGNED_IN' && s) showPlayer(s); if (ev === 'SIGNED_OUT') showLogin(); });
 })();

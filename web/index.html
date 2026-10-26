@@ -19,7 +19,7 @@
 })();
 </script>
 <script src="/appgeo.js?v=9555d577"></script>
-<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=8d5656db"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=a60525d7"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
+<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=e5c9c496"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=204ae5ab"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
 <script src="/i18n.js?v=02b32a81"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="index, follow, max-image-preview:large">
@@ -48,14 +48,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/dino.css?v=d5a6cee3">
-<link rel="stylesheet" href="/look.css?v=9b21016f">
+<link rel="stylesheet" href="/look.css?v=6651e971">
 </head>
 <body>
 <noscript><main data-noi18n style="max-width:640px;margin:0 auto;padding:24px 16px;color:#eef1ff;font:17px/1.7 system-ui,sans-serif"><h1>DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง</h1><p>เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา</p><p>เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่ <a href="/learn/thai-dinosaurs/" style="color:#35f2ff">ไดโนเสาร์ไทยมีกี่ชนิด</a> และ <a href="/learn/" style="color:#35f2ff">ความรู้ไดโนเสาร์</a></p></main></noscript>
 <div class="dt-splash" id="dt-splash" aria-hidden="true"><div class="sp-in"><b class="sp-aaiixz">AaiixZ</b><span class="sp-pres">presents</span><img src="/icons/mark.svg" width="88" height="88" alt=""><b class="sp-dino">DinoTrak</b><span class="sp-tag">ตามรอยข้ามเวลา</span></div></div>
 <div class="dt-app">
   <div id="dt-map" class="dt-map" aria-label="แผนที่"></div>
-  <button class="dt-gpsfab" id="dt-gpsfab" type="button" hidden>📍 เปิด GPS หาไดโนเสาร์รอบตัว</button>
+  <button class="dt-gpsfab" id="dt-gpsfab" type="button" hidden>📍 เปิด GPS หาไดโนเสาร์รอบตัว<small>ให้ไดโนเสาร์โผล่ใกล้คุณ · ใช้ตำแหน่งเฉพาะตอนเล่น</small></button>
   <div class="dt-offline" id="dt-offline" role="status" hidden>📡 ไม่มีสัญญาณอินเทอร์เน็ต · เกมจะต่อเองเมื่อกลับมา</div>
   <p class="dt-mapmsg" id="dt-mapmsg" hidden></p>
 
@@ -89,21 +89,24 @@
   <section class="dt-sheet" id="dt-sheet">
     <button class="dt-grip" id="dt-grip" type="button" aria-expanded="true" aria-controls="dt-sheet"><span class="bar" aria-hidden="true"></span><span id="dt-griptext">ย่อรายการ ดูแผนที่</span></button>
     <div class="dt-card" id="dt-login" hidden>
-      <h2>เข้าสู่ระบบ</h2>
+      <!-- #dino-first60 (Kelvin 27 ต.ค.): ปุ่มหลักปุ่มเดียว "เล่นเลย" = โหมดตัวอย่าง ไม่ต้องล็อกอิน ไม่ต้องเปิด GPS · ล็อกอินตอนสงบตัวแรกสำเร็จ · ข้อความน้อยที่สุด
+           ปุ่ม Google ยังอยู่ในจอแรกสำหรับคนที่มีบัญชีแล้ว (#dino-android-login: ต้องเห็นโดยไม่ต้องเลื่อนบนจอ 360×560) -->
+      <h2 class="dt-hook">🦖 ไดโนเสาร์หลุดมาในเมือง!</h2>
+      <p class="dt-hooksub">สงบมันให้ได้ใน 15 วิ แล้วเก็บเข้าสมุดของคุณ</p>
       <p class="dt-invited" id="dt-invited" hidden>👋 เพื่อนชวนคุณมาเล่น! เข้าสู่ระบบแล้วเป็นเพื่อนกันทันที + ได้อาหาร 2 ชิ้น</p>
+      <button class="dt-btn dt-play" id="dt-demo" type="button">▶ เล่นเลย <small>ไม่ต้องสมัคร</small></button>
       <div class="dt-inapp" id="dt-inapp" hidden>
-        <p><b>เปิดใน Chrome หรือ Safari ก่อน</b> · แอปแชท (Messenger, Facebook, LINE, IG) ไม่ให้เข้าสู่ระบบด้วย Google ในแอป</p>
+        <p><b>เข้าสู่ระบบ: เปิดใน Chrome หรือ Safari ก่อน</b> · แอปแชท (Messenger, Facebook, LINE, IG, TikTok) ไม่ให้เข้าสู่ระบบด้วย Google ในแอป</p>
         <div class="dt-inappbtns"><a class="dt-btn" id="dt-openchrome">เปิดใน Chrome</a><a class="dt-btn dt-ghost" id="dt-opensafari">เปิดใน Safari</a></div>
         <button class="dt-chipbtn" id="dt-copylink" type="button">📋 คัดลอกลิงก์ไปเปิดเอง</button>
         <p class="dt-dim">ปุ่มไม่ทำงาน? แตะ ••• มุมขวาบน แล้วเลือก "เปิดในเบราว์เซอร์" / "Open in Safari"</p>
         <button class="dt-link" id="dt-inapplogin" type="button">ลองเข้าสู่ระบบในแอปนี้</button>
       </div>
-      <button class="dt-btn" id="dt-google" type="button">เข้าสู่ระบบด้วย Google</button>
-      <button class="dt-btn dt-ghost" id="dt-demo" type="button">▶ ลองสงบไดโนเสาร์ก่อน (15 วิ ไม่ต้องสมัคร)</button>
-      <!-- #dino-android-login (26 ต.ค.): ปุ่ม Google ต้องอยู่บนสุด — จอ Android 360×640 แผงล่างสูง 42% ปุ่มเดิมตกขอบล่าง ต้องเลื่อนในแผงถึงจะเห็น -->
+      <div class="dt-qr" id="dt-qr" hidden><div class="dt-qrimg" id="dt-qrimg" role="img" aria-label="QR เปิด dinotrak.com บนมือถือ"></div><p><b>📱 เล่นบนมือถือ</b>สแกนด้วยกล้องมือถือ — เกมนี้ออกเดินตามหาไดโนเสาร์ในโลกจริง · บนคอมกด "เล่นเลย" ลองได้</p></div>
+      <p class="dt-or" id="dt-or">มีบัญชีแล้ว?</p>
+      <button class="dt-btn dt-ghost" id="dt-google" type="button">เข้าสู่ระบบด้วย Google</button>
       <p class="dt-pioneer" id="dt-pioleft" hidden></p>
-      <p class="dt-invited" id="dt-moved" hidden>🏠 เกมย้ายมาที่ <b>dinotrak.com</b> แล้ว · เคยเล่นที่ dinotrak.app? เข้าสู่ระบบด้วย Google บัญชีเดิมอีก 1 ครั้ง ของในเกมอยู่ครบ</p>
-      <p class="dt-dim">เคยเล่นที่ rrevx.com/dino ใช้บัญชี Google เดิม ของในเกมอยู่ครบ</p>
+      <p class="dt-dim dt-small" id="dt-moved" hidden>🏠 เคยเล่นที่ dinotrak.app หรือ rrevx.com/dino? เข้าสู่ระบบด้วย Google บัญชีเดิม ของในเกมอยู่ครบ</p>
       <a class="dt-howto" href="/learn/how-to-play/" target="_blank" rel="noopener">📘 วิธีเล่น (มีภาพจากเกม)</a>
       <select class="dt-langsel" aria-label="ภาษา / Language / ພາສາ" data-noi18n><option value="th">🌐 ไทย</option><option value="en">🌐 English</option><option value="lo">🌐 ລາວ</option></select>
     </div>
@@ -212,6 +215,16 @@
   </section>
 </div>
 
+<!-- #dino-first60: ชนะโหมดตัวอย่าง → เก็บเข้าสมุด = เข้าสู่ระบบ (เซิร์ฟเวอร์ให้ตัวนี้หลังยินยอม) -->
+<dialog class="dt-dialog dt-keep" id="dt-keep" aria-labelledby="dt-keeptitle">
+  <div class="dt-keeppic" id="dt-keeppic" aria-hidden="true"></div>
+  <h2 id="dt-keeptitle">สงบสำเร็จ! 🎉</h2>
+  <p id="dt-keeptext">เก็บมินิโมเคอร์เซอร์เข้าสมุดของคุณ แล้วออกไปตามหาตัวจริงรอบตัว</p>
+  <button class="dt-btn" id="dt-keepgoogle" type="button">📖 เก็บเข้าสมุด · เข้าสู่ระบบด้วย Google</button>
+  <a class="dt-btn" id="dt-keepchrome" hidden>📖 เปิดใน Chrome เพื่อเก็บเข้าสมุด</a>
+  <p class="dt-dim dt-small">ใช้บัญชี Google เพื่อเก็บความคืบหน้า · ยังไม่ใช้ตำแหน่งจนกว่าคุณจะยินยอม</p>
+  <button class="dt-link" id="dt-keepagain" type="button">เล่นอีกรอบ</button>
+</dialog>
 <dialog class="dt-ar" id="dt-ar" aria-label="AR กล้อง">
   <video id="dt-arvideo" playsinline muted autoplay></video>
   <canvas id="dt-arcanvas"></canvas>
@@ -525,6 +538,6 @@
 <script src="/dino3d.js?v=35559d89"></script>
 <script src="/props3d.js?v=1f8ee258"></script>
 <script src="/avatar.js?v=ed684f60"></script>
-<script src="/dino.js?v=b91e4a56"></script>
+<script src="/dino.js?v=d89cf26f"></script>
 </body>
 </html>

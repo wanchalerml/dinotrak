@@ -568,3 +568,27 @@ body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
   padding: calc(18px + env(safe-area-inset-top)) var(--dpad) calc(24px + env(safe-area-inset-bottom)); animation-name: dt-full; }
 @keyframes dt-full { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .dt-dialog > .dt-rifthead { position: sticky; top: calc(-18px - env(safe-area-inset-top)); z-index: 3; margin: calc(-18px - env(safe-area-inset-top)) calc(-1 * var(--dpad)) 12px; padding: calc(10px + env(safe-area-inset-top)) var(--dpad) 10px; border-radius: 0; }
+/* #dino-first60 (Kelvin 27 ต.ค.): หน้าแรก = ไดโนเสาร์บนแผนที่ + ปุ่ม "เล่นเลย" ปุ่มเดียว · คอม = QR เล่นบนมือถือ · ชนะตัวอย่าง = เก็บเข้าสมุด */
+.dt-hook { margin: 0 0 2px; font-size: 21px; }
+.dt-hooksub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.dt-btn.dt-play { min-height: 58px; font-size: 22px; line-height: 1.1; animation: dt-playpulse 1.8s ease-in-out infinite; }
+.dt-btn.dt-play small { display: block; font-size: 12px; font-weight: 600; opacity: .8; }
+@keyframes dt-playpulse { 0%, 100% { box-shadow: var(--press) var(--leafd), 0 0 12px rgba(53,242,255,.4); } 50% { box-shadow: var(--press) var(--leafd), 0 0 26px rgba(53,242,255,.85); } }
+@media (prefers-reduced-motion: reduce) { .dt-btn.dt-play, .dt-demom .dt-art { animation: none; } }
+.dt-or { margin: 12px 0 4px; font-size: 13px; color: var(--muted); text-align: center; }
+.dt-small { font-size: 12px; }
+.dt-qr { display: flex; gap: 12px; align-items: center; margin: 10px 0 0; padding: 10px; border-radius: 14px; background: #13204f; border: 2px solid var(--neon); }
+.dt-qr[hidden] { display: none; }
+.dt-qrimg { flex: none; width: 116px; height: 116px; padding: 6px; border-radius: 10px; background: #fff; }
+.dt-qrimg svg { display: block; width: 100%; height: 100%; }
+.dt-qr p { margin: 0; font-size: 13px; color: var(--muted); }
+.dt-qr p b { display: block; margin-bottom: 2px; font-size: 17px; color: var(--ink); }
+.dt-demom { position: relative; width: 80px; height: 84px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 6px 4px rgba(0,0,0,.35)); }
+.dt-demom .dt-art { position: absolute; left: 4px; bottom: 0; width: 72px; height: 72px; animation: dt-hop 1.7s ease-in-out infinite; }
+.dt-demom span { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 3px 10px; border-radius: 99px; background: #ff4fb8; color: #fff; font: 700 13px/1.3 var(--f-display); box-shadow: 0 2px 0 #8a1d5e; }
+.dt-keep { text-align: center; }
+.dt-keeppic { width: 128px; height: 128px; margin: 0 auto 4px; }
+.dt-keeppic .dt-art { width: 100%; height: 100%; }
+.dt-keep .dt-btn { margin-top: 10px; }
+.dt-keep a.dt-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.dt-gpsfab small { display: block; font-size: 11.5px; font-weight: 600; opacity: .85; }

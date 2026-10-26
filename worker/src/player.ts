@@ -42,6 +42,11 @@ export const HEAT_RES = 7;
 export const XP = { calm: { common: 20, uncommon: 35, rare: 60 } as Record<Rarity, number>, dig: 40, hatch: 25, scan: 5, walk100: 1, raid: 50, mission: 10, bonus: 20, station: 5, daily: 5 };
 export const xpFor = (level: number) => Math.round(16.7 * (level - 1) ** 2 + 50 * (level - 1)); // xp needed to reach a level (100 ≈ 168,600)
 export const levelOf = (xp: number) => { let l = 1; while (l < 100 && xp >= xpFor(l + 1)) l++; return l; };
+// Kelvin 27 ต.ค. "Level 1-10 ให้เล่นง่ายๆ ให้ผู้เล่นคุ้นเคยกับเกมก่อน": beginner help, full at levels 1–5, tapering to none at 11.
+// Calm: a wider timing window, a lower score to pass and at most 2 phases · dig: one more crack allowed · each rift: up to 2 more tries.
+export const BEGIN_TO = 10;
+export const beginner = (level: number) => Math.max(0, Math.min(1, (BEGIN_TO + 1 - level) / 6));
+export const BEGIN = { tolMs: 80, need: 0.1, needMin: 0.35, phases: 2, tries: 2 };
 export const TITLES = ['แทร็กเกอร์ฝึกหัด', 'นักตามรอย', 'นักสำรวจภาคสนาม', 'ผู้ฟังหัวใจ', 'นักขุดมือทอง', 'ผู้เฝ้ารอยแยก', 'นักบรรพชีวินภาคสนาม', 'ผู้พิทักษ์ยุค', 'ตำนานรอยแยก', 'ปรมาจารย์ข้ามเวลา'];
 export const titleOf = (level: number) => TITLES[Math.min(TITLES.length - 1, Math.floor(level / 10))];
 export const REF_LEVEL = 3, REF_GEMS = 10, REF_MAX = 30;
@@ -119,6 +124,8 @@ export class Player extends DurableObject<Env> {
     return json({ error: 'not_found' }, 404);
   }
 
+  private async help(): Promise<number> { return beginner(levelOf((await this.ctx.storage.get<number>('xp')) ?? 0)); }
+  private async rulesFor() { const r = this.rules(), f = await this.help(); return { ...r, attempts: r.attempts + Math.ceil(BEGIN.tries * f), help: f }; }
   private rules() {
     const e = this.env;
     return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 50_000), calmGap: +(e.CALM_GAP_MS ?? 4000), calmPhases: e.CALM_PHASES ? +e.CALM_PHASES : 0,
@@ -373,7 +380,7 @@ export class Player extends DurableObject<Env> {
 
   // DT-21: rifts open around the tracker's server-known position (never a position the page names), nearest first
   private async rifts(player = ''): Promise<Response> {
-    const pos = await this.ctx.storage.get<Fix>('pos'), now = Date.now(), r = this.rules();
+    const pos = await this.ctx.storage.get<Fix>('pos'), now = Date.now(), r = await this.rulesFor();
     if (!pos) return json({ pos: null, rifts: [], range_m: r.range, wide_range_m: r.wide, server_time: now });
     const first = await this.tutRift(pos, now, player);
     const marks = await this.ctx.storage.list<Mark>({ prefix: 'r:' }), hide = await this.hidden();
@@ -429,7 +436,7 @@ export class Player extends DurableObject<Env> {
   // DT-33: `use` spends one item from the bag: food (calming; the right diet widens the timing window), brush (one more crack
   // allowed) or hammer (digging starts with the top layer gone)
   private async calmStart(b: CalmIn): Promise<Response> {
-    const id = str(b.rift), now = Date.now(), r = this.rules();
+    const id = str(b.rift), now = Date.now(), r = await this.rulesFor();
     if (id.startsWith('tut~')) return this.tutStart(id, now);
     const look = await riftById(this.env, id, now);
     if (look.state !== 'open') {
@@ -459,15 +466,16 @@ export class Player extends DurableObject<Env> {
     const base = { attempt: crypto.randomUUID(), rift: id, species: species.id, mode: rift.mode, dist_m: Math.round(d), attempts_left: r.attempts - m.used, used: use || null, inv };
     let out: Record<string, unknown>;
     if (rift.mode === 'dig') {
-      const bones = makeBones(BONES[species.rarity]), allowed = CRACKS_OK[species.rarity] + (use === 'brush' ? 1 : 0), layers = use === 'hammer' ? 1 : DIG.layers;
+      const bones = makeBones(BONES[species.rarity]), allowed = CRACKS_OK[species.rarity] + (use === 'brush' ? 1 : 0) + (r.help >= 0.5 ? 1 : 0), layers = use === 'hammer' ? 1 : DIG.layers;
       m.pending = { id: base.attempt, started: now, mode: 'dig', species: species.id, bones, allowed, layers };
-      out = { ...base, grid: { cols: DIG.cols, rows: DIG.rows, layers }, bones, cracks_ok: allowed, duration_ms: r.digMs };
+      out = { ...base, grid: { cols: DIG.cols, rows: DIG.rows, layers }, bones, cracks_ok: allowed, duration_ms: r.digMs, beginner: r.help > 0 };
     } else {
       const likes = use === 'food_plant' ? ['plant', 'omni'].includes(species.diet) : use === 'food_meat' ? ['meat', 'fish', 'omni'].includes(species.diet) : false;
-      const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0);
-      const { beats, phases, duration } = makePhased(species, r.calmMs, r.calmPhases || phaseCount(species.rarity), r.calmGap);
-      m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need: NEED[species.rarity] };
-      out = { ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null };
+      const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0) + Math.round(BEGIN.tolMs * r.help);
+      const np = r.calmPhases || phaseCount(species.rarity), need = r.help ? Math.max(BEGIN.needMin, +(NEED[species.rarity] - BEGIN.need * r.help).toFixed(2)) : NEED[species.rarity];
+      const { beats, phases, duration } = makePhased(species, r.calmMs, r.help >= 0.5 ? Math.min(np, BEGIN.phases) : np, r.calmGap);
+      m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need };
+      out = { ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null, beginner: r.help > 0 };
     }
     await this.ctx.storage.put(key, m);
     await this.prune(now);
@@ -546,7 +554,7 @@ export class Player extends DurableObject<Env> {
 
   // DT-23: score the taps on the server; calmed = into the tracker's log (D1 captures), once per rift
   private async calmFinish(b: CalmIn, player: string): Promise<Response> {
-    const id = str(b.rift), now = Date.now(), r = this.rules();
+    const id = str(b.rift), now = Date.now(), r = await this.rulesFor();
     const key = 'r:' + id, m = await this.ctx.storage.get<Mark>(key), p = m?.pending;
     if (!m || !p || p.id !== b.attempt) return json({ error: 'no_attempt' }, 404);
     const elapsed = now - p.started, dur = p.mode === 'dig' ? r.digMs : p.dur ?? r.calmMs;

@@ -46,12 +46,12 @@ async function stripe(env: Env, path: string, form?: Record<string, string>): Pr
   return j;
 }
 
-/** where Stripe sends the tracker back: the page's own origin when it is one we serve, else dinotrak.app
- *  (the game is at the root of dinotrak.app; on rrevx.com it was /dino/ — kept while the old page still runs) */
+/** where Stripe sends the tracker back: the page's own origin when it is one we serve, else dinotrak.com (main domain since 25 ต.ค.)
+ *  (the game is at the root of dinotrak.com; on rrevx.com it was /dino/ — kept while the old page still runs) */
 function back(env: Env, req: Request): string {
   const o = req.headers.get('Origin') ?? '';
   const ok = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(o);
-  if (!ok) return 'https://dinotrak.app/';
+  if (!ok) return 'https://dinotrak.com/';
   return o + (/rrevx\.com$/.test(o) ? '/dino/' : '/');
 }
 

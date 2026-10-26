@@ -1,6 +1,6 @@
 # DinoTrak · ตามรอยข้ามเวลา
 
-เกมเดินแผนที่จริง ตามรอยไดโนเสาร์ — https://dinotrak.app (อยู่ระหว่างทดสอบ)
+เกมเดินแผนที่จริง ตามรอยไดโนเสาร์ — https://dinotrak.com (อยู่ระหว่างทดสอบ · dinotrak.app ส่งต่อมาที่นี่)
 
 - `web/` หน้าเกม (Cloudflare Pages) · `worker/` เซิร์ฟเวอร์เกม (Cloudflare Worker + D1 + Durable Objects) · `docs/` สเปกและแผน
 - เริ่มที่ `CLAUDE.md` และ `docs/HANDOVER.md`

@@ -23,7 +23,7 @@ async function fetchMet(env: Env, grid: string, hour: number): Promise<Wx | null
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2500);
   try {
     const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lng}`, {
-      headers: { 'User-Agent': 'DinoTrak/1.0 (+https://dinotrak.app/)' }, signal: ctl.signal, cf: { cacheTtl: 1800, cacheEverything: true } } as RequestInit);
+      headers: { 'User-Agent': 'DinoTrak/1.0 (+https://dinotrak.com/)' }, signal: ctl.signal, cf: { cacheTtl: 1800, cacheEverything: true } } as RequestInit);
     if (!r.ok) return null;
     const j = await r.json<{ properties?: { timeseries?: Array<{ time: string; data: { instant?: { details?: { air_temperature?: number } }; next_1_hours?: { summary?: { symbol_code?: string } } } }> } }>();
     const ts = j.properties?.timeseries ?? [];
