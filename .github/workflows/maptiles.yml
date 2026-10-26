@@ -1,0 +1,64 @@
+# A small piece of the real map (around the Khon Kaen spot the gameplay clips use) for recording clips on a machine
+# without internet: tiles cut from maps.rrevx.com's PMTiles + its style, sprites and the glyphs the style needs.
+# Run workflow by hand only. Lands on the branch "maptiles" (replaced each run). Map data © OpenStreetMap contributors / OpenMapTiles.
+name: Map tiles for clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox:
+        description: 'min lon,min lat,max lon,max lat'
+        type: string
+        default: '102.74,16.36,102.91,16.51'
+
+permissions:
+  contents: write
+
+jobs:
+  tiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Cut tiles + fetch style, sprites, glyphs
+        env: { GH_TOKEN: '${{ github.token }}', BBOX: '${{ inputs.bbox }}' }
+        run: |
+          mkdir -p out && cd out
+          url=$(curl -sSf -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/protomaps/go-pmtiles/releases/latest | python3 -c "import json,sys; print([a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if 'Linux_x86_64' in a['name']][0])")
+          echo "$url"; curl -sSfL "$url" | tar xz pmtiles
+          SRC=$(curl -sSf https://maps.rrevx.com/style.json | python3 -c "import json,sys; s=json.load(sys.stdin); print(s['sources']['openmaptiles']['url'].replace('pmtiles://',''))")
+          echo "source: $SRC"
+          ./pmtiles extract "$SRC" kk.pmtiles --bbox="$BBOX" && rm pmtiles && ls -la kk.pmtiles
+          curl -sSf https://maps.rrevx.com/style.json -o style.json
+          python3 - <<'PY'
+          import json, os, re, urllib.parse, urllib.request
+          s = json.load(open('style.json'))
+          sp = s.get('sprite')
+          if isinstance(sp, str):
+              os.makedirs('sprites', exist_ok=True)
+              for suf in ['.json', '.png', '@2x.json', '@2x.png']:
+                  try: open('sprites/' + sp.rsplit('/', 1)[1] + suf, 'wb').write(urllib.request.urlopen(sp + suf, timeout=30).read())
+                  except Exception as e: print('sprite', suf, e)
+          stacks = set()
+          def walk(v):
+              if isinstance(v, list):
+                  if v and all(isinstance(x, str) for x in v) and any(re.search(r'(Regular|Bold|Italic|Medium|Semibold|Sans|Noto)', x) for x in v): stacks.add(','.join(v))
+                  for x in v: walk(x)
+              elif isinstance(v, dict):
+                  for x in v.values(): walk(x)
+          for l in s['layers']: walk(l.get('layout', {}).get('text-font'))
+          print('fontstacks', stacks)
+          g = s['glyphs']
+          for st in stacks:
+              for a in [0, 256, 3584, 8192]:
+                  r = f'{a}-{a + 255}'; u = g.replace('{fontstack}', urllib.parse.quote(st)).replace('{range}', r)
+                  os.makedirs(f'fonts/{st}', exist_ok=True)
+                  try: open(f'fonts/{st}/{r}.pbf', 'wb').write(urllib.request.urlopen(u, timeout=30).read())
+                  except Exception as e: print('glyph', st, r, e)
+          PY
+          du -sh . && find . -type f | head -50
+      - name: Branch "maptiles"
+        working-directory: out
+        run: |
+          git init -q -b maptiles && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Map piece for local clip recording (run ${{ github.run_number }}) [CF-Pages-Skip] [skip actions]"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" maptiles

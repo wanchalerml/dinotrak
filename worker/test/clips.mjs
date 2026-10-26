@@ -21,11 +21,27 @@ export async function clips(h) {
   const CSS = [500, 700, 800].map((w) => ['thai', 'latin'].map((s) => font('Anuphan', 'anuphan', w, `anuphan-${s}-${w === 800 ? 700 : w}-normal.woff2`)).join('')).join('') +
     [400, 500, 600].map((w) => ['thai', 'latin'].map((s) => font('IBM Plex Sans Thai', 'ibm-plex-sans-thai', w, `ibm-plex-sans-thai-${s}-${w}-normal.woff2`)).join('')).join('');
   const BLANK = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e9e4da' } }] };
-  const net = !!process.env.CLIPS_NET;
+  const net = !!process.env.CLIPS_NET, TILES = process.env.CLIP_TILES && existsSync(join(process.env.CLIP_TILES, 'kk.pmtiles')) ? process.env.CLIP_TILES : null;
   const routes = async (ctx) => {
     await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: CSS, contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' } }));
     await ctx.route('https://fonts.gstatic.com/dt/**', (r) => { const [dir, file] = new URL(r.request().url()).pathname.split('/').slice(2); r.fulfill({ body: readFileSync(join(FONTS, dir, 'files', file)), contentType: 'font/woff2', headers: { 'Access-Control-Allow-Origin': '*' } }); });
-    if (!net) {
+    if (!net && TILES) {
+      // the real map without internet: a piece cut by .github/workflows/maptiles.yml (git fetch origin maptiles), PMTiles served with byte ranges
+      const pm = readFileSync(join(TILES, 'kk.pmtiles'));
+      await ctx.route('https://maps.rrevx.com/**', (r) => {
+        const u = new URL(r.request().url()), p = decodeURIComponent(u.pathname);
+        if (p.endsWith('.pmtiles')) {
+          const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || '');
+          if (!m) return r.fulfill({ status: 200, body: pm, contentType: 'application/octet-stream', headers: { 'Accept-Ranges': 'bytes' } });
+          const a = +m[1], b = Math.min(m[2] ? +m[2] : pm.length - 1, pm.length - 1);
+          return r.fulfill({ status: 206, body: pm.subarray(a, b + 1), contentType: 'application/octet-stream', headers: { 'Content-Range': `bytes ${a}-${b}/${pm.length}`, 'Accept-Ranges': 'bytes', ETag: '"kk"' } });
+        }
+        const f = join(TILES, p === '/style.json' ? 'style.json' : p.slice(1));
+        if (existsSync(f)) return r.fulfill({ status: 200, body: readFileSync(f), contentType: p.endsWith('.json') ? 'application/json' : p.endsWith('.png') ? 'image/png' : 'application/x-protobuf' });
+        return r.fulfill({ status: 404, body: '' });
+      });
+      await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
+    } else if (!net) {
       await ctx.route('https://maps.rrevx.com/**', (r) => r.fulfill({ body: JSON.stringify(BLANK), contentType: 'application/json' }));
       await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
     }
@@ -85,10 +101,10 @@ export async function clips(h) {
   async function record(pg, name) {
     const fdir = join(DIR, name + '-frames'); rmSync(fdir, { recursive: true, force: true }); mkdirSync(fdir, { recursive: true });
     // cut(): a jump cut — the frames until go() are dropped and the time closes up (a 100-s calm shown in 25 s)
-    const cdp = await pg.context().newCDPSession(pg), frames = []; let t0 = null, skip = 0, off = false, join1 = false, offAt = 0, offMs = 0;
+    const cdp = await pg.context().newCDPSession(pg), frames = []; let done = false, t0 = null, skip = 0, off = false, join1 = false, offAt = 0, offMs = 0;
     cdp.on('Page.screencastFrame', (f) => {
       cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
-      if (off) return;
+      if (off || done) return;
       const ts = f.metadata.timestamp; if (t0 === null) t0 = ts;
       if (join1) { join1 = false; skip = ts - t0 - (frames.length ? frames[frames.length - 1].t : 0) - 1 / 30; }
       const file = join(fdir, String(frames.length).padStart(5, '0') + '.jpg'); writeFileSync(file, Buffer.from(f.data, 'base64'));
@@ -102,7 +118,7 @@ export async function clips(h) {
       go() { if (!off) return; offMs += Date.now() - offAt; off = false; join1 = true; },
       end() { this.endT = frames.length ? frames[frames.length - 1].t : 0; },
       async stop(audio = []) {
-        await sleep(300); await cdp.send('Page.stopScreencast').catch(() => {});
+        await sleep(300); await cdp.send('Page.stopScreencast').catch(() => {}); done = true; // a frame still on its way is dropped (25 ต.ค. CI: it wrote into the removed folder)
         if (frames.length < 2) throw new Error(name + ': no frames');
         // ran long: keep the first LEN-4 s and the end card (the address) as the last 4 s
         const keep = LEN - 4;
