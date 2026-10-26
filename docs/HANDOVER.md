@@ -75,6 +75,12 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 5. Kelvin ลองกด Sign in with Google ที่ dinotrak.app เอง (Cowork ไม่กรอกรหัส) → ควรเห็นชื่อ DinoTrak ในหน้าเลือกบัญชี แล้วกลับมาเข้าเกม → ภาพ
 6. รายงาน `#dino-pages-2` + ภาพ · มีปัญหา/เมนูไม่ตรง หยุดถาม
 
+## 0r) ▶️ งานต่อจากเลขา `#dino-next` (Kelvin อนุมัติ 27 ต.ค. 2569 05:58 · รายละเอียดเต็ม = repo rrevx `docs/handover-dino.md` หัวข้อ `#dino-next`)
+- ✅ `#dino-ar-test` ผ่าน (Kelvin ทดสอบมือถือจริง แจ้งเลขา 27 ต.ค. 05:58) → P12 ผ่าน · ปิด dino-75
+1. `#dino-first60` (เป้า 2 พ.ย.: เปิดหน้า → เริ่มเล่น ≥ 40% · จบการสอน ≥ 60%) + `#dino-link-com` (lang-en/lo key .app, shop.ts success_url, weather UA, README/CLAUDE.md) — push เดียว
+2. ตั้งวันไดโนครั้งแรก เสาร์ 7 พ.ย. ห้าแยกลาดพร้าว รัศมี 1 กม. 10:00–18:00 ตัวหายาก ×3 รอยแยก ×2 · ลองด้วยโหมด DEV · ไม่ประกาศเอง · แจ้งเลขา `#dino-day-ready`
+3. เริ่ม P13 Arena (`docs/AR-PVP-PLAN.md` ข้อ 2) ปิดด้วย config จนกว่า privacy/ยินยอมใหม่ + Kelvin ลอง 2 เครื่อง (`#dino-arena-test`)
+
 ## 0q) กราฟสรุปผู้เข้าชมใน /stats (Kelvin 27 ต.ค. ภาพหน้าจอ /stats "ขอกราฟสรุปสถิติเข้าชมด้วยนะ ดูแนวทางหลังบ้าน admin ของ rrevx.com") — DT-124
 - ตามแท็บ "ผู้เข้าชม" ของ rrevx.com/admin (`site/admin.html` renderTraffic): ปุ่มช่วง → ตัวเลขหลัก → แท่งรายวันมีเส้นตาราง + ชี้ดูตัวเลข → ตารางมีแถบ · ทำด้วย HTML/CSS ล้วน (ไม่มีไลบรารีกราฟ) ใน `web/stats.html` + `summary()` ใน `web/stats.js`
 - วันนี้ = แท่งรายชั่วโมง (ขอ `hours=24` เพิ่ม) · "แตะปุ่ม Google" ในกรวยนับตั้งแต่ 26 ต.ค. ~23:00 · เทสต์ DT-52 UI ตรวจ 7/24ชม./30 แท่ง + ตัวเลขเมื่อชี้
