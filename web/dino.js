@@ -107,7 +107,8 @@
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: ให้ไปเปิดใน Chrome/Safari ก่อน (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
-    if (window.DTAuth) window.DTAuth.mount(b, { onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    // #dino-android-login: แตะปุ่ม Google (gtap) / ปุ่มของ Google โหลดไม่ได้ (nogis) แยกในหน้าตัวเลข → รู้ว่าติดขั้นไหน
+    if (window.DTAuth) window.DTAuth.mount(b, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); }, onStuck: function () { DT_TRACK('gstuck'); b.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; b.hidden = false; }, onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
     pioneersLeft();
     // ย้ายโดเมนหลักเป็น dinotrak.com (Kelvin 25 ต.ค. 23:09): ล็อกอินเก็บแยกตามโดเมน → คนที่เคยเล่นที่ .app ต้องเข้าสู่ระบบใหม่ 1 ครั้ง (บัญชี Google เดิม = ผู้เล่นเดิม)
     $('dt-moved').hidden = !/(^|\.)dinotrak\.com$/.test(location.hostname) || Date.now() > Date.parse('2026-12-31T17:00:00Z');
@@ -198,7 +199,7 @@
   $('dt-betaout').addEventListener('click', function () { if (sb) sb.auth.signOut().then(showLogin); });
 
   $('dt-google').addEventListener('click', function () {
-    if (!sb) return;
+    if (!sb) return; DT_TRACK('gtap');
     msg('กำลังไปหน้า Google…'); sb.auth.signInWithOAuth().catch(function () { msg('ยังเข้าสู่ระบบด้วย Google ไม่ได้ ลองใหม่ภายหลัง', true); });
   });
   $('dt-out').addEventListener('click', function () { if (sb) sb.auth.signOut().then(showLogin); });

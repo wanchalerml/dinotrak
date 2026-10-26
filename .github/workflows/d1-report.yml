@@ -32,8 +32,8 @@ jobs:
         run: |
           case "$SINCE" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo bad date; exit 1;; esac
           q() { echo "### $1"; npx wrangler d1 execute rrevx-dino --remote --json --command "$2" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);for(const r of j[0].results)console.log(JSON.stringify(r))}catch(e){console.log(s.slice(0,2000))}})'; }
-          q "funnel by day / device / os / app (steps: 1 open, 2 got Google credential, 4 signed in, 8 consent, 16 tutorial, 32 tapped Google button)" \
-            "select day, device, os, coalesce(app,'-') as app, count(*) as visitors, sum(steps & 2 > 0) as credential, sum(steps & 4 > 0) as signed_in, sum(steps & 8 > 0) as consent, sum(steps & 32 > 0) as tapped from visits where day >= '$SINCE' group by day, device, os, app order by day, visitors desc"
+          q "funnel by day / device / os / app (steps: 1 open, 2 got Google credential, 4 signed in, 8 consent, 16 tutorial, 32 tapped Google button, 64 Google button failed to load, 128 tapped but no credential)" \
+            "select day, device, os, coalesce(app,'-') as app, count(*) as visitors, sum(steps & 2 > 0) as credential, sum(steps & 4 > 0) as signed_in, sum(steps & 8 > 0) as consent, sum(steps & 32 > 0) as tapped, sum(steps & 64 > 0) as nogis, sum(steps & 128 > 0) as stuck from visits where day >= '$SINCE' group by day, device, os, app order by day, visitors desc"
           q "funnel by source (android only)" \
             "select day, source, count(*) as visitors, sum(steps & 2 > 0) as credential, sum(steps & 4 > 0) as signed_in from visits where day >= '$SINCE' and os = 'android' group by day, source order by day, visitors desc"
           q "landing pages (android)" "select landing, count(*) as n from visits where day >= '$SINCE' and os = 'android' group by landing order by n desc limit 10"

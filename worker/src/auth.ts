@@ -7,6 +7,8 @@
 // - ES256 (Supabase JWT signing keys): verified with the project's public JWKS, cached 10 minutes.
 // - HS256 (legacy shared secret, no public key): fall back to GET /auth/v1/user, cached 60 s per token (as workers/maps-api does).
 import { type Env, HttpError } from './env';
+import { uaInfo } from './visits';
+import { bkkDay } from './stats';
 
 export interface User { id: string; email: string | null; via?: 'session' | 'supabase' }
 
@@ -142,9 +144,21 @@ async function googleKey(env: Env, kid: string): Promise<CryptoKey | null> {
 const GOOGLE_ISS = ['accounts.google.com', 'https://accounts.google.com'];
 
 /** POST /v1/auth/google {credential, nonce} → the game's session · the same Google account = the same player id, always */
+/** #dino-android-login: count each sign-in result by os / app / button-or-redirect (no player, email or IP) */
+async function authCount(env: Env, req: Request, via: unknown, result: string) {
+  const u = uaInfo(req.headers.get('User-Agent') ?? '');
+  await env.DB.prepare('insert into auth_events (day, os, app, via, result, n) values (?, ?, ?, ?, ?, 1) on conflict (day, os, app, via, result) do update set n = n + 1')
+    .bind(bkkDay(Date.now()), u.os, u.app ?? 'browser', via === 'redirect' ? 'redirect' : 'button', result).run().catch(() => {});
+}
 export async function googleLogin(env: Env, req: Request) {
-  let b: { credential?: unknown; nonce?: unknown };
+  let via: unknown = 'button';
+  try { const r = await googleLogin1(env, req, (v) => { via = v; }); await authCount(env, req, via, 'ok'); return r; }
+  catch (e) { await authCount(env, req, via, e instanceof HttpError ? e.code : 'error'); throw e; }
+}
+async function googleLogin1(env: Env, req: Request, setVia: (v: unknown) => void) {
+  let b: { credential?: unknown; nonce?: unknown; via?: unknown };
   try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  setVia(b.via);
   const cred = typeof b.credential === 'string' ? b.credential : '', parts = cred.split('.');
   if (parts.length !== 3 || cred.length > 4096) throw new HttpError(400, 'bad_credential');
   let head: { alg?: string; kid?: string }, c: { sub?: string; email?: string; email_verified?: boolean | string; exp?: number; iss?: string; aud?: string; nonce?: string };

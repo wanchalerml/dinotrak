@@ -986,6 +986,26 @@ await t('DT-150…153 ad budget 26–28 Oct: the invite race counts new friends 
   eq((await rawPost('/v1/admin/adspend', adm, { source: 'tiktok_paid', baht: 300 })).status, 200);
   const st = await (await get('/v1/admin/stats', adm)).json(); eq(st.ad_spend.tiktok_paid, 300); eq(st.sources.some((x) => x.source === 'tiktok_paid' && x.consented >= 1), true, JSON.stringify(st.sources));
 });
+await t('DT-123 #dino-android-login: sign-in results counted per os/app/via (ok / refused code) without ids · tapped Google / button failed to load / tapped but no credential per device · admins only', async () => {
+  const AND = 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+  const TT = 'Mozilla/5.0 (Linux; Android 13; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0.0.0 Mobile Safari/537.36 trill_340005 BytedanceWebview/d8a21c6';
+  const sg = (ua, body) => fetch(base + '/v1/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua }, body: JSON.stringify(body) });
+  eq((await sg(AND, { credential: rs256(gid('g-and-1')), nonce: 'n-1' })).status, 200);
+  eq((await sg(AND, { credential: rs256(gid('g-and-2')), nonce: 'n-1', via: 'redirect' })).status, 200);
+  eq((await sg(AND, { credential: rs256(gid('g-and-3', { exp: now() - 120 })), nonce: 'n-1' })).status, 401);
+  eq((await sg(TT, { credential: 'x', nonce: 'n-1' })).status, 400);
+  const v = (who, step) => fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': AND + ' dt129-' + who }, body: JSON.stringify({ step }) });
+  for (const w of ['a', 'b', 'c']) { eq((await v(w, 'open')).status, 200); eq((await v(w, 'gtap')).status, 200); } // 3 visitors: smaller groups are folded
+  eq((await v('a', 'gstuck')).status, 200); eq((await v('b', 'nogis')).status, 200); eq((await v('c', 'bogus')).status, 400);
+  const adm = await adult('user-admin');
+  const vs = await (await get('/v1/admin/visitors?days=1', adm)).json();
+  const a = (os, app, via, result) => (vs.auth.find((x) => x.os === os && x.app === app && x.via === via && x.result === result) || {}).n;
+  eq([a('android', 'browser', 'button', 'ok'), a('android', 'browser', 'redirect', 'ok'), a('android', 'tiktok', 'button', 'bad_credential')].join(), '1,1,1', JSON.stringify(vs.auth));
+  eq(vs.auth.some((x) => x.os === 'android' && x.app === 'browser' && x.result !== 'ok' && x.n >= 1), true, 'the expired token is counted as refused');
+  eq(vs.auth.some((x) => 'player_id' in x || 'email' in x), false, 'no ids');
+  const d = vs.devices.find((x) => x.os === 'android'); eq(d && d.tapped >= 3 && d.stuck >= 1 && d.nogis >= 1, true, JSON.stringify(vs.devices));
+  eq((await get('/v1/admin/visitors?days=1', await adult('user-dt129'))).status, 403);
+});
 await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก"): a simulated fix jumps anywhere at once (no too-soon / teleport / speed) and counts no walking · the walk pad counts as walking · players cannot use it · real GPS after DEV is not a teleport · restart the tutorial', async () => {
   const p = await adult('user-dev-p'); eq((await rawPost('/v1/pos', p, { ...BKK, dev: true })).status, 403, 'not for players');
   const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 };

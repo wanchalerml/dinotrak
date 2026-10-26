@@ -9,7 +9,7 @@ window.DinoFX = (function () {
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function save() { try { localStorage.setItem('dino_fx', JSON.stringify(pref)); } catch (e) {} }
   function ensure() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
+    if (ctx) { if (ctx.state === 'suspended') { try { ctx.resume().catch(function () {}); } catch (e) {} } return ctx; } // Android: "Failed to start the audio device" = promise ล้ม (#dino-android-login)
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     try { ctx = new AC(); } catch (e) { return null; }
     out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);

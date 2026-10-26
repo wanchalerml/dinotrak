@@ -10,6 +10,7 @@
    window.DinoMusic = { enabled(), toggle(), unlock(), state(name), level(x), hit(), miss(), stinger(name), current(), duck(on), _render(name | [[วินาที, ช่วงเพลง, level], …], level, seconds) } */
 window.DinoMusic = (function () {
   'use strict';
+  var noop = function () {}; // ctx.resume() ล้มแบบ promise บน Android ("Failed to start the audio device") — try/catch จับไม่ได้
   var AC = window.AudioContext || window.webkitAudioContext;
   var LOOK = 0.16, TICK = 40, CAP = 60, VOL = 0.28; // เบากว่าเอฟเฟกต์ fx.js ราว 6–8 dB
 
@@ -317,7 +318,7 @@ window.DinoMusic = (function () {
   }
   function run() {
     if (!E || !on || document.hidden) return;
-    if (ctx.state === 'suspended' && !E.idle()) { try { ctx.resume(); } catch (e) {} }
+    if (ctx.state === 'suspended' && !E.idle()) { try { ctx.resume().catch(noop); } catch (e) {} }
     if (!timer) { E.next = Math.max(E.next, ctx.currentTime + 0.05); loop(); }
   }
   function unlock() {
@@ -328,7 +329,7 @@ window.DinoMusic = (function () {
       E = new Engine(ctx); E.target = E.L = lvl; E.setState(want, ctx.currentTime);
       if (ducked) E.master.gain.value = VOL * 0.35;
     }
-    try { if (ctx.state !== 'running') ctx.resume(); var s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0); } catch (e) {} // iOS: เล่นเสียงเงียบในจังหวะที่ผู้ใช้แตะ
+    try { if (ctx.state !== 'running') ctx.resume().catch(noop); var s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0); } catch (e) {} // iOS: เล่นเสียงเงียบในจังหวะที่ผู้ใช้แตะ
     run();
   }
   window.addEventListener('pointerdown', function first() { unlock(); window.removeEventListener('pointerdown', first, true); }, true);
@@ -365,7 +366,7 @@ window.DinoMusic = (function () {
       on = !on; try { localStorage.setItem('dino_music', on ? '1' : '0'); } catch (e) {}
       // ปิด = ค่อย ๆ เบาลงแล้วพักเครื่องเสียง (จำช่วงเพลงไว้) · เปิด = เล่นช่วงล่าสุดต่อ
       if (!on) { clearTimeout(timer); timer = 0; if (E) { E.master.gain.setTargetAtTime(0, ctx.currentTime, 0.1); setTimeout(function () { if (!on && ctx) ctx.suspend(); }, 700); } }
-      else { unlock(); if (E) { try { ctx.resume(); } catch (e) {} E.master.gain.cancelScheduledValues(ctx.currentTime); E.master.gain.setTargetAtTime(VOL * (ducked ? 0.35 : 1), ctx.currentTime, 0.1); E.setState(want, ctx.currentTime); run(); } }
+      else { unlock(); if (E) { try { ctx.resume().catch(noop); } catch (e) {} E.master.gain.cancelScheduledValues(ctx.currentTime); E.master.gain.setTargetAtTime(VOL * (ducked ? 0.35 : 1), ctx.currentTime, 0.1); E.setState(want, ctx.currentTime); run(); } }
       return on;
     },
     unlock: unlock,
@@ -373,7 +374,7 @@ window.DinoMusic = (function () {
     level: function (x) { lvl = clamp(+x || 0, 0, 1); if (E) E.target = lvl; },
     hit: function () { if (E && on && E.chain && ctx.state === 'running') E.hit(ctx.currentTime + 0.01); },
     miss: function () { if (E && on && E.chain && ctx.state === 'running') E.miss(ctx.currentTime + 0.01); },
-    stinger: function (name) { if (!E || !on || !STING[name]) return; if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} } E.stinger(name, ctx.currentTime + 0.03); },
+    stinger: function (name) { if (!E || !on || !STING[name]) return; if (ctx.state !== 'running') { try { ctx.resume().catch(noop); } catch (e) {} } E.stinger(name, ctx.currentTime + 0.03); },
     duck: function (d) { ducked = !!d; if (E) E.master.gain.setTargetAtTime(VOL * (ducked ? 0.35 : 1), ctx.currentTime, 0.15); },
     current: function () {
       var s = E ? E.state : want, cue = CUES[E ? E.cueName : CUE_OF[want]];

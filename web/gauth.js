@@ -4,7 +4,7 @@
    · โหลดปุ่ม Google ไม่ได้ (บล็อก/เครือข่าย) → ปุ่มเดิมพาไปหน้า Google แบบ redirect แล้วกลับมาที่ #id_token=…
    · ช่วงเปลี่ยนผ่าน: session ที่เคยเก็บจาก Supabase ก็ใช้ได้ (เซิร์ฟเวอร์ยังรับ token ของ Supabase rrevx อยู่ 4 สัปดาห์)
    หน้าใช้ผ่าน DTAuth.client(API) ซึ่งหน้าตาเหมือน supabase.auth ส่วนที่เกมใช้ (getSession / signOut / onAuthStateChange /
-   signInWithOAuth) — dino.js กับ stats.js เลยไม่ต้องรื้อ · DTAuth.mount(ปุ่มเดิม, { onStart, onError }) = วางปุ่มของ Google แทน */
+   signInWithOAuth) — dino.js กับ stats.js เลยไม่ต้องรื้อ · DTAuth.mount(ปุ่มเดิม, { onStart, onError, onTap, onFallback, onStuck }) = วางปุ่มของ Google แทน */
 window.DTAuth = (function () {
   'use strict';
   // OAuth Client "DinoTrak" ใน Google Cloud (ค่าสาธารณะ ไม่ใช่ความลับ) · origin: https://dinotrak.com, https://www.dinotrak.com (โดเมนหลักตั้งแต่ 25 ต.ค. — #dino-oauth-com) + https://dinotrak.app, https://www.dinotrak.app
@@ -23,7 +23,7 @@ window.DTAuth = (function () {
   function save(j) { var s = { access_token: j.token, expires_at: j.expires_at, user: { id: j.player_id, email: j.email || null } }; write(s); fire('SIGNED_IN', s); return s; }
   function rand() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   // ID token จาก Google (ปุ่มหรือ redirect) → session ของเกม · nonce ที่เราสุ่มต้องกลับมาใน token (กันเอา token เก่ามาใช้ซ้ำ)
-  function exchange(credential, nonce) { return post('/v1/auth/google', { credential: credential, nonce: nonce }).then(save); }
+  function exchange(credential, nonce, via) { return post('/v1/auth/google', { credential: credential, nonce: nonce, via: via || 'button' }).then(save); }
 
   function loadGis() {
     if (window.google && google.accounts && google.accounts.id) return Promise.resolve();
@@ -53,7 +53,7 @@ window.DTAuth = (function () {
     var p = new URLSearchParams(h.slice(1)), want = null; try { want = JSON.parse(sessionStorage.getItem('dt_oauth') || 'null'); sessionStorage.removeItem('dt_oauth'); } catch (e) {}
     try { history.replaceState(null, '', (want && want.back) || location.pathname + location.search); } catch (e) {}
     if (!want || p.get('state') !== want.state) return Promise.reject(new Error('bad_state'));
-    return exchange(p.get('id_token'), want.nonce);
+    return exchange(p.get('id_token'), want.nonce, 'redirect');
   }
   var pending = null; // การกลับมาจาก redirect (ถ้ามี) — getSession รอผลก่อน
 
@@ -82,14 +82,19 @@ window.DTAuth = (function () {
     if (!btn || !CLIENT_ID || inApp() || !window.crypto || !crypto.getRandomValues) return;
     loadGis().then(function () {
       var nonce = rand(), box = document.createElement('div'); box.className = 'dt-gbtn';
+      var tapAt = 0, got = false, stuckT = 0;
+      // แตะแล้วกลับมาที่หน้าเกมแต่ไม่ได้ token (Android ปิดแท็บเกมระหว่างเปิดหน้า Google / ป๊อปอัปถูกบล็อก) → onStuck ให้หน้าเสนอวิธี redirect
+      function check(ms) { clearTimeout(stuckT); stuckT = setTimeout(function () { if (tapAt && !got && !document.hidden && o.onStuck) o.onStuck(); }, ms); }
+      document.addEventListener('visibilitychange', function () { if (tapAt && !got && !document.hidden) check(4000); });
       google.accounts.id.initialize({ client_id: CLIENT_ID, nonce: nonce, ux_mode: 'popup', auto_select: false, itp_support: true,
         callback: function (r) {
+          got = true; clearTimeout(stuckT);
           if (o.onStart) o.onStart();
           exchange(r.credential, nonce).catch(function (e) { if (o.onError) o.onError('เข้าสู่ระบบไม่สำเร็จ (' + (e.code || e.message) + ') ลองใหม่อีกครั้ง'); });
         } });
-      google.accounts.id.renderButton(box, { type: 'standard', theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: (document.documentElement.lang || 'th'), width: Math.min(320, (btn.offsetWidth || 280)) });
+      google.accounts.id.renderButton(box, { click_listener: function () { tapAt = Date.now(); check(30000); if (o.onTap) o.onTap(); }, type: 'standard', theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: (document.documentElement.lang || 'th'), width: Math.min(320, (btn.offsetWidth || 280)) });
       btn.hidden = true; btn.parentNode.insertBefore(box, btn);
-    }).catch(function () { /* ปุ่มเดิมยังอยู่ */ });
+    }).catch(function (e) { if (o.onFallback) o.onFallback((e && e.message) || 'gis'); /* ปุ่มเดิมยังอยู่ (redirect) */ });
   }
 
   return {
