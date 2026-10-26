@@ -29,16 +29,20 @@ export async function clips(h) {
       // the real map without internet: a piece cut by .github/workflows/maptiles.yml (git fetch origin maptiles), PMTiles served with byte ranges
       const pm = readFileSync(join(TILES, 'kk.pmtiles'));
       await ctx.route('https://maps.rrevx.com/**', (r) => {
-        const u = new URL(r.request().url()), p = decodeURIComponent(u.pathname);
+        const u = new URL(r.request().url()), p = decodeURIComponent(u.pathname), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, ETag, Content-Length, Accept-Ranges' };
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, HEAD' } });
         if (p.endsWith('.pmtiles')) {
+          if (process.env.CLIP_DEBUG) console.log('pmtiles', r.request().headers().range, JSON.stringify(r.request().headers()).slice(0, 300));
           const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || '');
-          if (!m) return r.fulfill({ status: 200, body: pm, contentType: 'application/octet-stream', headers: { 'Accept-Ranges': 'bytes' } });
+          if (!m) return r.fulfill({ status: 200, body: pm, contentType: 'application/octet-stream', headers: { ...cors, 'Accept-Ranges': 'bytes' } });
           const a = +m[1], b = Math.min(m[2] ? +m[2] : pm.length - 1, pm.length - 1);
-          return r.fulfill({ status: 206, body: pm.subarray(a, b + 1), contentType: 'application/octet-stream', headers: { 'Content-Range': `bytes ${a}-${b}/${pm.length}`, 'Accept-Ranges': 'bytes', ETag: '"kk"' } });
+          return r.fulfill({ status: 206, body: pm.subarray(a, b + 1), contentType: 'application/octet-stream', headers: { ...cors, 'Content-Range': `bytes ${a}-${b}/${pm.length}`, 'Accept-Ranges': 'bytes' } });
         }
         const f = join(TILES, p === '/style.json' ? 'style.json' : p.slice(1));
-        if (existsSync(f)) return r.fulfill({ status: 200, body: readFileSync(f), contentType: p.endsWith('.json') ? 'application/json' : p.endsWith('.png') ? 'image/png' : 'application/x-protobuf' });
-        return r.fulfill({ status: 404, body: '' });
+        if (existsSync(f)) return r.fulfill({ status: 200, body: readFileSync(f), contentType: p.endsWith('.json') ? 'application/json' : p.endsWith('.png') ? 'image/png' : 'application/x-protobuf', headers: cors });
+        if (p.startsWith('/fonts/')) return r.fulfill({ status: 200, body: Buffer.alloc(0), contentType: 'application/x-protobuf', headers: cors }); // a glyph range the piece lacks: empty (a 404 drops the whole tile)
+        if (process.env.CLIP_DEBUG) console.log('map 404', p);
+        return r.fulfill({ status: 404, body: '', headers: cors });
       });
       await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ status: 503, body: '' }));
     } else if (!net) {
@@ -60,6 +64,10 @@ export async function clips(h) {
         background:rgba(6,9,28,.62);border:2px solid rgba(53,242,255,.75);border-radius:16px;padding:9px 12px;transition:opacity .35s,transform .35s}
       .clip-note.in{animation:clip-in .35s ease-out}@keyframes clip-in{from{transform:translateY(-8px);opacity:0}}`;
     try { localStorage.setItem('dino_music', '1'); } catch (e) {}
+    // the map starts where the clip's phone is (the page opens on Bangkok until GPS answers; the local map piece covers Khon Kaen only)
+    let ml; Object.defineProperty(window, 'maplibregl', { configurable: true, get: () => ml, set: (v) => {
+      if (v && v.Map && !v.__clip) { const M = v.Map; v.Map = class extends M { constructor(o) { if (o && window.__clipHome) o = Object.assign({}, o, { center: window.__clipHome }); super(o); } }; v.__clip = 1; }
+      ml = v; } });
     window.__clipAudio = [];
     try {
       AudioContext.prototype.suspend = function () { return Promise.resolve(); };
@@ -161,13 +169,16 @@ export async function clips(h) {
     const sess = sessionOf((opts.admin ? 'TrackerA-' : 'Tracker' + name.slice(1, 2) + '-') + name); // the page shows the first 8 characters
     let geo; try { geo = typeof opts.geo === 'function' ? await opts.geo() : opts.geo || { lat: KK.lat, lng: KK.lng }; } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); return; }
     HERE = geo;
-    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, init: overlay, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
+    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, init: { content: `window.__clipHome = [${geo.lng}, ${geo.lat}];(${overlay.toString()})();` }, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
+    if (process.env.CLIP_DEBUG) { pg.on('response', (r) => { if (r.status() >= 400) console.log('resp', r.status(), r.url().slice(0, 120)); }); pg.on('requestfailed', (r) => console.log('failed', r.url().slice(0, 120), r.failure() && r.failure().errorText)); }
+    if (process.env.CLIP_DEBUG) pg.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('page', m.type(), m.text().slice(0, 200)); });
     // a phone's GPS keeps reporting even when standing still (a fix counts for a while only)
     const beat = setInterval(() => { if (HERE) ctx.setGeolocation({ latitude: HERE.lat + (Math.random() - 0.5) * 4e-6, longitude: HERE.lng + (Math.random() - 0.5) * 4e-6, accuracy: 5 }).catch(() => {}); }, 4000);
     try {
       if (!opts.noConsent) await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
       if (opts.before) await opts.before(pg, ctx, sess);
       await pg.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      if (process.env.CLIP_DEBUG) { await sleep(8000); console.log('mapdbg', JSON.stringify(await pg.evaluate(() => { const m = window.__dtMap; if (!m) return 'no map'; const st = m.getStyle(); return { which: document.getElementById('dt-mapstate').textContent, srcs: Object.keys(st.sources), z: m.getZoom(), c: m.getCenter(), feats: m.queryRenderedFeatures().length, loaded: m.loaded(), tiles: m.areTilesLoaded(), src: m.getSource('openmaptiles') && { type: m.getSource('openmaptiles').type, url: m.getSource('openmaptiles').url, max: m.getSource('openmaptiles').maxzoom, tiles: m.getSource('openmaptiles').tiles } }; }))); console.log('pmdbg', JSON.stringify(await pg.evaluate(async () => { try { const t = await new pmtiles.PMTiles('https://maps.rrevx.com/thailand-laos-20261005.pmtiles').getZxy(14, 12871, 7433); return t && t.data.byteLength; } catch (e) { return String(e); } }))); }
       await sleep(1500);
       const rec = await record(pg, name);
       const card = await pg.evaluateHandle(([k, t, s]) => window.__clip.card(k, t, s), ['AaiixZ : DinoTrak', title, sub]);
