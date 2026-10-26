@@ -79,7 +79,8 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 - ✅ `#dino-ar-test` ผ่าน (Kelvin ทดสอบมือถือจริง แจ้งเลขา 27 ต.ค. 05:58) → P12 ผ่าน · ปิด dino-75
 1. `#dino-first60` (เป้า 2 พ.ย.: เปิดหน้า → เริ่มเล่น ≥ 40% · จบการสอน ≥ 60%) + `#dino-link-com` (lang-en/lo key .app, shop.ts success_url, weather UA, README/CLAUDE.md) — push เดียว
 2. ตั้งวันไดโนครั้งแรก เสาร์ 7 พ.ย. ห้าแยกลาดพร้าว รัศมี 1 กม. 10:00–18:00 ตัวหายาก ×3 รอยแยก ×2 · ลองด้วยโหมด DEV · ไม่ประกาศเอง · แจ้งเลขา `#dino-day-ready`
-3. เริ่ม P13 Arena (`docs/AR-PVP-PLAN.md` ข้อ 2) ปิดด้วย config จนกว่า privacy/ยินยอมใหม่ + Kelvin ลอง 2 เครื่อง (`#dino-arena-test`)
+3. **`#dino-partner-portal` หลังบ้านร้านพาร์ตเนอร์** (Kelvin 27 ต.ค. 06:00 · สเปกเต็ม repo rrevx `docs/handover-dino.md` หัวข้อเดียวกัน · DT-146…149): `dinotrak.com/partner` · แอดมินสร้างรหัสเชิญใน /stats (ใช้ครั้งเดียว 7 วัน) → เจ้าของร้านล็อกอิน Google + ใส่รหัส → ผูกร้าน (≤ 3 บัญชี, 20p) · เห็นเฉพาะร้านตัวเอง: แพ็กเกจ/วันหมดอายุ · คนเข้าร้านไม่ซ้ำ วันนี้/7/30 วัน/ทั้งแพ็กเกจ · กราฟรายวัน · ช่วงเวลาที่คนมา (`partner_hours` ใหม่, ช่อง < 3 = "<3") · CSV · รอบแรกดูอย่างเดียว ขอแก้ผ่านกล่องแจ้งปัญหา · หมดอายุดูย้อนหลัง 90 วัน · privacy เพิ่มบรรทัด "ร้านเห็นเฉพาะจำนวนรวม" · Cowork `#dino-partner-test`
+4. เริ่ม P13 Arena (`docs/AR-PVP-PLAN.md` ข้อ 2) ปิดด้วย config จนกว่า privacy/ยินยอมใหม่ + Kelvin ลอง 2 เครื่อง (`#dino-arena-test`)
 
 ## 0q) กราฟสรุปผู้เข้าชมใน /stats (Kelvin 27 ต.ค. ภาพหน้าจอ /stats "ขอกราฟสรุปสถิติเข้าชมด้วยนะ ดูแนวทางหลังบ้าน admin ของ rrevx.com") — DT-124
 - ตามแท็บ "ผู้เข้าชม" ของ rrevx.com/admin (`site/admin.html` renderTraffic): ปุ่มช่วง → ตัวเลขหลัก → แท่งรายวันมีเส้นตาราง + ชี้ดูตัวเลข → ตารางมีแถบ · ทำด้วย HTML/CSS ล้วน (ไม่มีไลบรารีกราฟ) ใน `web/stats.html` + `summary()` ใน `web/stats.js`
