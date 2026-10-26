@@ -1592,12 +1592,22 @@ else {
     eq(await pg.isVisible('#dt-packwrap'), false, 'packs hidden in the app'); eq(await pg.isVisible('#dt-install'), false, 'no install button in the app');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-52 UI numbers page: admin sees the tiles and the days · anyone else is told no', async () => {
+  await t('DT-52 UI numbers page: admin sees the tiles and the days + visitor charts (today hourly / 7 / 30 days) · anyone else is told no', async () => {
     const a = await page(sessionOf('user-admin'), base);
     await a.pg.waitForSelector('#dt-statslink:not([hidden])', { timeout: BOOT });
     await a.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
     await a.pg.waitForSelector('#st-tiles .tile', { timeout: 15000 });
     eq(await a.pg.locator('#st-tiles .tile').count() >= 10, true, 'tiles'); eq(await a.pg.locator('#st-days tbody tr').count(), 30, '30 days');
+    // visitor summary charts (Kelvin 27 ต.ค., like the rrevx.com admin traffic tab): 7 daily bars by default · today = hourly up to now · 30 days
+    await a.pg.waitForFunction(() => document.querySelectorAll('#st-scols .c').length === 7, null, { timeout: 15000 });
+    eq(await a.pg.locator('#st-skpi .tile').count() >= 5, true, 'kpis'); eq(await a.pg.locator('#st-sfun .r').count(), 6, 'funnel rows');
+    await a.pg.screenshot({ path: `${OUT}/p13-stats-visitors.png`, fullPage: false, clip: await a.pg.locator('.vs').boundingBox() });
+    await a.pg.click('#st-schips [data-d="1"]');
+    const hr = new Date(Date.now() + 7 * 3600e3).getUTCHours() + 1;
+    await a.pg.waitForFunction((h) => document.querySelectorAll('#st-scols .c').length === h && /รายชั่วโมง/.test(document.getElementById('st-sct').textContent), hr, { timeout: 15000 });
+    await a.pg.click('#st-schips [data-d="30"]');
+    await a.pg.waitForFunction(() => document.querySelectorAll('#st-scols .c').length === 30, null, { timeout: 15000 });
+    await a.pg.hover('#st-scols .c:last-child'); eq(/ผู้เข้าชม/.test(await a.pg.textContent('#st-sread')), true, 'readout');
     await a.pg.screenshot({ path: `${OUT}/p5-stats.png`, fullPage: true });
     eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
     const b = await page(sessionOf('user-ui-shop'), base);

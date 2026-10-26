@@ -38,6 +38,34 @@
   .heatmap { height: 380px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0b1026; }
   #st-heattop button { font: inherit; padding: 2px 10px; border-radius: 8px; cursor: pointer; }
   #st-bcodelist td:first-child { font-family: ui-monospace, monospace; user-select: all; }
+  /* สรุปผู้เข้าชมเป็นกราฟ (Kelvin 27 ต.ค. "ดูแนวทางหลังบ้าน admin ของ rrevx.com": ช่วงเวลา · ตัวเลขหลัก · แท่งรายวัน · แถบเทียบ) */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+  .chips button { font: inherit; font-size: 13px; background: var(--card); border: 1px solid var(--line); color: var(--ink); border-radius: 20px; padding: 4px 12px; cursor: pointer; }
+  .chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .vs .tiles { margin-bottom: 10px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; min-width: 0; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+  .readout { font-size: 13px; color: var(--muted); min-height: 1.3em; margin: 0 0 4px; }
+  .readout b { color: var(--ink); }
+  .cols { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 2px; padding: 6px 34px 0 0; border-bottom: 1px solid #c9cec3; }
+  .cols .grid { position: absolute; left: 0; right: 0; border-top: 1px dashed #e3e6df; pointer-events: none; }
+  .cols .grid span { position: absolute; right: 0; top: -8px; font-size: 11px; line-height: 1; color: var(--muted); background: var(--card); padding-left: 4px; }
+  .cols .c { flex: 1; min-width: 2px; height: 100%; position: relative; z-index: 1; cursor: default; }
+  .cols .c i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 4px 4px 0 0; }
+  .cols .c i.a { background: #9cc8b6; } .cols .c i.b { background: var(--accent); }
+  .cols .c:hover i.a, .cols .c.on i.a { background: #6fae95; }
+  .xl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; padding-right: 34px; }
+  .legend { font-size: 12px; color: var(--muted); margin: 6px 0 0; display: flex; gap: 14px; align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  .hb { display: grid; gap: 6px; font-size: 13px; }
+  .hb .r { display: grid; grid-template-columns: minmax(7em, 34%) 1fr auto; gap: 8px; align-items: center; }
+  .hb .r > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb .t { height: 10px; background: #edf0ea; border-radius: 0 5px 5px 0; overflow: hidden; }
+  .hb .t i { display: block; height: 100%; background: var(--accent); border-radius: 0 5px 5px 0; min-width: 2px; }
+  .hb .v { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  .hb .v b { color: var(--ink); }
 </style>
 </head>
 <body>
@@ -47,6 +75,17 @@
   <p class="dt-msg" id="st-msg" role="status"></p>
   <div id="st-body" hidden>
     <div class="tiles" id="st-tiles"></div>
+    <h2>📈 สรุปผู้เข้าชม <span class="note" id="st-snote"></span></h2>
+    <div class="vs">
+      <div class="chips" id="st-schips"><button type="button" data-d="1">วันนี้</button><button type="button" data-d="7">7 วัน</button><button type="button" data-d="30">30 วัน</button></div>
+      <div class="tiles" id="st-skpi"></div>
+      <div class="panel"><h3 id="st-sct">ผู้เข้าชมรายวัน</h3><p class="readout" id="st-sread">ชี้หรือแตะที่แท่งเพื่อดูตัวเลข</p><div class="cols" id="st-scols"></div><div class="xl" id="st-sxl"></div>
+        <p class="legend"><span><i style="background:#9cc8b6"></i>ผู้เข้าชม</span><span><i style="background:var(--accent)"></i>เข้าสู่ระบบได้</span></p></div>
+      <div class="two">
+        <div class="panel"><h3>เปิดหน้า → เล่นจริง</h3><div class="hb" id="st-sfun"></div></div>
+        <div class="panel"><h3>มาจากไหน</h3><div class="hb" id="st-ssrc"></div><h3 style="margin-top:14px">เครื่อง</h3><div class="hb" id="st-sdev"></div></div>
+      </div>
+    </div>
     <h2>ผู้เล่นเล่นอยู่ที่ไหน <span class="note" id="st-heatnote"></span></h2>
     <div class="heat">
       <div class="brow"><label>ใคร <select id="st-hkind"><option value="all">ผู้เล่นทั้งหมด</option><option value="new">ผู้เล่นใหม่ (วันที่สมัคร)</option></select></label>
@@ -124,6 +163,6 @@
   <p class="note"><a href="/">← กลับไปหน้าเกม</a></p>
 </main>
 <script src="/gauth.js?v=daa58821"></script>
-<script src="/stats.js?v=da7a2a16"></script>
+<script src="/stats.js?v=fa27763b"></script>
 </body>
 </html>

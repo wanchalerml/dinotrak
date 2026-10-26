@@ -72,8 +72,8 @@
   var SRC1 = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
   var AUTHR = { ok: '✅ สำเร็จ', bad_credential: '❌ token ไม่ผ่าน', bad_nonce: '❌ nonce ไม่ตรง', bad_json: '❌ ข้อมูลเสีย', error: '❌ อื่น ๆ' };
   function loadVisitors() {
-    var hrs = $('st-vhours').checked;
-    fetch(API + '/v1/admin/visitors?days=' + $('st-vdays').value + (hrs ? '&hours=72' : ''), { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
+    var hrs = $('st-vhours').checked, days = +$('st-vdays').value;
+    fetch(API + '/v1/admin/visitors?days=' + days + (hrs ? '&hours=72' : days === 1 ? '&hours=24' : ''), { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
       var f = function (x, k) { return x.visitors ? n(x[k]) + ' (' + pct(x[k] / x.visitors, 0) + ')' : '—'; };
       var fill = function (id, rows, cols) { var b = $(id).tBodies[0]; b.textContent = ''; (rows || []).forEach(function (x) { var tr = document.createElement('tr'); cols.forEach(function (c) { cell(tr, typeof c === 'function' ? c(x) : x[c] == null ? '' : x[c]); }); b.appendChild(tr); }); if (!(rows || []).length) { var tr = document.createElement('tr'); cell(tr, 'ยังไม่มีข้อมูล', true); b.appendChild(tr); } };
       var fun = [function (x) { return n(x.visitors); }, function (x) { return n(x.opens); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }, function (x) { return f(x, 'tutorial'); }];
@@ -86,8 +86,69 @@
       $('st-vhourwrap').hidden = !hrs;
       if (hrs) fill('st-vhour', j.hours, [function (x) { return x.day + ' ' + String(x.hour).padStart(2, '0') + ':00'; }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return Object.keys(x.sources || {}).map(function (k) { return (SRC[k] || k) + ' ' + x.sources[k]; }).join(' · '); }]);
       $('st-vnote').textContent = j.from + ' ถึง ' + j.to;
+      summary(j, days);
     }).catch(function () { $('st-vnote').textContent = 'โหลดไม่ได้'; });
   }
+  // สรุปเป็นกราฟ (แบบแท็บผู้เข้าชมของหลังบ้าน rrevx.com): ช่วงเวลา · ตัวเลขหลัก · แท่งรายวัน/รายชั่วโมง · กรวย · แหล่ง · เครื่อง
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function hbars(id, rows, max) { // rows: [label, value, text, title]
+    var box = $(id); box.textContent = '';
+    if (!rows.length) { box.appendChild(el('p', 'note', 'ยังไม่มีข้อมูล')); return; }
+    rows.forEach(function (x) {
+      var r = el('div', 'r'), t = el('div', 't'), i = el('i'), v = el('span', 'v');
+      r.appendChild(el('span', '', x[0])); i.style.width = (max && x[1] ? Math.max(1, x[1] / max * 100) : 0) + '%'; t.appendChild(i); r.appendChild(t);
+      v.appendChild(el('b', '', n(x[1]))); if (x[2]) v.appendChild(document.createTextNode(' ' + x[2])); r.appendChild(v); if (x[3]) r.title = x[3]; box.appendChild(r);
+    });
+  }
+  function summary(j, days) {
+    [].forEach.call($('st-schips').children, function (b) { b.classList.toggle('on', +b.dataset.d === days); });
+    var sum = function (rows, k) { return (rows || []).reduce(function (a, x) { return a + (+x[k] || 0); }, 0); };
+    var V = sum(j.days, 'visitors'), S = sum(j.days, 'signed_in'), share = function (x) { return V ? '(' + pct(x / V, 0) + ')' : ''; };
+    var kpi = $('st-skpi'); kpi.textContent = '';
+    [[V, 'ผู้เข้าชม (ไม่ซ้ำต่อวัน)'], [sum(j.days, 'opens'), 'ครั้งที่เปิดหน้า'], [S, 'เข้าสู่ระบบได้ ' + share(S)], [sum(j.days, 'agreed'), 'ยินยอมแล้ว (เริ่มเล่น)'], [sum(j.days, 'tutorial'), 'จบการสอนเล่น']]
+      .concat(days > 1 ? [[Math.round(V / days * 10) / 10, 'ผู้เข้าชมเฉลี่ยต่อวัน']] : [])
+      .forEach(function (x) { var t = el('div', 'tile'); t.appendChild(el('b', '', n(x[0]))); t.appendChild(el('span', '', x[1])); kpi.appendChild(t); });
+    // แท่ง: 1 วัน = รายชั่วโมงของวันนี้ (ถึงชั่วโมงปัจจุบัน) · หลายวัน = รายวัน (วันที่ไม่มีใครเข้า = 0)
+    var pts = [], by = {};
+    if (days === 1) {
+      (j.hours || []).forEach(function (x) { if (x.day === j.to) by[x.hour] = x; });
+      var now = new Date(Date.now() + 7 * 3600e3).getUTCHours();
+      for (var h = 0; h <= now; h++) pts.push({ label: String(h).padStart(2, '0') + ':00', v: (by[h] || {}).visitors || 0, s: (by[h] || {}).signed_in || 0 });
+      $('st-sct').textContent = 'ผู้เข้าชมรายชั่วโมง วันนี้ (เวลาไทย)';
+    } else {
+      (j.days || []).forEach(function (x) { by[x.day] = x; });
+      for (var d = new Date(j.from + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= j.to; d.setUTCDate(d.getUTCDate() + 1)) {
+        var k = d.toISOString().slice(0, 10), x = by[k] || {};
+        pts.push({ label: d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' }), v: x.visitors || 0, s: x.signed_in || 0, o: x.opens || 0 });
+      }
+      $('st-sct').textContent = 'ผู้เข้าชมรายวัน';
+    }
+    var maxV = Math.max(1, Math.max.apply(null, pts.map(function (p) { return p.v; }))), top = Math.max(4, Math.ceil(maxV / 4) * 4);
+    var cols = $('st-scols'); cols.textContent = '';
+    [1, 2, 3, 4].forEach(function (i) { var g = el('div', 'grid'); g.style.bottom = i * 25 + '%'; g.appendChild(el('span', '', n(top * i / 4))); cols.appendChild(g); });
+    pts.forEach(function (p, i) {
+      var c = el('div', 'c'), a = el('i', 'a'), b = el('i', 'b'); c.dataset.i = i; c.title = p.label + ': ' + p.v;
+      a.style.height = p.v / top * 100 + '%'; b.style.height = p.s / top * 100 + '%'; c.appendChild(a); c.appendChild(b); cols.appendChild(c);
+    });
+    var xl = $('st-sxl'); xl.textContent = '';
+    [pts[0], pts.length > 2 ? pts[Math.floor(pts.length / 2)] : null, pts.length > 1 ? pts[pts.length - 1] : null].forEach(function (p) { xl.appendChild(el('span', '', p ? p.label : '')); });
+    var show = function (i) { var p = pts[i]; if (!p) return; [].forEach.call(cols.querySelectorAll('.c'), function (c, k) { c.classList.toggle('on', k === i); });
+      var r = $('st-sread'); r.textContent = ''; r.appendChild(el('b', '', p.label)); r.appendChild(document.createTextNode(' · ผู้เข้าชม ')); r.appendChild(el('b', '', n(p.v)));
+      r.appendChild(document.createTextNode(' · เข้าสู่ระบบได้ ')); r.appendChild(el('b', '', n(p.s))); };
+    cols.onmouseover = cols.onclick = function (e) { var c = e.target.closest && e.target.closest('.c'); if (c) show(+c.dataset.i); };
+    $('st-sread').textContent = 'ชี้หรือแตะที่แท่งเพื่อดูตัวเลข';
+    // กรวย: นับจากตาราง visits (คนเดียวกันในวันเดียวกัน) · "แตะปุ่ม Google" นับตั้งแต่ 26 ต.ค. ~23:00
+    var T = sum(j.devices, 'tapped');
+    hbars('st-sfun', [['เปิดหน้า', V, ''], ['แตะปุ่ม Google', T, share(T), 'นับตั้งแต่ 26 ต.ค. ~23:00'], ['ได้ token Google', sum(j.days, 'started'), share(sum(j.days, 'started'))],
+      ['เข้าสู่ระบบได้', S, share(S)], ['ยินยอม (เริ่มเล่น)', sum(j.days, 'agreed'), share(sum(j.days, 'agreed'))], ['จบการสอนเล่น', sum(j.days, 'tutorial'), share(sum(j.days, 'tutorial'))]], V);
+    var src = (j.sources || []).slice().sort(function (a, b) { return b.visitors - a.visitors; });
+    hbars('st-ssrc', src.map(function (x) { return [SRC[x.source] || x.source, x.visitors, '· เข้าระบบ ' + n(x.signed_in)]; }), Math.max.apply(null, [1].concat(src.map(function (x) { return x.visitors; }))));
+    var OS = { android: 'Android', ios: 'iPhone/iPad', other: '' }, DEV = { mobile: 'มือถือ', desktop: 'คอมพิวเตอร์' };
+    var dev = (j.devices || []).slice().sort(function (a, b) { return b.visitors - a.visitors; });
+    hbars('st-sdev', dev.map(function (x) { return [(DEV[x.device] || x.device) + (OS[x.os] ? ' · ' + OS[x.os] : ''), x.visitors, '· เข้าระบบ ' + n(x.signed_in)]; }), Math.max.apply(null, [1].concat(dev.map(function (x) { return x.visitors; }))));
+    $('st-snote').textContent = j.from === j.to ? j.to : j.from + ' ถึง ' + j.to;
+  }
+  $('st-schips').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; $('st-vdays').value = b.dataset.d; loadVisitors(); });
   $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
   // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152)
   var WHY = { not_new: 'ไม่ใช่ผู้เล่นใหม่', no_first_dino: 'ยังไม่สงบตัวแรก', team: 'บัญชีทีม', banned: 'ถูกตัดสิทธิ์', same_phone_as_inviter: 'เครื่องเดียวกับคนชวน' };

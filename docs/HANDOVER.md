@@ -75,6 +75,10 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 5. Kelvin ลองกด Sign in with Google ที่ dinotrak.app เอง (Cowork ไม่กรอกรหัส) → ควรเห็นชื่อ DinoTrak ในหน้าเลือกบัญชี แล้วกลับมาเข้าเกม → ภาพ
 6. รายงาน `#dino-pages-2` + ภาพ · มีปัญหา/เมนูไม่ตรง หยุดถาม
 
+## 0q) กราฟสรุปผู้เข้าชมใน /stats (Kelvin 27 ต.ค. ภาพหน้าจอ /stats "ขอกราฟสรุปสถิติเข้าชมด้วยนะ ดูแนวทางหลังบ้าน admin ของ rrevx.com") — DT-124
+- ตามแท็บ "ผู้เข้าชม" ของ rrevx.com/admin (`site/admin.html` renderTraffic): ปุ่มช่วง → ตัวเลขหลัก → แท่งรายวันมีเส้นตาราง + ชี้ดูตัวเลข → ตารางมีแถบ · ทำด้วย HTML/CSS ล้วน (ไม่มีไลบรารีกราฟ) ใน `web/stats.html` + `summary()` ใน `web/stats.js`
+- วันนี้ = แท่งรายชั่วโมง (ขอ `hours=24` เพิ่ม) · "แตะปุ่ม Google" ในกรวยนับตั้งแต่ 26 ต.ค. ~23:00 · เทสต์ DT-52 UI ตรวจ 7/24ชม./30 แท่ง + ตัวเลขเมื่อชี้
+
 ## 0p) ⚡ คน Android ล็อกอินไม่ได้ (`#dino-android-login` · แชทเลขา 26 ต.ค. 22:3x) — DT-123
 - ตัวเลขที่เลขาเห็น 26 ต.ค.: android เปิด 11 → เข้าสู่ระบบ 0 · ios 7 → 2 · desktop 35 → 2 · ไม่มีใครมาจากเบราว์เซอร์ในแอป · error "unhandled: Failed to start the audio device"
 - **ตรวจแล้ว (Chromium + UA Android 360×640 + สคริปต์ปุ่มของ Google จริง, ล็อกอินจริงไม่ได้):**
