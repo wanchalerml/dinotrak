@@ -75,6 +75,39 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 5. Kelvin ลองกด Sign in with Google ที่ dinotrak.app เอง (Cowork ไม่กรอกรหัส) → ควรเห็นชื่อ DinoTrak ในหน้าเลือกบัญชี แล้วกลับมาเข้าเกม → ภาพ
 6. รายงาน `#dino-pages-2` + ภาพ · มีปัญหา/เมนูไม่ตรง หยุดถาม
 
+## 0n) คลิปเล่นเกมจริง + คำสั่ง Cowork `#dino-tts` เสียงพากษ์ไทย (Kelvin 26 ต.ค.)
+
+- คลิป 8 ฉาก ฉากละ 1 นาที: https://claude.ai/artifact/477Ndc6Ydb3wL2tiobcWcY · อัดด้วย `worker/test/clips.mjs` (หน้าเกมจริง + Worker ในเครื่อง + ค่าเวลาเกมจริง) บน Actions "Gameplay clips" (`clips.yml`, แผนที่จริง) → ไฟล์อยู่ branch `clips` (ถูกแทนทุกครั้งที่รัน)
+- เสียง: ดนตรี + เอฟเฟกต์ของเกมเอง (บันทึกจากหน้าเกม ตัดตามจุดตัดภาพ) + เสียงวูบ/กริ๊งหัวท้าย · −14 LUFS · คำบรรยายไทยอยู่ช่วงบนจอ (`note()` ใน clips.mjs = บทพากษ์)
+- เสียงพากษ์: Kelvin เลือก (26 ต.ค.) ใช้ Google Cloud TTS (ถูกลิขสิทธิ์เชิงพาณิชย์) · โมเดลเปิดที่ตรวจแล้วไม่ใช้: KhanomTan v1.1 ไม่มีผู้พูดไทย · F5-TTS-THAI ต่อยอดโมเดลฐานห้ามใช้เชิงพาณิชย์ · MMS-TTS ห้ามเชิงพาณิชย์
+- หลัง Kelvin ใส่ secret `GOOGLE_TTS_API_KEY` แล้ว: แชท dev ต่อ clips.yml → สร้างเสียงจากบรรทัด `note()` ตามเวลาจริงในคลิป (ลดเสียงดนตรีตอนพากษ์) → อัดใหม่ทั้ง 8 ฉาก
+
+### คำสั่ง Cowork `#dino-tts` (คัดลอกทั้งก้อน · เปิดใน Chrome / Claude in Chrome)
+
+```
+งาน: เปิดใช้ Google Cloud Text-to-Speech ให้เกม DinoTrak (ทำเสียงพากษ์ไทยในคลิปโปรโมต) แล้วเก็บ API key เป็น GitHub secret · Kelvin สั่ง 26 ต.ค. 2569
+กติกา: ห้ามพิมพ์รหัสผ่าน/2FA/เลขบัตรแทน Kelvin (Kelvin ล็อกอินและกรอกเอง) · ห้ามกดยืนยันการจ่ายเงิน/อัปเกรดบัญชี/ยอมรับเงื่อนไขโดยไม่ถาม Kelvin · ห้ามคัดลอกหรือพิมพ์ค่า API key ลงแชท เอกสาร หรือภาพหน้าจอ (บังค่าก่อนถ่าย) · เมนูไม่ตรงอย่าเดา ให้ถ่ายภาพหน้าจอแล้วถาม · ห้ามเปิด API อื่นนอกจาก Cloud Text-to-Speech API
+ข้อมูลบริษัทสำหรับบิล: บริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด (HASHBX GLOBAL COMPANY LIMITED) · เลขประจำตัวผู้เสียภาษี 0205553018658 · 135 หมู่ที่ 11 ต.นาวังหิน อ.พนัสนิคม จ.ชลบุรี 20140
+
+1. เปิด https://console.cloud.google.com → ให้ Kelvin ล็อกอินบัญชี Google ที่จะใช้กับงานบริษัท → ถ่ายภาพหน้าจอชื่อบัญชีมุมขวาบน
+2. ตัวเลือกโปรเจกต์ (แถบบนสุด) → "New project" → ชื่อ dinotrak-tts → ถ้ามีช่อง Organization/Location ให้หยุดถาม Kelvin ว่าใช้อันไหน → Create → เลือกโปรเจกต์ dinotrak-tts
+3. เมนู ☰ → Billing → ผูกโปรเจกต์กับ billing account
+   - ถ้ามี billing account ของ hashbx อยู่แล้ว: เลือกอันนั้น (ถาม Kelvin ก่อนถ้ามีหลายอัน)
+   - ถ้ายังไม่มี: หยุด → Kelvin สร้างเอง ประเภทบัญชี "ธุรกิจ" ชื่อ/ที่อยู่/เลขภาษีตามข้อมูลบริษัทด้านบน · Kelvin กรอกบัตรเอง
+4. เมนู ☰ → APIs & Services → Library → ค้น "Cloud Text-to-Speech API" → Enable → ถ่ายภาพหน้าจอที่ขึ้น "API enabled"
+5. Billing → Budgets & alerts → Create budget: ชื่อ dinotrak-tts · ขอบเขตเฉพาะโปรเจกต์ dinotrak-tts · จำนวน: ถาม Kelvin (แชทเสนอ 100 บาท/เดือน — คลิปทั้งหมดใช้ไม่ถึง 5,000 ตัวอักษร อยู่ในโควตาฟรีรายเดือนของ Google) · แจ้งเตือนที่ 50% / 90% / 100% → Finish
+6. APIs & Services → Credentials → "+ Create credentials" → API key → กด "Edit API key" (หรือ Restrict key):
+   - Name: dinotrak-clips-tts
+   - API restrictions: "Restrict key" → เลือกเฉพาะ "Cloud Text-to-Speech API" → Save
+   - Application restrictions: ปล่อย None (ใช้จาก GitHub Actions ที่ IP เปลี่ยนตลอด)
+   - ถ่ายภาพหน้าจอหน้าตั้งค่า (บังค่า key)
+7. ให้ Kelvin กด "Show key" แล้วคัดลอกเอง → เปิด https://github.com/wanchalerml/dinotrak/settings/secrets/actions → "New repository secret"
+   - Name: GOOGLE_TTS_API_KEY
+   - Secret: Kelvin วางค่า key เอง → Add secret
+   - ถ่ายภาพหน้าจอรายการ secrets ที่เห็นชื่อ GOOGLE_TTS_API_KEY (ค่าไม่แสดงอยู่แล้ว)
+8. รายงานกลับ: #dino-tts เสร็จ + ภาพหน้าจอ 4 ภาพ (ชื่อบัญชี · API enabled · การตั้งค่า key ที่บังค่าแล้ว · รายการ GitHub secrets) + บอกชื่อ billing account และงบที่ตั้ง
+```
+
 ## 0m) โหมด DEV สำหรับแอดมิน (Kelvin 26 ต.ค. "ทำโหมด DEV ให้ admin ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก") — DT-129
 - ปุ่ม 🛠 แถบบน (เห็นเฉพาะ `ADMIN_IDS`) → แผง "DEV ตำแหน่งจำลอง": แตะแผนที่ = วาร์ป · 🦖 รอยแยกถัดไป / ⛏️ ขุดฟอสซิล / 👣 รอยเท้าหายาก / ✨ ร่องรอย / 🛰️ ศูนย์ (ไปยืนห่าง 4 ม. + เปิดการ์ด) · เมืองตัวอย่าง (ห้าแยกลาดพร้าว สยาม ขอนแก่น เชียงใหม่) · ปุ่มเดิน 20 ม. (นับเป็นเดิน: ไข่/ภารกิจ/XP) · 🎓 เริ่มการสอนใหม่ (`POST /v1/dev/tutorial`) · 📍 กลับ GPS จริง · เปิดค้างใน tab เดิม (sessionStorage) · จอมือถือพับแผงเองหลังวาร์ป (▴ เปิด)
 - เซิร์ฟเวอร์: `POST /v1/pos {dev: true}` ผ่านเฉพาะแอดมิน (คนอื่น 403) → Player DO `devPos`: ไม่ตรวจถี่/วาร์ป/ความเร็ว · ไม่นับแผนที่ความร้อน คนเข้าร้าน "คนแถวนี้" · ไม่นับเดิน (ยกเว้น `dev_walk`) · fix มี `dev: true` → GPS จริงตัวถัดไปไม่นับเป็นวาร์ป
