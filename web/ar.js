@@ -369,7 +369,7 @@ window.DinoAR = (function () {
       buddyBuild(); if (st.selfie) meBuild();
       perm.then(function (r) { if (!st) return; if (r === 'granted') window.addEventListener(oriEvt(), onOri); hint(); });
       capUi();
-      $('dt-arfloor').hidden = true; xrCheck().then(function (ok) { if (st) { st.xrOk = !!ok; $('dt-arfloor').hidden = !ok || st.selfie; } });
+      $('dt-arfloor').hidden = true; xrCheck().then(function (ok) { if (st) { st.ql = !ok && qlOk(); st.xrOk = !!ok || st.ql; $('dt-arfloor').hidden = !st.xrOk || st.selfie; } });
       window.addEventListener('resize', size);
       sync(); st.timer = setInterval(sync, 1000); st.raf = requestAnimationFrame(frame);
       if (window.__dtAR) window.__dtAR.opened++;
@@ -396,6 +396,22 @@ window.DinoAR = (function () {
   // ตัวอยู่กับที่บนพื้นจริง เดินวนรอบ/เข้าใกล้ได้ · ขนาดจริง ↔ ย่อพอดีห้อง · เลือกตัว: ไดโนเสาร์ใกล้ ๆ (รอยแยกรอบตัว) + คู่หู · วางได้ 6 ตัว
   // iPhone: Safari ยังไม่มี WebXR → ไม่มีปุ่มนี้ ใช้โหมดเข็มทิศ (มีเงาใต้เท้า) · รูปในโหมดนี้: เบราว์เซอร์ไม่ให้หน้าเว็บอ่านภาพกล้อง → จับภาพหน้าจอของมือถือ
   var xr = null;
+  // iPhone / iPad (Kelvin 26 ต.ค. "ไม่มีปุ่มวางบนพื้น iphone ใช้ chrome"): ไม่มี WebXR → AR Quick Look ของ Apple วางไดโนเสาร์บนพื้นจริง
+  // (usdz.js สร้างไฟล์จากโมเดลเดียวกันในเครื่อง · ถ่ายรูป/วิดีโอด้วยปุ่มของ Quick Look เอง · ตัวนิ่ง ท่าเดียว)
+  function qlOk() { return !!(window.DinoUSDZ && (DinoUSDZ.supported() || /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))); }
+  function qlStart() {
+    if (!st || !T) return;
+    var picks = xrPicks(st.o), pk = picks[0], obj = null, tr = window.DT_I18N ? DT_I18N.t : String;
+    if (!pk) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสมุดบันทึก'); return; }
+    try { obj = Dino3D.build(pk.species, pk.len, {}); Dino3D.setMood(obj, 'tame'); } catch (e) { obj = null; }
+    if (!obj) { msg('สร้างโมเดลไม่สำเร็จ'); return; }
+    try {
+      var r = DinoUSDZ.make(obj, { maxLen: 3, name: tr(pk.name || '') }); // ยาวเกิน 3 ม. ย่อให้พอดีห้อง · ใน Quick Look บีบนิ้วขยายได้
+      if (window.__dtAR) window.__dtAR.ql = { bytes: r.blob.size, groups: r.groups, species: pk.species, blob: r.blob };
+      DinoUSDZ.open(r.blob);
+      msg('เปิด AR ของ iPhone: ส่องพื้น แล้ววาง ' + tr(pk.name || 'ไดโนเสาร์') + ' · ถ่ายรูป/วิดีโอด้วยปุ่มขาวด้านล่าง');
+    } catch (e) { msg('เปิด AR บนพื้นไม่ได้ในเครื่องนี้ (' + ((e && e.message) || 'error') + ')'); }
+  }
   function xrCheck() {
     try { return navigator.xr && navigator.xr.isSessionSupported ? Promise.resolve(navigator.xr.isSessionSupported('immersive-ar')).catch(function () { return false; }) : Promise.resolve(false); }
     catch (e) { return Promise.resolve(false); }
@@ -580,7 +596,7 @@ window.DinoAR = (function () {
     $('dt-arshot').addEventListener('click', shot);
     $('dt-arrec').addEventListener('click', function () { if (st && st.rec) recStop(); else recStart(); });
     $('dt-arflip').addEventListener('click', flip);
-    $('dt-arfloor').addEventListener('click', xrStart);
+    $('dt-arfloor').addEventListener('click', function () { if (st && st.ql) qlStart(); else xrStart(); });
     $('dt-arxrclose').addEventListener('click', xrExit);
     $('dt-arxrpick').addEventListener('click', function () { if (!xr) return; xr.i = (xr.i + 1) % xr.picks.length; xrPickBtn(); });
     $('dt-arxrsize').addEventListener('click', xrSize);

@@ -2009,7 +2009,7 @@ else {
     await pg.waitForFunction(() => /GPS จริง/.test(document.getElementById('dt-gps').textContent), null, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-121 UI 🦖 AR on the real ground (P12b WebXR, Kelvin 26 ต.ค.): phones with WebXR AR get the button · it asks for immersive-ar with hit-test + the overlay · a phone that refuses = message, compass AR and its camera come back · no WebXR (iPhone) = no button', async () => {
+  await t('DT-121 UI 🦖 AR on the real ground (P12b WebXR, Kelvin 26 ต.ค.): phones with WebXR AR get the button · it asks for immersive-ar with hit-test + the overlay · a phone that refuses = message, compass AR and its camera come back · no WebXR and no Quick Look = no button', async () => {
     const init = () => { window.__xrCalls = []; Object.defineProperty(navigator, 'xr', { configurable: true, value: { isSessionSupported: (m) => Promise.resolve(m === 'immersive-ar'), requestSession: (m, o) => { window.__xrCalls.push({ m, o: { requiredFeatures: o.requiredFeatures, optionalFeatures: o.optionalFeatures, root: o.domOverlay && o.domOverlay.root && o.domOverlay.root.id } }); const e = new Error('no ARCore'); e.name = 'NotSupportedError'; return Promise.reject(e); } } }); };
     const { pg, ctx, errors } = await page(sessionOf('user-ui-arxr'), base, { camera: true, init, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
     await pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT });
@@ -2060,6 +2060,25 @@ else {
     await b.pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT }); await b.pg.click('#dt-arbtn');
     await b.pg.waitForFunction(() => document.getElementById('dt-ar').open && window.__dtAR.opened >= 1, null, { timeout: 20000 }); await sleep(800);
     eq(await b.pg.isVisible('#dt-arfloor'), false, 'no WebXR = no button'); await b.ctx.close();
+  });
+  await t('DT-122 UI 🦖 AR on the floor on iPhone (Kelvin 26 ต.ค. "ไม่มีปุ่มวางบนพื้น iphone ใช้ chrome"): no WebXR → the button opens AR Quick Look with a USDZ made on the phone (buddy or nearest dinosaur, flat colours, 64-byte aligned zip)', async () => {
+    const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1';
+    const init = () => { Object.defineProperty(navigator, 'xr', { configurable: true, value: undefined }); };
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-arql'), base, { camera: true, ua, init, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-arbtn', { state: 'visible', timeout: BOOT });
+    await pg.waitForFunction(() => document.querySelectorAll('#dt-riftlist button').length > 0, null, { timeout: BOOT });
+    await pg.click('#dt-arbtn'); await pg.waitForSelector('#dt-arfloor', { state: 'visible', timeout: 20000 });
+    await pg.evaluate(() => { window.DinoUSDZ.open = (b) => { window.__qlBlob = b; }; });
+    await pg.click('#dt-arfloor'); await pg.waitForFunction(() => !!window.__qlBlob, null, { timeout: 20000 });
+    const bytes = Buffer.from(await pg.evaluate(async () => Array.from(new Uint8Array(await window.__qlBlob.arrayBuffer()))));
+    eq(bytes.readUInt32LE(0), 0x04034b50, 'zip local header'); const nl = bytes.readUInt16LE(26), xl = bytes.readUInt16LE(28), name = bytes.subarray(30, 30 + nl).toString(), at = 30 + nl + xl, len = bytes.readUInt32LE(18);
+    eq(name, 'model.usda'); eq(at % 64, 0, 'data starts on a 64-byte boundary (USDZ rule)'); eq(bytes.readUInt16LE(8), 0, 'stored, not compressed');
+    const usda = bytes.subarray(at, at + len).toString(); const { crc32 } = await import('node:zlib'); eq(crc32(bytes.subarray(at, at + len)) >>> 0, bytes.readUInt32LE(14), 'crc');
+    eq(usda.startsWith('#usda 1.0') && /def Mesh "G0"/.test(usda) && /UsdPreviewSurface/.test(usda) && /metersPerUnit = 1/.test(usda), true, usda.slice(0, 200));
+    eq((usda.match(/def Material/g) || []).length >= 3, true, 'several colours');
+    writeFileSync(`${OUT}/ql-test.usdz`, bytes); // usdchecker --arkit (pip usd-core) passes on this file (26 ต.ค.)
+    eq(/วาง/.test(await pg.textContent('#dt-armsg')), true, await pg.textContent('#dt-armsg'));
+    await pg.click('#dt-arclose'); eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('UI every window is full screen (Kelvin 26 ต.ค. "หน้า popup ทุกเหตุการณ์เต็มจอ"): 📖 log fills the phone and the tablet (content centred ≤ 760 px) · ✕ closes it · the consent window too', async () => {
     for (const vp of [{ width: 384, height: 830 }, { width: 1280, height: 800 }]) {

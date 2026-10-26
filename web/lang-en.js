@@ -4,6 +4,12 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "สร้างโมเดลไม่สำเร็จ": "Could not build the model",
+ "เปิด AR ของ iPhone: ส่องพื้น แล้ววาง {0} · ถ่ายรูป/วิดีโอด้วยปุ่มขาวด้านล่าง": "iPhone AR is opening: point at the floor and place {0} · take photos/videos with the white button at the bottom",
+ "เปิด AR ของ iPhone: ส่องพื้น แล้ววาง": "iPhone AR is opening: point at the floor and place",
+ "· ถ่ายรูป/วิดีโอด้วยปุ่มขาวด้านล่าง": "· take photos/videos with the white button at the bottom",
+ "เปิด AR บนพื้นไม่ได้ในเครื่องนี้ ({0})": "Floor AR can't open on this device ({0})",
+ "เปิด AR บนพื้นไม่ได้ในเครื่องนี้ (": "Floor AR can't open on this device (",
  "📘 วิธีเล่น": "📘 How to play",
  "📘 วิธีเล่น (มีภาพจากเกม)": "📘 How to play (with game pictures)",
  "⬆ เลเวล {0}": "⬆ Level {0}",

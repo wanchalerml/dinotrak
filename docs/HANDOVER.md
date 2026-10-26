@@ -75,6 +75,13 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 5. Kelvin ลองกด Sign in with Google ที่ dinotrak.app เอง (Cowork ไม่กรอกรหัส) → ควรเห็นชื่อ DinoTrak ในหน้าเลือกบัญชี แล้วกลับมาเข้าเกม → ภาพ
 6. รายงาน `#dino-pages-2` + ภาพ · มีปัญหา/เมนูไม่ตรง หยุดถาม
 
+## 0o) AR วางบนพื้นจริงบน iPhone (DT-122 · Kelvin 26 ต.ค. ภาพหน้าจอ iPhone + Chrome "ไม่มีปุ่มวางบนพื้น")
+
+- iPhone ทุกเบราว์เซอร์ (Chrome บน iPhone ใช้ WebKit ของ Safari) ไม่มี WebXR → ปุ่ม "🦖 วางบนพื้นจริง" บน iPhone/iPad เปิด **AR Quick Look** ของ Apple แทน
+- `web/usdz.js` แปลงโมเดลในเกมเป็น USDZ ในเครื่อง (กลุ่มสามเหลี่ยมตามสีจุดยอด → วัสดุสีเรียบ UsdPreviewSurface · ไม่ใส่เส้นขอบ/ของโปร่งใส · zip ไม่บีบอัด ข้อมูลเริ่มที่ไบต์หาร 64 ลงตัว) · ทดสอบ DT-122 + เปิดไฟล์ด้วย Pixar USD (usd-core) ได้ 103 mesh ยาว 3 ม. 2.3 MB
+- **ยังไม่ได้ลองบน iPhone จริง** โดยเฉพาะ Chrome บน iPhone (Quick Look จากลิงก์ blob อาจเปิดได้แค่ใน Safari) → ลองทั้ง Chrome และ Safari
+- ข้อจำกัด: ไดโนเสาร์นิ่งท่าเดียว (Quick Look ไม่รันโค้ดเกม) · ไม่มีกรอบ/ลายน้ำของเกม (ถ่ายด้วยปุ่มของ Quick Look) · วางได้ทีละตัว
+
 ## 0n) คลิปเล่นเกมจริง + คำสั่ง Cowork `#dino-tts` เสียงพากษ์ไทย (Kelvin 26 ต.ค.)
 
 - คลิป 8 ฉาก ฉากละ 1 นาที: https://claude.ai/artifact/477Ndc6Ydb3wL2tiobcWcY · อัดด้วย `worker/test/clips.mjs` (หน้าเกมจริง + Worker ในเครื่อง + ค่าเวลาเกมจริง) บน Actions "Gameplay clips" (`clips.yml`, แผนที่จริง) → ไฟล์อยู่ branch `clips` (ถูกแทนทุกครั้งที่รัน)
