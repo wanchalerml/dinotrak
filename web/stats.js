@@ -67,7 +67,7 @@
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
     pager('st-usage', 10);
     $('st-body').hidden = false;
-    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest();
+    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest(); loadArena();
   }
   // Kelvin 27 ต.ค. "แสดง 10 รายการ และสามารถกรอกเลขหน้าได้": ตารางยาวแบ่งหน้า (แถวอยู่ครบ ซ่อนที่ไม่ใช่หน้านี้) · ‹ › + ช่องกรอกเลขหน้า
   function pager(id, size) {
@@ -206,6 +206,15 @@
     var on = $('st-cton').checked;
     if (on && !confirm('เปิดตาราง + กติกาให้ผู้เล่นทุกคนเห็น — Kelvin อนุมัติข้อความกติกาแล้วใช่ไหม?')) return;
     cadmin({ on: on, start: bkk($('st-ctfrom').value), end: bkk($('st-ctto').value) }).then(function (j) { $('st-ctmsg').textContent = 'บันทึกแล้ว'; loadContest(j); }).catch(function (e) { $('st-ctmsg').textContent = 'บันทึกไม่ได้: ' + e.message; });
+  });
+  // P13 อารีน่า (DT-164): ปิด / เฉพาะผู้ทดสอบ / เปิดทุกคน
+  function aadmin(body) { return fetch(API + '/v1/admin/arena', body ? { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
+  function showArena(j) { $('st-amode').value = j.mode; $('st-atesters').value = (j.testers || []).join(', '); $('st-anote').textContent = (j.mode === 'off' ? 'ปิดอยู่' : j.mode === 'testers' ? 'เฉพาะผู้ทดสอบ' : 'เปิดทุกคน') + ' · ไฟต์ทั้งหมด ' + j.matches + ' · จบแล้ว ' + j.finished; }
+  function loadArena() { aadmin().then(showArena).catch(function () { $('st-anote').textContent = '—'; }); }
+  $('st-asave').addEventListener('click', function () {
+    var mode = $('st-amode').value;
+    if (mode === 'on' && !confirm('เปิดอารีน่าให้ทุกคน — แก้ privacy + ความยินยอมฉบับใหม่ และ Kelvin ลอง 2 เครื่องแล้วใช่ไหม?')) return;
+    aadmin({ mode: mode, testers: $('st-atesters').value }).then(function (j) { $('st-amsg').textContent = 'บันทึกแล้ว'; showArena(j); }).catch(function (e) { $('st-amsg').textContent = e.message === 'unknown_tester' ? 'ไม่พบรหัสผู้เล่นบางตัว (ใส่ 8 ตัวแรกให้ตรง)' : 'บันทึกไม่ได้: ' + e.message; });
   });
   // P14 ร้านพาร์ตเนอร์ + วันไดโน (DT-140…145)
   var PT = { dig: '⛏️ จุดขุด', rift: '🌀 รอยแยก', center: '🛰️ ศูนย์ไดโนเสาร์' }, plist = [];

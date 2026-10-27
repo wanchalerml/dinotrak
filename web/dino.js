@@ -101,7 +101,7 @@
   }
   function showLogin() {
     loggedIn = false; consentOk = false; $('dt-beta').hidden = true; $('dt-sheet').classList.remove('min'); document.body.classList.remove('dt-sheetmin'); $('dt-player').hidden = true; $('dt-login').hidden = false; msg('');
-    $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
+    $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-arenabtn').hidden = true; if ($('dt-arena').open) $('dt-arena').close(); $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
     DEMO.want = true; demoMarker(); desktopQr(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
@@ -1173,6 +1173,25 @@
   // เพื่อน (DT-60/61) — อ้างถึงกันด้วยรหัสเพื่อนเท่านั้น
   var so = { data: null, trades: [], pick: null };
   function socialMsg(t) { $('dt-socialmsg').textContent = t || ''; }
+  // P13 Arena (arena.js · DT-160…164): ปุ่มขึ้นเฉพาะเมื่อเซิร์ฟเวอร์บอกว่าเปิดให้ผู้เล่นคนนี้ (config arena_mode)
+  var arenaReady = false;
+  function arenaUp() {
+    if (!window.DinoArena || !loggedIn || !consentOk) return;
+    if (!arenaReady) {
+      arenaReady = true;
+      DinoArena.init({
+        api: function (path, body) { return token().then(function (t) { return api(path, t, body); }); },
+        wsBase: API.replace(/^http/, 'ws'),
+        nameOf: function (id) { var sp = rf.species[id]; return sp ? sp.name_th : id; },
+        sprite: function (id) { return ART.sprite(id); },
+        station: function () { var me = gps.last, best = null, bd = 80; if (!me) return null; stn.list.forEach(function (x) { var d = dist(me, x); if (d <= bd) { bd = d; best = x.id; } }); return best; },
+        friends: function () { return token().then(function (t) { return api('/v1/social', t); }).then(function (j) { return (j.friends || []).map(function (f) { return { name: f.name, code: f.code }; }); }); },
+        log: function () { return token().then(function (t) { return api('/v1/dex', t); }).then(function (j) { return Object.keys(j.caught || {}); }); },
+        msg: function (t, e) { $('dt-arenamsg').textContent = t || ''; $('dt-arenamsg').classList.toggle('err', !!e); }
+      });
+    }
+    DinoArena.refresh();
+  }
   function refreshSocial() {
     if (!loggedIn) return Promise.resolve();
     return token().then(function (t) { return Promise.all([api('/v1/social', t), api('/v1/trades', t)]); }).then(function (a) {
@@ -2211,7 +2230,7 @@
     if (!loggedIn || !consentOk) return Promise.resolve();
     return token().then(function (t) { return api('/v1/progress', t); }).then(function (j) {
       pg.p = j; pg.tut = j.tutorial; pg.kids = !!j.kids;
-      renderLevel(j); renderDaily(j.daily); renderInvite(j.invite); coach(); afterLogin(j);
+      renderLevel(j); renderDaily(j.daily); renderInvite(j.invite); coach(); afterLogin(j); arenaUp();
       if (pg.tut >= 1 && gps.watch == null) startGps(); else gpsAuto(); // #dino-first60: ก่อนเข้าสู่ระบบ + ยินยอม ไม่แตะ GPS เลย
       demoClaim(); // เคยเปิด GPS ในเกมแล้ว (เช่น ย้ายมา dinotrak.com / แอปที่ติดตั้ง) = ขอตำแหน่งเลย ไม่ต้องหาปุ่ม
       if (gps.server && pg.tut === 0) tutDone(1); // ตำแหน่งถึงเซิร์ฟเวอร์ก่อนรู้ขั้นสอนเล่น = นับขั้น GPS ตอนนี้ (ไม่งั้นรอรอบส่งตำแหน่งถัดไป)

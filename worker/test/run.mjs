@@ -1766,6 +1766,50 @@ else {
     }
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-164 UI P13 Arena: two phones — the 🏟️ button only for testers · A challenges friend B · B accepts · both pick 3 from the log · moves until one wins · both pages show the same result', async () => {
+    const adm = await adult('user-admin'), A = await ME('user-ui-arena-a'), B = await ME('user-ui-arena-b');
+    await rawPost('/v1/friends/add', A.tok, { code: B.code }); await rawPost('/v1/friends/accept', B.tok, { code: A.code });
+    const TEAM = ['psittacosaurus', 'kinnareemimus', 'siamosaurus'];
+    for (const [k, x] of [A, B].entries()) for (const [i, sp] of TEAM.entries()) await rawPost('/v1/test/captures', x.tok, { species: sp, from: 960 + k * 10 + i, to: 961 + k * 10 + i });
+    const off = await page(sessionOf('user-ui-arena-a'), base); await off.pg.waitForSelector('#dt-socialbtn:not([hidden])', { timeout: BOOT }); await sleep(800);
+    eq(await off.pg.isVisible('#dt-arenabtn'), false, 'closed = no button'); await off.ctx.close();
+    const aId = (await (await get('/v1/me', A.tok)).json()).player.id, bId = (await (await get('/v1/me', B.tok)).json()).player.id;
+    // the admin switch on /stats (Kelvin sets "testers" + the two 8-character ids for #dino-arena-test; the test ids share a prefix so they go in full)
+    const st = await page(sessionOf('user-admin'), base); await st.pg.goto(`${PAGE}/stats.html?api=${encodeURIComponent(base)}`);
+    await st.pg.waitForFunction(() => /ปิดอยู่/.test(document.getElementById('st-anote').textContent), null, { timeout: 15000 });
+    await st.pg.selectOption('#st-amode', 'testers'); await st.pg.fill('#st-atesters', `${aId}, ${bId}`); await st.pg.click('#st-asave');
+    await st.pg.waitForFunction(() => /เฉพาะผู้ทดสอบ/.test(document.getElementById('st-anote').textContent), null, { timeout: 10000 }).catch(async (e) => { throw new Error('stats: ' + await st.pg.textContent('#st-amsg') + ' ' + await st.pg.textContent('#st-anote')); });
+    eq((await (await get('/v1/admin/arena', adm)).json()).testers.length, 2); await st.ctx.close();
+    const pa = await page(sessionOf('user-ui-arena-a'), base), pb = await page(sessionOf('user-ui-arena-b'), base);
+    for (const x of [pa, pb]) await x.pg.waitForSelector('#dt-arenabtn:not([hidden])', { timeout: BOOT });
+    await pa.pg.click('#dt-arenabtn'); await pa.pg.waitForSelector('#dt-arfriends button', { timeout: 15000 });
+    eq(/เหรียญอารีน่า/.test(await pa.pg.textContent('#dt-arinfo')), true, await pa.pg.textContent('#dt-arinfo'));
+    eq(await pa.pg.isDisabled('#dt-arqueue'), true, 'not at a center = no stranger queue');
+    await pa.pg.click('#dt-arfriends button'); await pa.pg.waitForFunction(() => /ส่งคำท้าแล้ว/.test(document.getElementById('dt-arenamsg').textContent), null, { timeout: 10000 });
+    await pb.pg.click('#dt-arenabtn'); await pb.pg.waitForSelector('#dt-arinv button', { timeout: 15000 });
+    await pb.pg.screenshot({ path: `${OUT}/p17-arena-invite.png` });
+    await pb.pg.click('#dt-arinv button');
+    for (const x of [pb, pa]) {
+      await x.pg.waitForSelector('#dt-arlog .dt-arcard', { timeout: 15000 }); eq(await x.pg.locator('#dt-arlog .dt-arcard').count(), 3, 'own log');
+      eq(await x.pg.isDisabled('#dt-arpickgo'), true); for (let i = 0; i < 3; i++) await x.pg.locator('#dt-arlog .dt-arcard').nth(i).click();
+      eq(await x.pg.textContent('#dt-arpicked'), '3/3'); await x.pg.click('#dt-arpickgo');
+    }
+    await pa.pg.waitForSelector('#dt-armoves:not([hidden])', { timeout: 15000 }).catch(async (e) => { throw new Error(e.message.split('\n')[0] + ' · ' + await pa.pg.textContent('#dt-arlogline') + ' · ' + pa.errors.concat(pb.errors).join(' | ')); }); await pa.pg.screenshot({ path: `${OUT}/p17-arena-fight.png` });
+    const t0 = Date.now(); let shot = false;
+    while (!(await pa.pg.isVisible('#dt-arnback') && await pb.pg.isVisible('#dt-arnback'))) {
+      if (Date.now() - t0 > 90000) throw new Error('fight did not end ' + await pa.pg.textContent('#dt-arlogline'));
+      for (const x of [pa, pb]) if (await x.pg.isVisible('#dt-armoves')) { const sp = !(await x.pg.isDisabled('#dt-armv-special')); await x.pg.click(sp ? '#dt-armv-special' : '#dt-armv-diet').catch(() => {}); }
+      if (!shot && /โจมตี/.test(await pa.pg.textContent('#dt-arlogline'))) { shot = true; await pa.pg.screenshot({ path: `${OUT}/p17-arena-turn.png` }); }
+      await sleep(150);
+    }
+    const ea = await pa.pg.textContent('#dt-arlogline'), eb = await pb.pg.textContent('#dt-arlogline');
+    eq([/🏆 ชนะ!/.test(ea), /🏆 ชนะ!/.test(eb)].filter(Boolean).length, 1, 'one winner: ' + ea + ' | ' + eb); eq([/แพ้แล้ว/.test(ea), /แพ้แล้ว/.test(eb)].filter(Boolean).length, 1, 'one loser');
+    eq(/\+50 XP/.test(/🏆/.test(ea) ? ea : eb), true, 'winner reward shown');
+    await pa.pg.screenshot({ path: `${OUT}/p17-arena-end.png` });
+    await pa.pg.click('#dt-arnback'); await pa.pg.waitForSelector('#dt-arhome:not([hidden])');
+    for (const x of [pa, pb]) { eq(x.errors.length, 0, 'page errors ' + x.errors.join(' | ')); await x.ctx.close(); }
+    await rawPost('/v1/admin/arena', adm, { mode: 'off', testers: '' });
+  });
   await t('DT-52 UI numbers page: admin sees the tiles and the days + visitor charts (today hourly / 7 / 30 days) + DT-132 10 rows a page with a page box · anyone else is told no', async () => {
     const a = await page(sessionOf('user-admin'), base);
     await a.pg.waitForSelector('#dt-statslink:not([hidden])', { timeout: BOOT });
