@@ -2513,6 +2513,20 @@ else {
     await pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 }); eq(await pg.evaluate(() => localStorage.getItem('dt_session')), null);
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('Google button only once: sign out → back to the sign-in card shows ONE Google button, however many times (Kelvin 27 ต.ค. screenshot: 3 buttons after logout)', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-gonce'), base);
+    // a fake Google Identity Services script (the real one is blocked in tests)
+    await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{id:{initialize:function(){},renderButton:function(el){el.innerHTML="<div class=fakeg>Sign in with Google</div>";}}}};' }));
+    await pg.reload(); await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
+    for (let i = 0; i < 3; i++) {
+      await pg.evaluate(() => document.getElementById('dt-out').click()); await pg.waitForSelector('#dt-login:not([hidden]) .dt-gbtn', { timeout: 10000 }); await sleep(300);
+      eq(await pg.locator('#dt-login .dt-gbtn').count(), 1, 'one Google button after sign-out #' + (i + 1));
+      await pg.evaluate((s) => { localStorage.setItem('dt_session', s); }, JSON.stringify(sessionOf('user-ui-gonce'))); await pg.reload(); await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
+    }
+    await pg.evaluate(() => { const b = document.getElementById('dt-google'); for (let i = 0; i < 3; i++) window.DTAuth.mount(b, {}); });
+    await sleep(300); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('LINE stickers in the shop: hidden until a set is on sale · the admin previews them with ?stickerpreview=1 (3 sets, links to LINE STORE)', async () => {
     const a = await page(sessionOf('user-ui-shop1'), base);
     await a.pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await a.pg.click('#dt-shopbtn'); await sleep(800);

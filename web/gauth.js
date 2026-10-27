@@ -89,7 +89,7 @@ window.DTAuth = (function () {
       var tapAt = 0, got = false, stuckT = 0;
       // แตะแล้วกลับมาที่หน้าเกมแต่ไม่ได้ token (Android ปิดแท็บเกมระหว่างเปิดหน้า Google / ป๊อปอัปถูกบล็อก) → onStuck ให้หน้าเสนอวิธี redirect
       function check(ms) { clearTimeout(stuckT); stuckT = setTimeout(function () { if (tapAt && !got && !document.hidden && o.onStuck) o.onStuck(); }, ms); }
-      document.addEventListener('visibilitychange', function () { if (tapAt && !got && !document.hidden) check(4000); });
+      document.addEventListener('visibilitychange', function () { if (btn.__gbox === box && tapAt && !got && !document.hidden) check(4000); });
       google.accounts.id.initialize({ client_id: CLIENT_ID, nonce: nonce, ux_mode: 'popup', auto_select: false, itp_support: true,
         callback: function (r) {
           got = true; clearTimeout(stuckT);
@@ -97,7 +97,9 @@ window.DTAuth = (function () {
           exchange(r.credential, nonce).catch(function (e) { if (o.onError) o.onError('เข้าสู่ระบบไม่สำเร็จ (' + (e.code || e.message) + ') ลองใหม่อีกครั้ง'); });
         } });
       google.accounts.id.renderButton(box, { click_listener: function () { tapAt = Date.now(); check(30000); if (o.onTap) o.onTap(); }, type: 'standard', theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with', locale: (document.documentElement.lang || 'th'), width: Math.min(320, (btn.offsetWidth || 280)) });
-      btn.hidden = true; btn.parentNode.insertBefore(box, btn);
+      // ออกจากระบบแล้วกลับมาหน้าเข้าสู่ระบบ = วางใหม่ทับของเดิม (Kelvin 27 ต.ค. ภาพหน้าจอ: ปุ่ม Google ซ้อน 3 ปุ่มหลัง logout)
+      if (btn.__gbox && btn.__gbox.parentNode) btn.__gbox.parentNode.removeChild(btn.__gbox);
+      btn.__gbox = box; btn.hidden = true; btn.parentNode.insertBefore(box, btn);
     }).catch(function (e) { if (o.onFallback) o.onFallback((e && e.message) || 'gis'); /* ปุ่มเดิมยังอยู่ (redirect) */ });
   }
 
