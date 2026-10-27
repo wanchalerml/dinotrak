@@ -129,7 +129,15 @@
   // ลิงก์ไปเปิดใน Chrome/Safari · ชนะโหมดตัวอย่างแล้ว = ใส่ dw=1 ให้ Chrome รู้ว่ามีตัวรอเก็บเข้าสมุด (ที่เก็บของแอปแชทกับ Chrome แยกกัน)
   var APPNAME = /\bLine\//i.test(navigator.userAgent) ? 'line' : /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(navigator.userAgent) ? 'facebook' : /Instagram/i.test(navigator.userAgent) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(navigator.userAgent) ? 'tiktok' : 'other';
   // DT-166: utm/ref stay · iab=<app> says "came out of an in-app browser" (/stats) · no utm_source yet = the app's name
-  function linkOut(demoWon) { var u = new URL(URL0), q = u.searchParams; q.delete('inapp'); q.delete('openExternalBrowser'); if (!q.get('iab')) q.set('iab', APPNAME); if (!q.get('utm_source')) q.set('utm_source', APPNAME); if (demoWon) q.set('dw', '1'); return u; }
+  function linkOut(demoWon) { var u = new URL(URL0), q = u.searchParams; q.delete('inapp'); q.delete('openExternalBrowser'); if (!q.get('iab')) q.set('iab', APPNAME); if (!q.get('utm_source')) q.set('utm_source', APPNAME); if (demoWon || wonDemo()) q.set('dw', '1'); return u; }
+  // #dino-inapp-keep (Kelvin 27 ต.ค. มือถือจริง: ชนะตัวอย่างใน Messenger → เปิด Chrome → ล็อกอินแล้ว "ไม่เข้าสมุด"):
+  // ปุ่ม "เปิด Chrome" บนแถบเหลือง/การ์ดสร้างลิงก์ไว้ก่อนชนะ (ไม่มี dw=1) → ชนะแล้ว (จำไว้ในเครื่อง) = ทุกลิงก์ออกไปมี dw=1 · สร้างลิงก์ใหม่ตอนกด
+  function wonDemo() { try { return !!localStorage.getItem('dino_demo'); } catch (e) { return false; } }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('#dt-iago, #dt-openchrome, #dt-opensafari, #dt-iahchrome, #dt-iahsafari, #dt-keepchrome'), h = a && a.getAttribute('href') || '';
+    if (!/^(intent|googlechromes?|x-safari-https?):/.test(h)) return;
+    a.href = /safari/.test(a.id) ? safariHref(false) : chromeHref(false);
+  }, true);
   function chromeHref(demoWon) {
     var u = linkOut(demoWon), rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:';
     return isIos() ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';

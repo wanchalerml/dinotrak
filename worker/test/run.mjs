@@ -1543,6 +1543,10 @@ else {
     { const t0 = Date.now(); while (!/inapp=1/.test(m.pg.url())) { if (Date.now() - t0 > 30000) throw new Error('no inapp=1: ' + m.pg.url()); await sleep(200); } } // #dino-inapp-blank 2: Messenger never jumps by itself (GO BACK froze the page on a real phone) — game + banner straight away
     await m.pg.waitForSelector('#dt-iabar:not([hidden])', { timeout: BOOT });
     eq(await m.pg.isVisible('#dt-demo'), true, 'the game is there (not a white page)'); eq(/CONTINUE/.test(await m.pg.textContent('#dt-iabarsub')), true, 'tells to tap CONTINUE');
+    // #dino-inapp-keep: won the demo, then the yellow bar's "open Chrome" (built before the win) still carries dw=1 → Chrome puts it in the log
+    const iaHref = () => m.pg.evaluate(() => new Promise((r) => { const a = document.getElementById('dt-iago'); const stop = (e) => { e.preventDefault(); document.removeEventListener('click', stop); r(a.getAttribute('href')); }; document.addEventListener('click', stop); a.click(); }));
+    eq(/dw=1/.test(await iaHref()), false, 'no demo won yet: no dw'); await m.pg.evaluate(() => localStorage.setItem('dino_demo', 'minimocursor'));
+    eq(/dw=1/.test(await iaHref()), true, 'demo won: the banner link carries dw=1');
     await m.pg.screenshot({ path: `${OUT}/p18-inapp-messenger-back.png` }); await m.ctx.close();
     // Chrome after "open in Chrome": the visit says it came out of Facebook
     const c = await page(null, base, { ua: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36', noGeo: true, query: '&track=1&iab=facebook&utm_source=facebook' });
