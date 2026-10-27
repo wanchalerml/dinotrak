@@ -1540,7 +1540,7 @@ else {
     const m = await page(null, base, { viewport: { width: 360, height: 640 }, noGeo: true });
     await m.ctx.addInitScript((u) => { Object.defineProperty(navigator, 'userAgent', { get: () => u }); }, ms);
     await m.pg.goto(`${PAGE}/?api=${encodeURIComponent(base)}&posInterval=0&utm_source=test&utm_campaign=msg`, { waitUntil: 'commit' }).catch(() => {});
-    { const t0 = Date.now(); while (!/inapp=1/.test(m.pg.url())) { if (Date.now() - t0 > 30000) throw new Error('no fallback reload: ' + m.pg.url()); await sleep(200); } } // the intent jump itself aborts (no Chrome here) = "GO BACK"
+    { const t0 = Date.now(); while (!/inapp=1/.test(m.pg.url())) { if (Date.now() - t0 > 30000) throw new Error('no inapp=1: ' + m.pg.url()); await sleep(200); } } // #dino-inapp-blank 2: Messenger never jumps by itself (GO BACK froze the page on a real phone) — game + banner straight away
     await m.pg.waitForSelector('#dt-iabar:not([hidden])', { timeout: BOOT });
     eq(await m.pg.isVisible('#dt-demo'), true, 'the game is there (not a white page)'); eq(/CONTINUE/.test(await m.pg.textContent('#dt-iabarsub')), true, 'tells to tap CONTINUE');
     await m.pg.screenshot({ path: `${OUT}/p18-inapp-messenger-back.png` }); await m.ctx.close();

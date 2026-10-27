@@ -28,6 +28,9 @@
     // #dino-inapp-fix (Kelvin 27 ต.ค. มือถือจริง): TikTok บล็อก intent → ขึ้นหน้า "Open this link in your browser" ทุกครั้ง = ไม่เด้งเองบน TikTok (หน้าเกมใช้อีเมล/คัดลอกลิงก์แทน)
     if (!/Android/i.test(ua) || !(/FBAN|FBAV|FB_IAB|Instagram/i.test(ua) || (/SamsungBrowser/i.test(ua) && q.get('openExternalBrowser')))) return;
     q.set('inapp', '1');
+    // #dino-inapp-blank 2 (Kelvin 27 ต.ค. มือถือจริง 22:30): Messenger Android หลังกด GO BACK หน้าเดิมหยุดทำงานทั้งหน้า (ค้างที่หน้าโหลด ไม่มีทางกลับมาเอง)
+    // → Messenger ไม่เด้งเอง: เข้าเกมเลย + แถบเหลือง "เปิด Chrome" (ผู้ใช้กดเอง → กล่องเตือน → CONTINUE) · ไม่มีวันค้าง
+    if (/FB_IAB\/(MESSENGER|Orca)|MessengerLite|Orca-Android/i.test(ua)) { try { history.replaceState(null, '', u.href); } catch (e) {} return; }
     // Messenger ขึ้นกล่อง "You're leaving our app" → กด GO BACK = หน้าค้างขาว · การ์ดลิงก์ของ Messenger เปิด og:url (ไม่มี ?inapp=1) จึงวนมาที่นี่ทุกครั้ง
     // → ทางสำรอง: ไม่ได้ไป Chrome (หน้ายังเห็นอยู่ ไม่ได้ถูกพับไปเบื้องหลัง) = เกม + แถบเหลือง + อีเมล
     // #dino-inapp-blank (Kelvin 27 ต.ค. มือถือจริง: GO BACK = จอขาว ~10 วิ "คิดว่าค้าง"): ไม่เด้งตอนจอยังว่าง
