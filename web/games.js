@@ -162,7 +162,9 @@ window.DinoGames = (function () {
   var inited = false;
   function init() {
     if (inited || !$('dt-game')) return; inited = true;
-    $('dt-gamestage').addEventListener('pointerdown', function (e) { if (cur && (cur.kind === 'scan' || cur.kind === 'practice') && !cur.done) { e.preventDefault(); cur.tap(); } });
+    // #dino-inapp-tap (Kelvin 27 ต.ค. มือถือจริง: "กดถูกจังหวะแต่ไม่ขึ้นอะไร" — เคยรับแตะเฉพาะรูปไดโนเสาร์ แตะที่ว่างในจอไม่นับ)
+    // → แตะตรงไหนก็ได้ในหน้าต่างเกม (ยกเว้นปุ่ม/ลิงก์) = นับ ตรงกับคำบอก "แตะจอตอนหัวใจเต้น"
+    dlg().addEventListener('pointerdown', function (e) { if (cur && (cur.kind === 'scan' || cur.kind === 'practice') && !cur.done && !(e.target.closest && e.target.closest('button, a, input, select, textarea'))) { e.preventDefault(); cur.tap(); } });
     $('dt-gameclose').addEventListener('click', function () { dlg().close(); });
     dlg().addEventListener('close', function () { if (cur && !cur.done) { stop(); cur.resolve(false); } cur = null; });
     $('dt-gameagain').addEventListener('click', function () { if (again) again(); });
