@@ -22,7 +22,7 @@ function html(file) {
   for (const m of s.matchAll(/\s(?:title|aria-label|placeholder|alt|data-tip)="([^"]*)"/g)) add(m[1], file);
 }
 html('index.html');
-html('privacy.html'); html('terms.html'); // the privacy notice and the terms too (English / Lao for convenience — the Thai text prevails)
+html('privacy.html'); html('terms.html'); html('partner.html'); // + the partner back office (#dino-partner-portal) // the privacy notice and the terms too (English / Lao for convenience — the Thai text prevails)
 
 // 2) page scripts: whole literals, and joins of literals with expressions as templates ("{0} ม.")
 function script(file, text, kind = ts.ScriptKind.JS) {
@@ -50,7 +50,7 @@ function script(file, text, kind = ts.ScriptKind.JS) {
   };
   visit(sf);
 }
-for (const f of ['dino.js', 'avatar.js', 'dino3d.js', 'art.js', 'fx.js', 'games.js', 'ar.js', 'music.js', 'props3d.js', 'world3d.js', 'gauth.js']) script(f, readFileSync(join(site, f), 'utf8'));
+for (const f of ['dino.js', 'avatar.js', 'dino3d.js', 'art.js', 'fx.js', 'games.js', 'ar.js', 'music.js', 'props3d.js', 'world3d.js', 'gauth.js', 'partner.js']) script(f, readFileSync(join(site, f), 'utf8'));
 
 // 3) what the server sends: Thai strings in its code (not comments) and in the migrations' data
 for (const f of readdirSync(join(root, 'src'))) script('src/' + f, readFileSync(join(root, 'src', f), 'utf8'), ts.ScriptKind.TS);

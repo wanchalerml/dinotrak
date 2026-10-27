@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f3a34">
+<title>AaiixZ : DinoTrak · สำหรับร้านพาร์ตเนอร์</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dino.css?v=d5a6cee3">
+<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=85f0bea3"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=5b122742"></script>
+<script src="/i18n.js?v=02b32a81"></script>
+<style>
+  /* #dino-partner-portal (Kelvin 27 ต.ค.): หลังบ้านร้านพาร์ตเนอร์ มือถือก่อน 384×830 · ตัวเลขรวมเท่านั้น */
+  body { overflow: auto; }
+  .pt { max-width: 720px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 32px; }
+  .pt h1 { font-size: 19px; margin: 0 0 2px; } .pt h2 { font-size: 15px; margin: 20px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .tile b { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; } .tile span { font-size: 12px; color: var(--muted); }
+  .cols { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 2px; padding: 6px 30px 0 0; border-bottom: 1px solid #c9cec3; }
+  .cols .grid { position: absolute; left: 0; right: 0; border-top: 1px dashed #e3e6df; pointer-events: none; }
+  .cols .grid span { position: absolute; right: 0; top: -8px; font-size: 11px; color: var(--muted); background: var(--card); padding-left: 4px; }
+  .cols .c { flex: 1; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
+  .cols .c i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
+  .cols .c:hover i, .cols .c.on i { background: #1d4a3b; }
+  .xl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; padding-right: 30px; }
+  .readout { font-size: 13px; color: var(--muted); min-height: 1.3em; margin: 0 0 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
+  .note { font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row input, .row select, textarea { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); }
+  .row input { flex: 1; min-width: 0; letter-spacing: 2px; text-transform: uppercase; }
+  button.sm { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  textarea { width: 100%; min-height: 70px; box-sizing: border-box; }
+  .warn { color: var(--amber); font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="pt">
+  <h1>AaiixZ : DinoTrak · สำหรับร้านพาร์ตเนอร์</h1>
+  <p class="note" id="pt-sub">ยอดผู้เล่นที่มาที่ร้านของคุณ (ตัวเลขรวมเท่านั้น)</p>
+  <p class="dt-msg" id="pt-msg" role="status"></p>
+  <div class="card" id="pt-login" hidden>
+    <p>เข้าสู่ระบบด้วยบัญชี Google ที่ทีมงานเชิญไว้</p>
+    <button class="dt-btn" id="pt-google" type="button">เข้าสู่ระบบด้วย Google</button>
+  </div>
+  <div class="card" id="pt-join" hidden>
+    <p><b>ใส่รหัสเชิญจากทีมงาน</b> (8 ตัว ใช้ได้ครั้งเดียว ภายใน 7 วัน)</p>
+    <div class="row"><input id="pt-code" maxlength="10" autocomplete="off" autocapitalize="characters" placeholder="XXXXXXXX" aria-label="รหัสเชิญ"><button class="sm" id="pt-joingo" type="button">ผูกบัญชีกับร้าน</button></div>
+    <p class="note">บัญชีต้องเป็นผู้ใหญ่ (อายุ 20 ปีขึ้นไป) ที่ยินยอมในเกมแล้ว · ร้านละไม่เกิน 3 บัญชี</p>
+  </div>
+  <div id="pt-body" hidden>
+    <div class="row"><label>ร้านของคุณ <select id="pt-shop"></select></label><button class="sm" id="pt-addshop" type="button">+ ใส่รหัสเชิญร้านอื่น</button></div>
+    <div class="card" id="pt-pack"></div>
+    <div class="tiles" id="pt-tiles"></div>
+    <h2>ผู้เล่นที่ร้าน รายวัน</h2>
+    <div class="card"><p class="readout" id="pt-read">ชี้หรือแตะที่แท่งเพื่อดูตัวเลข</p><div class="cols" id="pt-cols"></div><div class="xl" id="pt-xl"></div></div>
+    <h2>ช่วงเวลาที่คนมา (30 วันล่าสุด · เวลาไทย)</h2>
+    <div class="card"><table id="pt-hours"><thead><tr><th>ชั่วโมง</th><th>คน</th></tr></thead><tbody></tbody></table><p class="note">ชั่วโมงที่มีน้อยกว่า 3 คนแสดง "&lt;3" เพื่อไม่ให้ระบุตัวผู้เล่นได้</p></div>
+    <h2>ที่ตั้งไว้ในเกม</h2>
+    <div class="card" id="pt-setup"></div>
+    <div class="row"><button class="sm" id="pt-csv" type="button">⬇️ ดาวน์โหลด CSV</button><button class="sm" id="pt-ask" type="button">✏️ ขอแก้ไข</button></div>
+    <div class="card" id="pt-askbox" hidden>
+      <p>บอกทีมงานว่าอยากแก้อะไร (ชั่วโมงตัวหายาก/รอยแยกใหญ่ คูปอง ฯลฯ) ทีมงานจะแก้ให้</p>
+      <textarea id="pt-asktext" maxlength="400"></textarea>
+      <div class="row"><button class="sm" id="pt-asksend" type="button">ส่งถึงทีมงาน</button><span class="note" id="pt-askmsg"></span></div>
+    </div>
+    <p class="note" id="pt-note"></p>
+  </div>
+  <p class="note"><a href="/">← หน้าเกม</a> · <a href="/privacy.html">ความเป็นส่วนตัว</a> · <select class="dt-langsel" id="pt-lang" aria-label="ภาษา / Language / ພາສາ" data-noi18n><option value="th">🌐 ไทย</option><option value="en">🌐 English</option><option value="lo">🌐 ລາວ</option></select></p>
+</main>
+<script src="/gauth.js?v=daa58821"></script>
+<script src="/partner.js?v=d709831f"></script>
+</body>
+</html>

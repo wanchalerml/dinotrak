@@ -222,6 +222,12 @@
         cell(tr, p.name); cell(tr, PT[p.tier] || p.tier); cell(tr, p.starts_on + ' → ' + p.ends_on); cell(tr, n(wk) + ' คน-วัน'); cell(tr, p.active ? 'เปิด' : 'ปิด');
         var td = document.createElement('td'), e = document.createElement('button'); e.type = 'button'; e.textContent = 'แก้'; e.addEventListener('click', function () { pfill(p); }); td.appendChild(e);
         var c = document.createElement('button'); c.type = 'button'; c.textContent = 'รายงานสัปดาห์ CSV'; c.addEventListener('click', function () { pcsv(p); }); td.appendChild(c);
+        // #dino-partner-portal (DT-146): รหัสเชิญเจ้าของร้าน (ใช้ครั้งเดียว 7 วัน) + บัญชีที่ผูกแล้ว (ถอนได้) · ร้านเปิดที่ dinotrak.com/partner
+        var iv = document.createElement('button'); iv.type = 'button'; iv.textContent = 'สร้างรหัสเชิญเจ้าของร้าน'; iv.addEventListener('click', function () {
+          padmin({ action: 'invite', id: p.id }).then(function (j) { pmsg('รหัสเชิญร้าน ' + p.name + ': ' + j.code + ' · ใช้ครั้งเดียว หมดอายุ ' + new Date(j.expires_at).toLocaleString('th-TH') + ' · เจ้าของร้านเปิด dinotrak.com/partner แล้วใส่รหัส'); }).catch(function (e) { pmsg('สร้างรหัสไม่ได้: ' + e.message); });
+        }); td.appendChild(iv);
+        (p.users || []).forEach(function (u) { var rv = document.createElement('button'); rv.type = 'button'; rv.textContent = 'ถอนสิทธิ์ ' + u.player; rv.title = 'ผูกเมื่อ ' + u.added_at;
+          rv.addEventListener('click', function () { if (!confirm('ถอนสิทธิ์บัญชี ' + u.player + ' จากร้าน ' + p.name + '?')) return; padmin({ action: 'revoke', id: p.id, player: u.key }).then(function () { loadPartners(); }); }); td.appendChild(rv); });
         tr.appendChild(td); b.appendChild(tr);
       });
       if (!plist.length) { var tr0 = document.createElement('tr'); cell(tr0, 'ยังไม่มีร้าน', true); b.appendChild(tr0); }

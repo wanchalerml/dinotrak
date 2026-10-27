@@ -60,6 +60,7 @@ export interface Env {
   /** P6 (DT-60…66): social — defaults in src/social.ts, src/raid.ts, src/trade.ts; the tests change them */
   TRADE: DurableObjectNamespace;
   RAID: DurableObjectNamespace;
+  ARENA: DurableObjectNamespace;
   EVENT_BOOST?: string;
   STATION_EVERY?: string;
   STATION_CD_MS?: string;

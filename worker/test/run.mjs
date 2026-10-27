@@ -118,7 +118,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
   '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
-  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
 // CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
 const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
 if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
@@ -1018,6 +1018,116 @@ await t('DT-130 #dino-first60: the demo dinosaur goes into the log after consent
   eq(dd && [dd.ends_at === Date.parse('2026-11-07T18:00:00+07:00'), dd.radius_m, dd.rare_mult, dd.rift_mult, dd.active, dd.lat, dd.lng].join(), 'true,1000,3,2,1,13.8163,100.5612', JSON.stringify(dd));
   for (const step of ['demo', 'demowin']) eq((await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'f60' }, body: JSON.stringify({ step }) })).status, 200, step);
 });
+await t('DT-146…148 #dino-partner-portal: an admin invites a shop account (one-time code, 7 days, hash only) → an adult signs in and links (≤ 3 a shop, used/expired/bad codes refused, under 20 refused) · DT-147 shop A cannot see shop B · DT-148 numbers only, an hour with fewer than 3 = "<3" · CSV · revoke', async () => {
+  const adm = await adult('user-admin'), AT = { lat: 16.4410, lng: 102.8360, acc: 5 }, BT = { lat: 16.4500, lng: 102.8500, acc: 5 };
+  const save = async (b) => (await rawPost('/v1/admin/partners', adm, { starts_on: '2026-01-01', ends_on: '2027-12-31', confirm: true, tier: 'dig', ...b })).json();
+  await save({ name: 'Portal Shop A', lat: AT.lat, lng: AT.lng }); await save({ name: 'Portal Shop B', lat: BT.lat, lng: BT.lng });
+  const all = (await (await get('/v1/admin/partners', adm)).json()).partners, A = all.find((p) => p.name === 'Portal Shop A'), B = all.find((p) => p.name === 'Portal Shop B');
+  const owner = await adult('user-portal-owner'), kid = await adult('user-portal-kid', '10_19'), other = await adult('user-portal-b');
+  eq((await rawPost('/v1/admin/partners', owner, { action: 'invite', id: A.id })).status, 403, 'admins only');
+  const inv = async (id) => (await (await rawPost('/v1/admin/partners', adm, { action: 'invite', id })).json()).code;
+  const c1 = await inv(A.id); eq(/^[A-Z2-9]{8}$/.test(c1), true, c1);
+  eq((await get('/v1/partner/mine', owner)).status, 200); eq((await (await get('/v1/partner/mine', owner)).json()).shops.length, 0, 'nothing yet');
+  eq((await rawPost('/v1/partner/join', kid, { code: c1 })).status, 403, 'under 20');
+  eq((await rawPost('/v1/partner/join', owner, { code: 'ZZZZZZZZ' })).status, 404, 'bad code');
+  eq((await (await rawPost('/v1/partner/join', owner, { code: c1.toLowerCase().slice(0, 4) + '-' + c1.slice(4) })).json()).partner_id, A.id, 'linked (case and dash do not matter)');
+  eq((await (await rawPost('/v1/partner/join', other, { code: c1 })).json()).error, 'code_used', 'one use');
+  const c2 = await inv(A.id); await rawPost('/v1/test/invites-expire', adm, { id: A.id });
+  eq((await (await rawPost('/v1/partner/join', other, { code: c2 })).json()).error, 'code_expired');
+  for (const w of ['2', '3']) eq((await rawPost('/v1/partner/join', await adult('user-portal-a' + w), { code: await inv(A.id) })).status, 200, 'account ' + w);
+  eq((await (await rawPost('/v1/partner/join', other, { code: await inv(A.id) })).json()).error, 'shop_full', '≤ 3 a shop');
+  eq((await rawPost('/v1/partner/join', other, { code: await inv(B.id) })).status, 200, 'other is shop B');
+  // footfall: two trackers at A today → daily 2, that hour "<3" (null); B sees nothing of A
+  for (const w of ['x', 'y']) { const tk = await adult('user-portal-walk-' + w); eq((await post('/v1/pos', tk, AT)).status, 200); }
+  await sleep(300);
+  const r = await (await get('/v1/partner/report?id=' + A.id, owner)).json();
+  eq([r.shop.name, r.counts.today, r.daily[r.daily.length - 1].n].join(), 'Portal Shop A,2,2', JSON.stringify(r).slice(0, 300));
+  const h = (Math.floor(Date.now() / 3600_000) + 7) % 24; eq(r.hours[h].n, null, 'fewer than 3 in that hour = "<3"'); eq(r.hours.filter((x) => x.n == null).length, 1, JSON.stringify(r.hours.filter((x) => x.n !== 0)) + ' h=' + h);
+  eq(JSON.stringify(r).includes('user-portal'), false, 'no player ids');
+  eq((await get('/v1/partner/report?id=' + A.id, other)).status, 403, 'shop B cannot see shop A'); eq((await get('/v1/partner/report?id=' + B.id, owner)).status, 403, 'A cannot see B');
+  const csv = await get('/v1/partner/report?csv=1&id=' + A.id, owner); eq(csv.status, 200); const ct = await csv.text(); eq(/<3/.test(ct) && /,2\n/.test(ct), true, ct.slice(0, 200));
+  // a third tracker in the same hour → the real number shows
+  const tz = await adult('user-portal-walk-z'); eq((await post('/v1/pos', tz, AT)).status, 200); await sleep(300);
+  eq((await (await get('/v1/partner/report?id=' + A.id, owner)).json()).hours[h].n, 3, '3 = shown');
+  // the admin sees who is linked (8-character ids) and can remove one
+  const users = (await (await get('/v1/admin/partners', adm)).json()).partners.find((p) => p.id === A.id).users; eq(users.length, 3);
+  const meId = (await (await get('/v1/me', owner)).json()).player.id, mine = users.find((u) => u.key === meId); eq(mine && mine.player, meId.slice(0, 8));
+  eq((await (await rawPost('/v1/admin/partners', adm, { action: 'revoke', id: A.id, player: meId })).json()).removed, 1, 'exactly that account');
+  eq((await get('/v1/partner/report?id=' + A.id, owner)).status, 403, 'removed'); eq((await (await get('/v1/partner/mine', owner)).json()).shops.length, 0);
+});
+await t('DT-160…163 P13 Arena: closed by config (off → testers → on) · DT-161 the engine (habitat circle ×1.3/×0.8, faster first, swap before attacks, guard halves, special needs 3 charges, a fainted one replaced) · DT-162 a friend fight 3 vs 3 over WebSockets, the same result on both sides, a missed pick = the plain attack, XP + Arena coins (no amber) · DT-163 gone over 60 s = lost · strangers only at the same team center, under-10s never', async () => {
+  const adm = await adult('user-admin'), A = await ME('user-arena-a'), B = await ME('user-arena-b');
+  eq((await (await get('/v1/arena', A.tok)).json()).open, false, 'off by default');
+  eq((await (await rawPost('/v1/arena/challenge', A.tok, { code: B.code })).json()).error, 'arena_closed');
+  // DT-161 engine with fixed dice
+  const turn = async (b) => (await rawPost('/v1/test/arena-turn', adm, b)).json();
+  const e1 = await turn({ a: ['siamosaurus', 'psittacosaurus', 'phuwiangosaurus'], b: ['kinnareemimus', 'psittacosaurus', 'phuwiangosaurus'], acts: [{ move: 'normal' }, { move: 'normal' }], r: [0.1, 0.5, 0.5] });
+  const hitA = e1.events.find((x) => x.kind === 'hit' && x.side === 0), hitB = e1.events.find((x) => x.kind === 'hit' && x.side === 1);
+  eq([hitA.elem, hitB.elem].join(), '1.3,0.8', 'waterside beats open fields ' + JSON.stringify(e1.events));
+  const fa = e1.sides[0].team[0], fb = e1.sides[1].team[0]; eq(e1.events.filter((x) => x.kind === 'hit')[0].side, fa.spd >= fb.spd ? 0 : 1, 'faster first');
+  const e2 = await turn({ a: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ swap: 1 }, { move: 'guard' }], r: [0.5, 0.5, 0.5] });
+  eq(e2.events[0].kind, 'swap', 'swap first'); eq(e2.events.some((x) => x.kind === 'hit'), false, 'swap uses the turn, guard does not hit');
+  const g0 = await turn({ a: ['siamotyrannus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ move: 'diet' }, null], r: [0.9, 0.5, 0.5] });
+  const g1 = await turn({ a: ['siamotyrannus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ move: 'diet' }, { move: 'guard' }], r: [0.9, 0.5, 0.5] });
+  const d0 = g0.events.find((x) => x.side === 0 && x.kind === 'hit').dmg, d1 = g1.events.find((x) => x.side === 0 && x.kind === 'hit').dmg; eq(Math.abs(d1 - d0 / 2) <= 1, true, `guard halves ${d0} → ${d1}`);
+  const sp0 = await turn({ a: ['siamotyrannus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ move: 'special' }, { move: 'guard' }], r: [0.5, 0.5, 0.5] });
+  eq(sp0.events.some((x) => x.kind === 'charge_low') && sp0.events.find((x) => x.kind === 'hit').move === 'normal', true, 'no charge = plain attack');
+  const sp3 = await turn({ a: ['siamotyrannus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ move: 'special' }, { move: 'guard' }], r: [0.5, 0.5, 0.5], charge: [3, 0] });
+  eq(sp3.events.find((x) => x.kind === 'hit').move, 'special'); eq(sp3.sides[0].team[0].charge, 0, 'charge spent');
+  const ko = await turn({ a: ['siamotyrannus', 'kinnareemimus', 'siamosaurus'], b: ['psittacosaurus', 'kinnareemimus', 'siamosaurus'], acts: [{ move: 'diet' }, { move: 'normal' }], r: [0.5, 0.5, 0.5], hp: [[], [1]] });
+  eq(ko.events.some((x) => x.kind === 'faint' && x.side === 1) && ko.sides[1].active === 1 && ko.events.some((x) => x.kind === 'in'), true, 'fainted → next one in ' + JSON.stringify(ko.events));
+  // open for testers (admins + the two)
+  eq((await (await rawPost('/v1/admin/arena', A.tok, { mode: 'on' })).json()).error, 'not_admin');
+  const aId = (await (await get('/v1/me', A.tok)).json()).player.id, bId = (await (await get('/v1/me', B.tok)).json()).player.id;
+  eq((await (await rawPost('/v1/admin/arena', adm, { mode: 'testers', testers: `${aId},${bId}` })).json()).mode, 'testers');
+  eq((await (await get('/v1/arena', A.tok)).json()).open, true);
+  eq((await (await rawPost('/v1/arena/challenge', A.tok, { code: B.code })).json()).error, 'not_friends');
+  await rawPost('/v1/friends/add', A.tok, { code: B.code }); await rawPost('/v1/friends/accept', B.tok, { code: A.code });
+  const TEAM = ['psittacosaurus', 'kinnareemimus', 'siamosaurus'];
+  for (const x of [A, B]) for (const [i, sp] of TEAM.entries()) eq((await rawPost('/v1/test/captures', x.tok, { species: sp, from: 900 + i, to: 901 + i })).status, 200); // one log entry each (different rift ids)
+  const fight = async () => {
+    const c = await (await rawPost('/v1/arena/challenge', A.tok, { code: B.code })).json(); eq(c.ok, true, JSON.stringify(c));
+    const home = await (await get('/v1/arena', B.tok)).json(); eq(home.invites[0].id, c.id); eq(home.invites[0].from_name.length > 0, true);
+    const acc = await (await rawPost('/v1/arena/accept', B.tok, { id: c.id })).json(); eq(acc.ok, true, 'accept ' + JSON.stringify(acc));
+    eq((await (await rawPost('/v1/arena/team', A.tok, { id: c.id, species: ['psittacosaurus', 'kinnareemimus', 'siamotyrannus'] })).json()).error, 'not_in_log', 'only your own log');
+    for (const x of [A, B]) { const tj = await (await rawPost('/v1/arena/team', x.tok, { id: c.id, species: TEAM })).json(); eq(tj.ok, true, 'team ' + JSON.stringify(tj)); }
+    return c.id;
+  };
+  const sock = async (x, id, opts = {}) => {
+    const tk = (await (await rawPost('/v1/arena/ticket', x.tok, { id })).json()).ticket, w = new WebSocket(`ws://127.0.0.1:${DEV}/v1/arena/ws?id=${id}&ticket=${tk}`), box = { w, msgs: [], end: null };
+    w.onmessage = (ev) => { const m = JSON.parse(ev.data); box.msgs.push(m); if (m.type === 'end') box.end = m;
+      if (opts.play !== false && m.phase === 'fight' && !m.waiting && m.type !== 'end') { const f = m.sides[m.me].team[m.sides[m.me].active]; w.send(JSON.stringify({ type: 'act', turn: m.turn, move: f.charge >= 3 ? 'special' : 'diet' })); } };
+    await new Promise((res, rej) => { w.onopen = res; w.onerror = rej; }); return box;
+  };
+  // DT-162 a whole fight
+  const id1 = await fight(), sa = await sock(A, id1), sb = await sock(B, id1);
+  const until = async (fn, ms = 60000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timeout'); await sleep(100); } };
+  await until(() => sa.end && sb.end);
+  eq(sa.end.winner, sb.end.winner, 'same result both sides'); eq([aId, bId].includes(sa.end.winner), true); eq(sa.end.why, 'ko');
+  const winBox = sa.end.winner === aId ? sa : sb, loseBox = winBox === sa ? sb : sa;
+  eq([winBox.end.reward.xp, winBox.end.reward.coins_got, loseBox.end.reward.xp, loseBox.end.reward.coins_got].join(), '50,10,15,2', JSON.stringify(winBox.end.reward));
+  eq('gems' in winBox.end.reward, false, 'no amber'); sa.w.close(); sb.w.close();
+  // a missed pick → the plain attack after the turn time
+  const id2 = await fight(), qa = await sock(A, id2), qb = await sock(B, id2, { play: false });
+  await until(() => qa.msgs.some((m) => m.type === 'turn'), 10000);
+  const t1 = qa.msgs.find((m) => m.type === 'turn'); eq(t1.events.filter((e) => e.kind === 'hit').map((e) => e.move).includes('normal'), true, 'B did not pick = plain attack ' + JSON.stringify(t1.events));
+  // DT-163 B gone longer than the reconnect time → A wins
+  qb.w.close(); await until(() => qa.end, 15000); eq([qa.end.winner, qa.end.why].join(), aId + ',gone'); qa.w.close();
+  eq((await (await get('/v1/arena', A.tok)).json()).coins >= 10, true, 'coins kept');
+  // strangers: only at the same team center, both near it · under 10 never
+  await rawPost('/v1/admin/arena', adm, { mode: 'on' });
+  const S1 = await ME('user-arena-s1'), S2 = await ME('user-arena-s2'), K = await ME('user-arena-kid', 'u10');
+  for (const x of [S1, S2]) eq((await post('/v1/pos', x.tok, at(KK))).status, 200);
+  eq((await rawPost('/v1/pos', K.tok, at(KK))).status, 200); // rawPost: post() would agree as 20+ for it
+  const kq = await rawPost('/v1/arena/queue', K.tok, { station: 't:temple' }), kj = await kq.json(); eq(kj.error, 'friends_only', 'under 10 ' + kq.status + ' ' + JSON.stringify(kj));
+  eq((await (await rawPost('/v1/arena/queue', S1.tok, { station: 't:temple' })).json()).waiting, true);
+  const m2 = await (await rawPost('/v1/arena/queue', S2.tok, { station: 't:temple' })).json(); eq(/^s/.test(m2.id), true, JSON.stringify(m2));
+  eq((await (await get('/v1/arena', S1.tok)).json()).active.id, m2.id, 'both in the same fight');
+  const FAR = await ME('user-arena-far'); eq((await post('/v1/pos', FAR.tok, at(BKK))).status, 200);
+  eq((await (await rawPost('/v1/arena/queue', FAR.tok, { station: 't:temple' })).json()).error, 'too_far');
+  await rawPost('/v1/arena/leave', S1.tok, { id: m2.id });
+  await rawPost('/v1/admin/arena', adm, { mode: 'off', testers: '' }); eq((await (await get('/v1/arena', A.tok)).json()).open, false, 'off again');
+});
 await t('DEV mode (admins, Kelvin 26 ต.ค. "ทดสอบเกมแต่ละด่านโดยไม่ต้องออกไปข้างนอก"): a simulated fix jumps anywhere at once (no too-soon / teleport / speed) and counts no walking · the walk pad counts as walking · players cannot use it · real GPS after DEV is not a teleport · restart the tutorial', async () => {
   const p = await adult('user-dev-p'); eq((await rawPost('/v1/pos', p, { ...BKK, dev: true })).status, 403, 'not for players');
   const adm = await adult('user-admin'), LP = { lat: 13.8161, lng: 100.5609, acc: 5 };
@@ -1631,6 +1741,29 @@ else {
     await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
     await pg.click('#dt-shopbtn'); await pg.waitForSelector('#dt-shopitems li', { timeout: 10000 });
     eq(await pg.isVisible('#dt-packwrap'), false, 'packs hidden in the app'); eq(await pg.isVisible('#dt-install'), false, 'no install button in the app');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-149 UI #dino-partner-portal: dinotrak.com/partner on a phone — sign in → invite code → the shop numbers (tiles, daily bars, hours with "<3") · English / Lao show no Thai', async () => {
+    const adm = await adult('user-admin'), AT = { lat: 16.4610, lng: 102.8160, acc: 5 };
+    await rawPost('/v1/admin/partners', adm, { name: 'Web Shop', tier: 'rift', lat: AT.lat, lng: AT.lng, starts_on: '2026-01-01', ends_on: '2027-12-31', confirm: true, rare_from: 17, rare_to: 19, coupon: 'ลด 5%' });
+    const shop = (await (await get('/v1/admin/partners', adm)).json()).partners.find((p) => p.name === 'Web Shop');
+    const code = (await (await rawPost('/v1/admin/partners', adm, { action: 'invite', id: shop.id })).json()).code;
+    const s = sessionOf('user-ui-partner'); await rawPost('/v1/me/consent', s.access_token, { age_band: '20p', version: CONSENT_VER });
+    const tk = await adult('user-ui-partner-walk'); await post('/v1/pos', tk, AT);
+    const { pg, ctx, errors } = await page(s, base, { noConsent: true });
+    await pg.goto(`${PAGE}/partner.html?api=${encodeURIComponent(base)}`);
+    await pg.waitForSelector('#pt-join:not([hidden])', { timeout: 15000 });
+    await pg.fill('#pt-code', code); await pg.click('#pt-joingo');
+    await pg.waitForSelector('#pt-tiles .tile', { timeout: 15000 });
+    eq(await pg.locator('#pt-tiles .tile').count(), 5); eq((await pg.textContent('#pt-hours tbody')).includes('<3'), true, 'one tracker = "<3" ' + await pg.textContent('#pt-hours tbody'));
+    eq(/17:00–19:00/.test(await pg.textContent('#pt-setup')), true, 'rare hours shown');
+    await pg.screenshot({ path: `${OUT}/p16-partner.png`, fullPage: true });
+    for (const lg of ['en', 'lo']) {
+      await pg.goto(`${PAGE}/partner.html?api=${encodeURIComponent(base)}&lang=${lg}`); await pg.waitForSelector('#pt-tiles .tile', { timeout: 15000 }); await sleep(400);
+      const th = await pg.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; let n; while ((n = w.nextNode())) { const p = n.parentElement; if (p && !p.closest('[data-noi18n],select,#pt-shop,#pt-pack b') && /[\u0e01-\u0e3a\u0e40-\u0e5b]/.test(n.textContent) && p.offsetParent !== null) out.push(n.textContent.trim()); } return out; });
+      eq(JSON.stringify(th.filter((x) => !/Web Shop|ลด 5%/.test(x))), '[]', lg + ': no Thai left');
+      if (lg === 'en') await pg.screenshot({ path: `${OUT}/p16-partner-en.png`, fullPage: true });
+    }
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-52 UI numbers page: admin sees the tiles and the days + visitor charts (today hourly / 7 / 30 days) + DT-132 10 rows a page with a page box · anyone else is told no', async () => {

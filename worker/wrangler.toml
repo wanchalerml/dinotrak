@@ -48,6 +48,11 @@ class_name = "Trade"
 name = "RAID"
 class_name = "Raid"
 
+# P13 Arena: one per fight (WebSockets) — DT-160…165
+[[durable_objects.bindings]]
+name = "ARENA"
+class_name = "Arena"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Cell"]
@@ -59,6 +64,10 @@ new_sqlite_classes = ["Player"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Trade", "Raid"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Arena"]
 
 [observability]
 enabled = true

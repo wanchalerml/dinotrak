@@ -91,7 +91,8 @@ export async function partnersAdmin(env: Env, req: Request, url: URL) {
     const list = (await env.DB.prepare('select * from partners order by active desc, ends_on desc, id desc').all<Partner>()).results;
     const days = (await env.DB.prepare('select partner_id, day, n from partner_days where day >= ? order by day').bind(from).all<{ partner_id: number; day: string; n: number }>()).results;
     const prices = Object.fromEntries((await env.DB.prepare("select key, value from config where key like 'partner_price_%'").all<{ key: string; value: string }>()).results.map((r) => [r.key.slice(14), +r.value]));
-    return { partners: list.map((p) => ({ ...p, week: days.filter((d) => d.partner_id === p.id) })), prices_satang: prices, dino_days: (await env.DB.prepare('select * from dino_days order by starts_at desc limit 30').all<DinoDay>()).results };
+    const { portalUsers } = await import('./portal'), users = await portalUsers(env).catch(() => []);
+    return { partners: list.map((p) => ({ ...p, week: days.filter((d) => d.partner_id === p.id), users: users.filter((u) => u.partner_id === p.id).map(({ key, player, added_at }) => ({ key, player, added_at })) })), prices_satang: prices, dino_days: (await env.DB.prepare('select * from dino_days order by starts_at desc limit 30').all<DinoDay>()).results };
   }
   let b: Record<string, unknown>; try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
   const at = new Date(now).toISOString();
@@ -99,6 +100,9 @@ export async function partnersAdmin(env: Env, req: Request, url: URL) {
     for (const t of TIERS) { const v = Math.round(+(b[t] as number) * 100); if (b[t] != null && !(v >= 0 && v <= 100_000_000)) throw new HttpError(400, 'bad_price'); if (b[t] != null) await env.DB.prepare('insert or replace into config (key, value) values (?, ?)').bind('partner_price_' + t, String(v)).run(); }
     return { ok: true };
   }
+  // #dino-partner-portal (DT-146): invite a shop account (one-time code) / remove one
+  if (b.action === 'invite') { const { portalInvite } = await import('./portal'); return portalInvite(env, +(b.id as number)); }
+  if (b.action === 'revoke') { const { portalRevoke } = await import('./portal'); return portalRevoke(env, +(b.id as number), String(b.player ?? '')); }
   if (b.action === 'dinoday') {
     const lat = +(b.lat as number), lng = +(b.lng as number), r = Math.round(+(b.radius_m as number)), s = Date.parse(String(b.starts_at)), e = Date.parse(String(b.ends_at));
     const mult = +(b.rare_mult as number ?? 3), rm = +(b.rift_mult as number ?? 1);

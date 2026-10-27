@@ -2009,7 +2009,7 @@
     var p = gps.last || gps.server; if (!loggedIn || !consentOk || !p || Date.now() - shp.at < 55000) return;
     shp.at = Date.now(); var q = '?lat=' + p.lat.toFixed(5) + '&lng=' + p.lng.toFixed(5);
     token().then(function (t) { return Promise.all([api('/v1/partners' + q, t), api('/v1/dinodays' + q, t)]); }).then(function (r) {
-      shp.list = r[0].partners || []; shp.days = r[1].days || []; drawShops(); drawDays();
+      shp.list = r[0].partners || []; shp.days = r[1].days || []; keepNames(shp.list); drawShops(); drawDays(); // shop names = proper nouns (never word-swapped in English/Lao)
     }).catch(function () { shp.at = 0; });
   }
   setInterval(refreshShops, 15000);

@@ -17,6 +17,8 @@ import { buy, checkout, shop, verify, webhook } from './shop';
 import { adSpend, clientError, heat, isAdmin, seen, stats } from './stats';
 import { visit, visitors } from './visits';
 import { dinoDaysNear, partnerReport, partnersAdmin, partnersNear } from './partners';
+import { portalJoin, portalMine, portalReport } from './portal';
+import { arenaAdmin, arenaAnswer, arenaChallenge, arenaHome, arenaQueue, arenaSocket, arenaTeam, arenaTicket } from './arenaApi';
 import { readAvatar, saveAvatar } from './avatar';
 import { claimClub, claimLeague, club, createClub, joinClub, league, leaveClub, weekOf } from './clubs';
 import { claimMedal, medalsOf, TIERS } from './medals';
@@ -28,6 +30,7 @@ import { acceptFriend, addFriend, chooseTeam, event, joinRaid, myTrades, openGif
 
 export { Cell } from './cell';
 export { Player } from './player';
+export { Arena } from './arena';
 export { Raid } from './raid';
 export { Trade } from './trade';
 
@@ -272,16 +275,44 @@ export default {
         'POST /v1/referral': (u) => claimReferral(env, req, u),
         'POST /v1/tutorial': (u) => tutorial(env, req, u),
         'POST /v1/tutorial/demo': (u) => demoClaim(env, u),
+        'POST /v1/partner/join': (u) => portalJoin(env, req, u), // #dino-partner-portal (DT-146…149)
+        'GET /v1/arena': (u) => arenaHome(env, u), // P13 Arena (DT-160…165) — off unless config arena_mode allows
+        'POST /v1/arena/challenge': (u) => arenaChallenge(env, req, u),
+        'POST /v1/arena/accept': (u) => arenaAnswer(env, req, u, true),
+        'POST /v1/arena/decline': (u) => arenaAnswer(env, req, u, false),
+        'POST /v1/arena/queue': (u) => arenaQueue(env, req, u),
+        'POST /v1/arena/team': (u) => arenaTeam(env, req, u),
+        'POST /v1/arena/ticket': (u) => arenaTicket(env, req, u),
+        'POST /v1/arena/leave': (u) => arenaTicket(env, req, u, true),
+        'GET /v1/partner/mine': (u) => portalMine(env, u),
+        'GET /v1/partner/report': (u) => portalReport(env, url, u),
         'POST /v1/me/source': (u) => setSource(env, req, u),
         'POST /v1/feedback': (u) => feedback(env, req, u),
         'GET /v1/contest': (u) => contest(env, url, u),
       };
       const p8 = P8[`${req.method} ${url.pathname}`];
-      if (p8) { const u = await gameUser(env, req); if (!(await hasConsent(env, u.id))) throw new HttpError(403, 'consent_required'); return out(env, req, await p8(u.id)); }
+      if (p8) {
+        const u = await gameUser(env, req); if (!(await hasConsent(env, u.id))) throw new HttpError(403, 'consent_required');
+        const r = await p8(u.id);
+        if (r instanceof Response) { const h = new Headers(r.headers); for (const [k, v] of Object.entries(cors(env, req))) h.set(k, v); return new Response(r.body, { status: 200, headers: h }); } // CSV
+        return out(env, req, r);
+      }
       if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/xp') { // tests only: jump levels quickly
         const u = await userOf(env, req), b = await req.json<{ n?: number }>();
         const r = await env.PLAYER.get(env.PLAYER.idFromName(u.id)).fetch('https://player/xp', { method: 'POST', body: JSON.stringify({ n: b.n ?? 0 }), headers: { 'x-player': u.id } });
         return out(env, req, await r.json(), r.status);
+      }
+      if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/arena-turn') { // tests only: one Arena turn with fixed dice (DT-161)
+        const { resolve, statsOf } = await import('./arena'), { speciesAll } = await import('./rifts');
+        const b = await req.json<{ a: string[]; b: string[]; acts: [unknown, unknown]; r: number[]; hp?: number[][]; charge?: number[] }>(), all = await speciesAll(env);
+        const team = (ids: string[], k: number) => ids.map((id, i) => { const f = statsOf(all.find((x) => x.id === id)!); if (b.hp?.[k]?.[i] != null) f.hp = b.hp[k][i]; if (i === 0 && b.charge) f.charge = b.charge[k]; return f; });
+        const sides: [any, any] = [{ player: 'a', name: 'a', team: team(b.a, 0), active: 0 }, { player: 'b', name: 'b', team: team(b.b, 1), active: 0 }];
+        const events = resolve(sides, b.acts as never, b.r);
+        return out(env, req, { events, sides });
+      }
+      if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/invites-expire') { // tests only: the shop's open invite codes run out (DT-146)
+        const b = await req.json<{ id: number }>(); await env.DB.prepare('update partner_invites set expires_at = 1 where partner_id = ? and used_at is null').bind(b.id).run();
+        return out(env, req, { ok: true });
       }
       if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/weather') { // tests only: this hour's weather at a point (DT-104)
         const b = await req.json<{ lat: number; lng: number; kind: string; temp: number }>();
@@ -309,6 +340,15 @@ export default {
       }
       // P6 (DT-60…66)
       if (req.method === 'GET' && url.pathname === '/v1/event') return out(env, req, await event(env), 200, 'public, max-age=300');
+      if (req.method === 'GET' && url.pathname === '/v1/arena/ws') { // P13: same rules as the raid socket (our pages only; the one-time ticket says who)
+        const o = req.headers.get('Origin') ?? '';
+        if (o && !(env.ALLOWED_ORIGINS ?? '').split(',').map((x) => x.trim()).includes(o)) throw new HttpError(403, 'bad_origin');
+        return arenaSocket(env, url, req);
+      }
+      if (url.pathname === '/v1/admin/arena' && (req.method === 'GET' || req.method === 'POST')) {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await arenaAdmin(env, req));
+      }
       if (req.method === 'GET' && url.pathname === '/v1/raids/ws') {
         // a WebSocket (no JSON, no CORS headers): only from our pages; the one-time ticket from /v1/raids/join says who it is
         const o = req.headers.get('Origin');

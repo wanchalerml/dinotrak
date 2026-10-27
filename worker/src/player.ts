@@ -4,6 +4,7 @@
 // Only the LAST position is kept (no history — docs/RISKS.md ข้อ 3). The server decides whether a new fix is
 // believable: too soon → too_fast · implied speed over POS_MAX_KMH → teleport (the fix is dropped, the old one stays).
 import { DurableObject } from 'cloudflare:workers';
+import { ARENA } from './arena';
 import { BONES, CRACKS_OK, DIG, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
 import type { Env } from './env';
 import { type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
@@ -109,6 +110,9 @@ export class Player extends DurableObject<Env> {
     if (req.method === 'POST' && path === '/station/checkin') return this.checkin(await req.json<{ station: Trace }>(), player);
     if (req.method === 'POST' && path === '/team') { const b = await req.json<{ team?: string }>(); if (b.team && b.team in TEAMS) await this.ctx.storage.put('team', b.team); return json({ ok: true }); }
     if (req.method === 'POST' && path === '/raid/enter') return this.raidEnter(await req.json<{ raid: RaidInfo; range: number }>());
+    if (req.method === 'POST' && path === '/arena/near') return this.arenaNear(await req.json<{ lat: number; lng: number; range: number }>()); // P13
+    if (req.method === 'POST' && path === '/arena/reward') return this.arenaReward(await req.json<{ match: string; win: boolean }>());
+    if (path === '/arena/wallet') return json(await this.arenaWallet());
     if (req.method === 'POST' && path === '/raid/reward') return this.raidReward(await req.json<{ raid: string; gems: number }>());
     if (req.method === 'POST' && path === '/gift/open') return this.giftOpen();
     if (req.method === 'POST' && path === '/name/next') return this.nameNext();
@@ -285,6 +289,29 @@ export class Player extends DurableObject<Env> {
     else return json({ error: 'no_raid_pass' }, 409);
     await this.ctx.storage.put('rj:' + x.id, x.closes_at);
     return json({ ok: true, entry, raid_pass: inv.raid_pass });
+  }
+  // P13 Arena: standing at the team center (fresh position, not driving) · rewards: XP + Arena coins, 5 rewarded fights a day, once per fight
+  private async arenaNear(b: { lat: number; lng: number; range: number }): Promise<Response> {
+    const now = Date.now(), r = this.rules(), pos = await this.ctx.storage.get<Fix>('pos');
+    if (!pos || now - pos.t > r.fresh) return json({ error: 'stale_position', fresh_ms: r.fresh }, 409);
+    const fast = await this.tooFast(now); if (fast) return fast;
+    const d = metres(pos, b); if (d > b.range) return json({ error: 'too_far', dist_m: Math.round(d), range_m: b.range }, 403);
+    return json({ ok: true });
+  }
+  private async arenaWallet() {
+    const day = bkkDay(Date.now()), used = (await this.ctx.storage.get<{ day: string; n: number }>('ar:day')) ?? { day, n: 0 };
+    return { coins: (await this.ctx.storage.get<number>('ar:coins')) ?? 0, left: Math.max(0, ARENA.rewardsPerDay - (used.day === day ? used.n : 0)) };
+  }
+  private async arenaReward(b: { match: string; win: boolean }): Promise<Response> {
+    const k = 'ar:m:' + b.match; if (await this.ctx.storage.get(k)) return json({ ok: true, again: true });
+    const day = bkkDay(Date.now()), used = (await this.ctx.storage.get<{ day: string; n: number }>('ar:day')) ?? { day, n: 0 };
+    if (used.day !== day) { used.day = day; used.n = 0; }
+    await this.ctx.storage.put(k, 1);
+    if (used.n >= ARENA.rewardsPerDay) return json({ ok: true, capped: true, coins: (await this.ctx.storage.get<number>('ar:coins')) ?? 0 });
+    const g = b.win ? ARENA.win : ARENA.lose, coins = ((await this.ctx.storage.get<number>('ar:coins')) ?? 0) + g.coins;
+    used.n++; await this.ctx.storage.put({ 'ar:day': used, 'ar:coins': coins });
+    const progress = await this.addXp(g.xp);
+    return json({ ok: true, xp: g.xp, coins_got: g.coins, coins, progress });
   }
   private async raidReward(b: { raid: string; gems: number }): Promise<Response> {
     const k = 'rr:' + b.raid;
@@ -741,7 +768,9 @@ export class Player extends DurableObject<Env> {
     if (v.day !== day) { v.day = day; v.ids = []; }
     const fresh = near.filter((p) => !v.ids.includes(p.id)); if (!fresh.length) return;
     v.ids.push(...fresh.map((p) => p.id)); await this.ctx.storage.put('pv', v);
-    await this.env.DB.batch(fresh.map((p) => this.env.DB.prepare('insert into partner_days (partner_id, day, n) values (?, ?, 1) on conflict (partner_id, day) do update set n = n + 1').bind(p.id, day))).catch(() => {});
+    const hr = Math.floor(now / 3600_000 + 7) % 24; // #dino-partner-portal: the hour of the first counted visit (numbers only)
+    await this.env.DB.batch(fresh.flatMap((p) => [this.env.DB.prepare('insert into partner_days (partner_id, day, n) values (?, ?, 1) on conflict (partner_id, day) do update set n = n + 1').bind(p.id, day),
+      this.env.DB.prepare('insert into partner_hours (partner_id, day, hour, n) values (?, ?, ?, 1) on conflict (partner_id, day, hour) do update set n = n + 1').bind(p.id, day, hr)])).catch(() => {});
   }
 
   private async heat(lat: number, lng: number, now: number, player: string) {
