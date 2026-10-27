@@ -92,26 +92,19 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 - **ทำแล้ว:**
   1. แถบบนสุดในแอป (FB/IG/Messenger/TikTok/LINE): "📲 เปิดใน Chrome/Safari เพื่อเก็บความคืบหน้า" · Android = ปุ่ม "เปิด Chrome" (intent) · iPhone = "วิธีเปิด" → ภาพสอน ••• มุมขวาบน → "เปิดในเบราว์เซอร์" + ปุ่ม Safari (`x-safari-https://`) / Chrome (`googlechromes://`) + คัดลอกลิงก์ · LINE = `openExternalBrowser=1` (มีแล้ว) · ลิงก์พก utm เดิม + `iab=<แอป>` (+ `utm_source=<แอป>` ถ้าไม่มี) · Android ยังลองกระโดดไป Chrome เองตอนเปิดหน้า (เหมือนเดิม)
   2. "▶ เล่นเลย" เล่นในแอปได้ครบ ไม่ใช้ Google (ทดสอบ FB Android: เล่น → ชนะ → เก็บเข้าสมุด) · อยู่ในจอแรก 360×560 · แถบไม่บังไดโนเสาร์/แผงล่าง · หลังชนะ: "เปิดใน Chrome เพื่อเก็บเข้าสมุด" (พก dw=1) หรือ "เก็บเข้าสมุด · เข้าสู่ระบบด้วยอีเมล"
-  3. **เข้าสู่ระบบด้วยอีเมล (รหัส 6 หลัก)** — ไม่ใช้ Supabase (ระบบอีเมลในตัวของ Supabase ส่งได้แค่อีเมลทีม ต้องตั้ง SMTP เองอยู่ดี) → เซิร์ฟเวอร์เกมส่งเองผ่าน **Resend** · อีเมลเดียวกับ Google = ผู้เล่นคนเดิม (ล็อกอิน Google จำค่าแฮชอีเมลตั้งแต่รอบนี้ · ⚠️ ผู้เล่น Google เดิมต้องกดเข้าด้วย Google อีก 1 ครั้งก่อน อีเมลถึงจะพาไปคนเดิม — เราไม่เคยเก็บอีเมล จึงย้อนเติมไม่ได้) · ไม่เก็บอีเมล · ยินยอม/อายุ/โหมดเด็กถามหลังเข้าเหมือน Google · โผล่เฉพาะในแอป หรือเมื่อปุ่ม Google โหลดไม่ได้ · **ตอนนี้ปิดอยู่จนกว่า Kelvin ใส่กุญแจ Resend (Cowork `#dino-email-key` ด้านล่าง)** — ระหว่างนี้ในแอปมีแค่ "เปิดใน Chrome/Safari"
+  3. **เข้าสู่ระบบด้วยอีเมล (รหัส 6 หลัก)** — ไม่ใช้ Supabase (ระบบอีเมลในตัวของ Supabase ส่งได้แค่อีเมลทีม ต้องตั้ง SMTP เองอยู่ดี) → เซิร์ฟเวอร์เกมส่งเองผ่าน **Resend** · อีเมลเดียวกับ Google = ผู้เล่นคนเดิม (ล็อกอิน Google จำค่าแฮชอีเมลตั้งแต่รอบนี้ · ⚠️ ผู้เล่น Google เดิมต้องกดเข้าด้วย Google อีก 1 ครั้งก่อน อีเมลถึงจะพาไปคนเดิม — เราไม่เคยเก็บอีเมล จึงย้อนเติมไม่ได้) · ไม่เก็บอีเมล · ยินยอม/อายุ/โหมดเด็กถามหลังเข้าเหมือน Google · โผล่เฉพาะในแอป หรือเมื่อปุ่ม Google โหลดไม่ได้ · **✅ เปิดแล้ว 27 ต.ค. 2569 (`#dino-email-key` เสร็จ ดูด้านล่าง)** — `/v1/auth/methods` ตอบ `email: true`
   4. error ที่แอปฉีดเอง (`_META`, `IABInnerFrame`, `messageHandlers`, …) ถูกกันไว้ใน `<head>` ไม่รายงาน ไม่กระทบเกม (นับไว้ใน `window.__dtNoise`)
   5. /stats → ตาราง "เปิดจาก (เบราว์เซอร์ในแอป)" แยกแอป + ระบบ: เล่นตัวอย่าง · ชนะ · แตะเปิดเบราว์เซอร์ · ขอรหัสอีเมล · เข้าสู่ระบบ · ยินยอม + แถว "→ ออกมาเบราว์เซอร์" · ผลเข้าสู่ระบบแยก "อีเมล (รหัส 6 หลัก)"
 - migration **0030** (`email_codes`, `email_sends`, `visits.from_app`, config `email_login`) · privacy เพิ่มแถวอีเมล + Resend (ไม่เปลี่ยนเลขฉบับยินยอม) · workflow ใส่ `RESEND_API_KEY` จาก GitHub secret `DINO_RESEND_API_KEY`
 - เทสต์: DT-166 (รหัสอีเมล: คนเดิมกับ Google, ผิด/ใช้ซ้ำ/ผิด 5 ครั้ง/นาทีละครั้ง, ยินยอม u10) · DT-166 UI (UA FB/IG/TikTok Android+iPhone, LINE Android · FB Android เล่น→อีเมล→ยินยอม→อยู่ในสมุด · /stats)
 - **ยังไม่ได้ลองบนมือถือจริงทุกข้อ** (ทดสอบแค่ Chromium + user agent) · ปุ่ม Safari `x-safari-https://` ได้เฉพาะ iOS บางรุ่น · TikTok/IG บน iPhone ปุ่ม ••• อาจอยู่ตำแหน่งต่างกัน
 
-### คำสั่ง Cowork `#dino-email-key` — เปิดเข้าสู่ระบบด้วยอีเมล (Kelvin · Chrome · ทำครั้งเดียว)
-```
-งาน: สมัคร Resend (ส่งอีเมลรหัสเข้าเกม DinoTrak) แล้วใส่กุญแจเป็น GitHub secret
-กติกา: Kelvin ล็อกอิน/ยืนยันอีเมลเอง · ห้ามพิมพ์รหัสผ่าน/2FA แทน · แผนฟรีพอ (3,000 ฉบับ/เดือน, 100/วัน) ห้ามเลือกแผนเสียเงินโดยไม่ถาม Kelvin · ถ้าต้องกรอกบริษัท ใช้ HASHBX GLOBAL COMPANY LIMITED · ห้ามวางกุญแจในแชท/เอกสาร
-1. เปิด https://resend.com → Sign up (Kelvin ใช้อีเมลของตัวเอง) → ภาพหน้าจอหน้า Dashboard
-2. Domains → Add Domain → dinotrak.com (Region ใกล้สุดที่มีให้เลือก) → จะได้ระเบียน DNS (MX/TXT/CNAME สำหรับ SPF/DKIM) → ภาพหน้าจอ
-3. แท็บใหม่: https://dash.cloudflare.com → dinotrak.com → DNS → Records → เพิ่มทุกระเบียนตามที่ Resend บอก (ชื่อ/ชนิด/ค่า ตรงตัว, Proxy = DNS only) → ภาพหน้าจอ
-4. กลับ Resend → Verify DNS Records → รอจนขึ้น Verified (อาจ 5–30 นาที) → ภาพหน้าจอ
-5. Resend → API Keys → Create API Key → ชื่อ "dinotrak-login" · Permission: Sending access · Domain: dinotrak.com → คัดลอกกุญแจ (ขึ้นครั้งเดียว)
-6. https://github.com/wanchalerml/dinotrak/settings/secrets/actions → New repository secret → Name: DINO_RESEND_API_KEY · Secret: วางกุญแจ → Add secret
-7. https://github.com/wanchalerml/dinotrak/actions/workflows/api.yml → Run workflow → deploy = true → รอเขียว → ภาพหน้าจอขั้น "Email key (when set)" ที่ขึ้น "RESEND_API_KEY set"
-รายงานกลับ: #dino-email-key เสร็จ + ภาพหน้าจอข้อ 4 และ 7 (ห้ามมีกุญแจในภาพ)
-```
+### ✅ `#dino-email-key` เสร็จ 27 ต.ค. 2569 (แชท Cowork · Kelvin วางกุญแจเอง)
+- Resend: บัญชีเดิมของ Kelvin (wanchalerml7, ใช้ส่งเมล Bisedd อยู่แล้ว) · แผนฟรี $0 (3,000 ฉบับ/เดือน) · โดเมน **dinotrak.com = Verified** · Region Tokyo (ap-northeast-1) · ผู้ส่ง `login@dinotrak.com`
+- Cloudflare dinotrak.com เพิ่ม 4 ระเบียน (DNS only): TXT `resend._domainkey` (DKIM) · CNAME `rsend` → rsend-apne1.forge.rmta.net · CNAME `send` → send.forge.rmta.net · TXT `_dmarc` = `v=DMARC1; p=none;` · **ไม่ได้ใส่ MX** (รับเมลไม่ได้ ตั้งใจ — ใช้แค่ส่ง)
+- กุญแจ `dinotrak-login` (Sending access, เฉพาะ dinotrak.com) → GitHub secret `DINO_RESEND_API_KEY` → `api.yml` run 40510651837 (#39) เขียว 21m47s · ขั้น "Email key (when set)" = `RESEND_API_KEY set`
+- ทดสอบส่งจริง: `POST /v1/auth/email/start` ไป wanchalerml7@gmail.com → `sent: true` → ถึงใน **กล่องหลัก (Primary) + Important** ภายในไม่กี่วินาที ไม่ตกสแปม · ยังไม่ได้ใส่รหัสล็อกอินจริง (ข้อ 7 ของ `#dino-inapp-test` ยังค้าง)
+- วิธีที่ใช้ได้: Resend หน้า Add domain ตัดค่า DKIM ในตาราง (`[…]`) → อ่านค่าเต็มจาก `fetch('/api/trpc/domains.getById?batch=1&input=…')` ในหน้า resend.com · ช่อง Domain ตอนสร้างกุญแจขึ้นเฉพาะโดเมนที่ Verified แล้ว · บนเบราว์เซอร์คอมปกติปุ่มอีเมลซ่อน (ตามออกแบบ: โผล่เฉพาะในแอป/Google ล้ม)
 
 ### คำสั่ง Cowork `#dino-inapp-test` — ลองเปิดลิงก์จากแอปจริง (Kelvin ทำบนมือถือ · Cowork จดผล)
 ```
