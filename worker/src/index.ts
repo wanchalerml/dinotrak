@@ -14,7 +14,7 @@ import { emailStart, emailVerify, methods } from './emailLogin';
 import { betaAdmin, betaJoin, betaOk, betaStatus, betaWipe, forgetBeta } from './beta';
 import { type Env, HttpError } from './env';
 import { speciesAll } from './rifts';
-import { buy, checkout, shop, verify, webhook } from './shop';
+import { buy, checkout, shop, stickersAdmin, verify, webhook } from './shop';
 import { adSpend, clientError, heat, isAdmin, seen, stats } from './stats';
 import { visit, visitors } from './visits';
 import { dinoDaysNear, partnerReport, partnersAdmin, partnersNear } from './partners';
@@ -35,7 +35,7 @@ export { Arena } from './arena';
 export { Raid } from './raid';
 export { Trade } from './trade';
 
-const VERSION = 'p15'; // p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
+const VERSION = 'p16'; // p16 LINE stickers button (dino-line-store) · p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
 const CONSENT_VER = '2026-10-26'; // 2026-10-26: AR camera (stays on the phone), visitor counting without cookies, pioneer medal · // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
 
 function cors(env: Env, req: Request): Record<string, string> {
@@ -348,6 +348,10 @@ export default {
         const o = req.headers.get('Origin') ?? '';
         if (o && !(env.ALLOWED_ORIGINS ?? '').split(',').map((x) => x.trim()).includes(o)) throw new HttpError(403, 'bad_origin');
         return arenaSocket(env, url, req);
+      }
+      if (url.pathname === '/v1/admin/stickers' && (req.method === 'GET' || req.method === 'POST')) {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await stickersAdmin(env, req));
       }
       if (url.pathname === '/v1/admin/arena' && (req.method === 'GET' || req.method === 'POST')) {
         const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');

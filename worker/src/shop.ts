@@ -183,7 +183,27 @@ export async function shop(env: Env, player: string, req: Request) {
   const band = p?.age_band ?? null;
   return { open, country_ok: countryOk, packs: ps, items: its.map(({ grants, ...i }) => ({ ...i, grants: JSON.parse(grants) })), ...g,
     age_band: band, can_buy: band !== 'u10' && !!band, guardian_needed: band === '10_19',
-    minor_daily_cap_satang: +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000) };
+    minor_daily_cap_satang: +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000), stickers_on: (await cfg(env, 'stickers_on')) === '1' };
+}
+
+// #dino-line-store (Kelvin 28 ต.ค. 00:52): สติกเกอร์ LINE 3 ชุดเปิดขายแล้ว — ในเกมแค่พาไปร้าน LINE (ไม่ขาย ไม่ใช้อำพัน)
+// เปิดปุ่มด้วย config stickers_on · เปิดได้เฉพาะเมื่อหน้าร้าน LINE STORE ขึ้นจริงทั้ง 3 ชุด (เพิ่งเปิดขาย LINE ยังขึ้น "ไม่พบรายการ" ได้สักพัก) · force = เปิดเลย
+export const STICKER_IDS = [37527101, 37527901, 37527920];
+const storeUrl = (id: number) => `${'https://store.line.me'}/stickershop/product/${id}/th`;
+export async function stickersAdmin(env: Env, req: Request) {
+  const check = async () => Promise.all(STICKER_IDS.map(async (id) => {
+    const r = await fetch(env.LINE_STORE_URL ? `${env.LINE_STORE_URL}/${id}` : storeUrl(id), { headers: { 'User-Agent': 'Mozilla/5.0 DinoTrak-check' }, redirect: 'follow' }).catch(() => null);
+    return { id, status: r ? r.status : 0 };
+  }));
+  if (req.method === 'POST') {
+    const b = await req.json<{ on?: boolean; force?: boolean }>().catch(() => ({} as { on?: boolean; force?: boolean }));
+    if (b.on) {
+      const st = await check();
+      if (!b.force && st.some((x) => x.status !== 200)) return { ok: false, error: 'store_not_ready', on: (await cfg(env, 'stickers_on')) === '1', store: st };
+    }
+    await env.DB.prepare("insert or replace into config (key, value) values ('stickers_on', ?)").bind(b.on ? '1' : '0').run();
+  }
+  return { ok: true, on: (await cfg(env, 'stickers_on')) === '1', store: req.method === 'GET' && new URL(req.url).searchParams.get('check') ? await check() : undefined };
 }
 
 export async function buy(env: Env, req: Request, player: string) {

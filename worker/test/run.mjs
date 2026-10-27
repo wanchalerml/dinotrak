@@ -40,10 +40,13 @@ const calls = { jwks: 0, user: 0 };
 const stripeSessions = new Map(); let stripeN = 0;
 const WHSEC = 'whsec_test_dino';
 const mails = []; // DT-166 emails the fake Resend got
+const lineStoreUp = new Set(); // #dino-line-store: sticker sets whose fake LINE STORE page is up
 const codeFor = (to) => { const m = [...mails].reverse().find((x) => x.to[0] === to); return m && /(\d{6})/.exec(m.subject)[1]; };
 
 const mock = createServer((req, res) => {
   const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  // #dino-line-store: fake LINE STORE product pages (404 until a test says they are up)
+  const ls = /^\/linestore\/(\d+)$/.exec(req.url); if (ls) { res.writeHead(lineStoreUp.has(+ls[1]) ? 200 : 404, { 'Content-Type': 'text/html' }); return res.end('<title>LINE STORE</title>'); }
   // DT-166: fake Resend — keeps each email so a test can read the code
   if (req.method === 'POST' && req.url === '/resend/emails') {
     let raw = ''; req.on('data', (d) => { raw += d; }); req.on('end', () => {
@@ -128,7 +131,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
   '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
-  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `LINE_STORE_URL:http://127.0.0.1:${MOCK}/linestore`, '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
 // CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
 const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
 if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
@@ -2547,17 +2550,31 @@ else {
     await sleep(300); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('LINE stickers in the shop: hidden until a set is on sale · the admin previews them with ?stickerpreview=1 (3 sets, links to LINE STORE)', async () => {
+  await t('#dino-line-store LINE stickers in the shop: hidden until the admin opens them · opening waits for the LINE STORE pages (404 = not yet, force = anyway) · links line.me/S/sticker/<ID> (LINE app on phones) + all-sets page · hidden in the Android app (data-noapp) · ?stickerpreview=1 for the admin', async () => {
+    const adm = sessionOf('user-admin').access_token, ka = (b) => rawPost('/v1/admin/stickers', adm, b).then((r) => r.json());
+    await ka({ on: false }); // live is on (migration 0031) — start from off here
     const a = await page(sessionOf('user-ui-shop1'), base);
     await a.pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await a.pg.click('#dt-shopbtn'); await sleep(800);
-    eq(await a.pg.isVisible('#dt-stickers'), false, 'nothing on sale yet = hidden'); await a.ctx.close();
-    const { pg, ctx, errors } = await page(sessionOf('user-admin'), base, { query: '&stickerpreview=1' });
+    eq(await a.pg.isVisible('#dt-stickers'), false, 'off = hidden'); await a.ctx.close();
+    eq((await rawPost('/v1/admin/stickers', sessionOf('user-ui-shop1').access_token, { on: true })).status, 403, 'admins only');
+    const no = await ka({ on: true }); eq([no.error, no.on, no.store.map((x) => x.status).join()].join('|'), 'store_not_ready|false|404,404,404', 'the LINE STORE pages are not up yet');
+    lineStoreUp.add(37527101); lineStoreUp.add(37527901); lineStoreUp.add(37527920);
+    eq((await ka({ on: true })).on, true, 'pages up → on');
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-shop2'), base);
     await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await pg.click('#dt-shopbtn');
     await pg.waitForSelector('#dt-stickers:not([hidden])', { timeout: 15000 });
     eq(await pg.locator('#dt-stickerlist a[data-sticker]').count(), 3);
-    eq(await pg.getAttribute('#dt-stickerlist a[data-sticker="48581540"]', 'href'), 'https://store.line.me/stickershop/product/48581540/th');
-    await pg.screenshot({ path: `${OUT}/p10-stickers.png` });
+    eq(await pg.getAttribute('#dt-stickerlist a[data-sticker="37527101"]', 'href'), 'https://line.me/S/sticker/37527101');
+    eq(await pg.getAttribute('#dt-stickerall', 'href'), 'https://line.me/S/shop/sticker/author/6775207'); eq(await pg.isHidden('#dt-stickerall'), true, 'all-sets page hidden until LINE shows it (404 on 28 ต.ค.)');
+    eq(await pg.getAttribute('#dt-stickers', 'data-noapp'), '', 'hidden in the Play app');
+    await pg.locator('#dt-stickers').scrollIntoViewIfNeeded(); await sleep(300); await pg.locator('#dt-stickers').screenshot({ path: `${OUT}/p10-stickers.png` });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    eq((await ka({ on: false })).on, false); lineStoreUp.clear();
+    eq((await ka({ on: true, force: true })).on, true, 'force'); await ka({ on: false });
+    // back on at the end (as live)
+    const p = await page(sessionOf('user-admin'), base, { query: '&stickerpreview=1' }); // the admin preview while off
+    await p.pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await p.pg.click('#dt-shopbtn'); await p.pg.waitForSelector('#dt-stickers:not([hidden])', { timeout: 15000 }); await p.ctx.close();
+    await ka({ on: true, force: true }); // as live
   });
   await t('DT-100/102 UI privacy notice + terms in English / Lao: the note "Thai prevails" shows, no Thai left (Thai mode: no note)', async () => {
     const ctx = await browser.newContext({ viewport: { width: 384, height: 830 } }), pg = await ctx.newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));

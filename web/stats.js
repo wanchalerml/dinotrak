@@ -67,7 +67,7 @@
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
     pager('st-usage', 10);
     $('st-body').hidden = false;
-    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest(); loadArena();
+    loadFeedback(); loadBeta(); loadHeat(); loadVisitors(); loadPartners(); loadContest(); loadArena(); loadStickers();
   }
   // Kelvin 27 ต.ค. "แสดง 10 รายการ และสามารถกรอกเลขหน้าได้": ตารางยาวแบ่งหน้า (แถวอยู่ครบ ซ่อนที่ไม่ใช่หน้านี้) · ‹ › + ช่องกรอกเลขหน้า
   function pager(id, size) {
@@ -210,6 +210,18 @@
     if (on && !confirm('เปิดตาราง + กติกาให้ผู้เล่นทุกคนเห็น — Kelvin อนุมัติข้อความกติกาแล้วใช่ไหม?')) return;
     cadmin({ on: on, start: bkk($('st-ctfrom').value), end: bkk($('st-ctto').value) }).then(function (j) { $('st-ctmsg').textContent = 'บันทึกแล้ว'; loadContest(j); }).catch(function (e) { $('st-ctmsg').textContent = 'บันทึกไม่ได้: ' + e.message; });
   });
+  // #dino-line-store: ปุ่มสติกเกอร์ LINE ในร้านค้าเกม (เปิดได้เมื่อหน้า LINE STORE ขึ้นจริง)
+  function kadmin(body, q) { return fetch(API + '/v1/admin/stickers' + (q || ''), body ? { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
+  function kshow(j) {
+    $('st-knote').textContent = j.on ? 'เปิดอยู่ (ผู้เล่นเห็นปุ่ม)' : 'ปิดอยู่';
+    var st = (j.store || []).map(function (x) { return x.id + ': ' + (x.status === 200 ? 'ขึ้นแล้ว ✅' : x.status === 404 ? 'ยังไม่พบ ⏳' : 'HTTP ' + x.status); }).join(' · ');
+    $('st-kmsg').textContent = j.error === 'store_not_ready' ? 'ยังไม่เปิด: หน้าร้านยังไม่ขึ้นครบ · ' + st : st;
+  }
+  function loadStickers() { kadmin(null).then(kshow).catch(function () { $('st-knote').textContent = '—'; }); }
+  $('st-kcheck').addEventListener('click', function () { $('st-kmsg').textContent = 'กำลังตรวจ…'; kadmin(null, '?check=1').then(kshow).catch(function (e) { $('st-kmsg').textContent = e.message; }); });
+  $('st-kon').addEventListener('click', function () { $('st-kmsg').textContent = 'กำลังตรวจหน้าร้าน…'; kadmin({ on: true }).then(kshow).catch(function (e) { $('st-kmsg').textContent = e.message; }); });
+  $('st-kforce').addEventListener('click', function () { if (!confirm('เปิดปุ่มเลยโดยไม่รอหน้า LINE STORE? (ถ้าร้านยังไม่ขึ้น ผู้เล่นจะเจอ "ไม่พบรายการ")')) return; kadmin({ on: true, force: true }).then(kshow).catch(function (e) { $('st-kmsg').textContent = e.message; }); });
+  $('st-koff').addEventListener('click', function () { kadmin({ on: false }).then(kshow).catch(function (e) { $('st-kmsg').textContent = e.message; }); });
   // P13 อารีน่า (DT-164): ปิด / เฉพาะผู้ทดสอบ / เปิดทุกคน
   function aadmin(body) { return fetch(API + '/v1/admin/arena', body ? { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
   function showArena(j) { $('st-amode').value = j.mode; $('st-atesters').value = (j.testers || []).join(', '); $('st-anote').textContent = (j.mode === 'off' ? 'ปิดอยู่' : j.mode === 'testers' ? 'เฉพาะผู้ทดสอบ' : 'เปิดทุกคน') + ' · ไฟต์ทั้งหมด ' + j.matches + ' · จบแล้ว ' + j.finished; }

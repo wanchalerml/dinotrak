@@ -226,7 +226,7 @@
       // DT-40: ยังไม่ยินยอม = ไม่ส่งตำแหน่ง ถามช่วงอายุ + ความยินยอมก่อน
       CONSENT_VER = j.consent && j.consent.version; consentOk = !(j.consent && j.consent.needed);
       if (!consentOk) openConsent(); else { refreshMissions(); refreshProgress(); }
-      $('dt-statslink').hidden = !j.admin; $('dt-devbtn').hidden = !j.admin; if (!j.admin && dv.on) devOff(); renderStickers(!!j.admin); installBtn(); setSheet(sheetMin);
+      $('dt-statslink').hidden = !j.admin; $('dt-devbtn').hidden = !j.admin; if (!j.admin && dv.on) devOff(); renderStickers(!!j.admin, null); installBtn(); setSheet(sheetMin);
       $('dt-dexbtn').hidden = false; $('dt-arbtn').hidden = !(window.DinoAR && window.DinoWorld); $('dt-bagbtn').hidden = false; $('dt-shopbtn').hidden = false; $('dt-socialbtn').hidden = false; refreshSocial(); loadEvent(); refreshStations(true); refreshShop(true); paidBack(session.access_token); $('dt-near').hidden = !!rf.sel; $('dt-traces').hidden = !!rf.sel; refreshRifts(true); refreshTraces(true); refreshBag();
       if (j.pos && !gps.last) { gps.server = j.pos; if (map) map.jumpTo({ center: [j.pos.lng, j.pos.lat], zoom: 15 }); }
       if (gps.last) sendPos(gps.last, true);
@@ -1132,24 +1132,26 @@
     }).catch(function (e) { $('dt-delmsg').textContent = calmErr(e); $('dt-delok').disabled = false; });
   });
 
-  // ── สติกเกอร์ LINE (Kelvin 24 ต.ค. "เพิ่มปุ่มขาย sticker LINE" ผ่านแชทเก็บแนวภาพ · docs/stickers/README.md) ──
-  // ลิงก์ไปหน้า LINE STORE ไม่ได้ขายในเกม · ชุดที่ยังไม่เปิดขาย (on: false) ไม่โชว์ — เปิดขายแล้วตรวจลิงก์จริงก่อนเปลี่ยนเป็น true
-  // · แอดมินดูตัวอย่างได้ด้วย ?stickerpreview=1 · ในแอป Play ซ่อน (data-noapp: ไม่ชวนไปซื้อของดิจิทัลนอกแอป)
+  // ── สติกเกอร์ LINE (Kelvin 24 ต.ค. "เพิ่มปุ่มขาย sticker LINE" · #dino-line-store 28 ต.ค. เปิดขายแล้ว 3 ชุด · docs/stickers/README.md) ──
+  // ไม่ได้ขายในเกม แค่พาไปร้าน LINE: line.me/S/sticker/<ID> (มือถือเปิดแอป LINE ตรง · คอมเปิด LINE STORE) · โชว์เมื่อเซิร์ฟเวอร์บอก stickers_on
+  // (แอดมินเปิดใน /stats — เปิดได้เมื่อหน้าร้านขึ้นจริง) · แอดมินดูตัวอย่างได้ด้วย ?stickerpreview=1 · ในแอป Play ซ่อน (data-noapp: ไม่ชวนไปซื้อของดิจิทัลนอกแอป)
   var STICKERS = [
-    { id: 48581540, img: '/img/stickers/set1.png', th: 'ไดโนแทร็ก ลูกไดโนตัวจิ๋ว', on: false },
-    { id: 48586694, img: '/img/stickers/set2.png', th: 'ไดโนแทร็ก ลูกไดโนตัวจิ๋ว 2', on: false },
-    { id: 48587065, img: '/img/stickers/set3.png', th: 'ไดโนแทร็ก ลูกไดโนตัวจิ๋ว 3', on: false }
-  ];
-  function renderStickers(admin) {
-    var preview = admin && /[?&]stickerpreview=1/.test(location.search), list = STICKERS.filter(function (x) { return x.on || preview; });
-    $('dt-stickers').hidden = !list.length; var ol = $('dt-stickerlist'); ol.textContent = '';
-    var en = window.DT_I18N && DT_I18N.lang === 'en';
-    list.forEach(function (x) {
+    { id: 37527101, img: '/img/stickers/set1.png', name: 'DinoTrak Baby Dinos' },
+    { id: 37527901, img: '/img/stickers/set2.png', name: 'DinoTrak Baby Dinos 2' },
+    { id: 37527920, img: '/img/stickers/set3.png', name: 'DinoTrak Baby Dinos 3' }
+  ], STICKER_AUTHOR = 'https://line.me/S/shop/sticker/author/6775207', stk = { admin: false, on: false };
+  function renderStickers(admin, on) {
+    if (admin != null) stk.admin = admin; if (on != null) stk.on = !!on;
+    var preview = stk.admin && /[?&]stickerpreview=1/.test(location.search), show = stk.on || preview;
+    $('dt-stickers').hidden = !show; var ol = $('dt-stickerlist'); ol.textContent = ''; if (!show) return;
+    STICKERS.forEach(function (x) {
       var li = el('li'), info = li.appendChild(el('div', 'dt-stk')), im = info.appendChild(document.createElement('img'));
-      im.src = x.img; im.alt = ''; im.width = 56; im.height = 56; info.appendChild(el('b', '', x.th + (x.on ? '' : ' (ตัวอย่าง ยังไม่เปิดขาย)')));
-      var a = li.appendChild(el('a', 'dt-chipbtn', 'เปิดใน LINE STORE')); a.href = 'https://store.line.me/stickershop/product/' + x.id + '/' + (en ? 'en' : 'th'); a.target = '_blank'; a.rel = 'noopener';
+      im.src = x.img; im.alt = ''; im.width = 56; im.height = 56; info.appendChild(el('b', '', x.name)); keepNames([{ name: x.name }]);
+      if (!stk.on) info.appendChild(el('small', 'dt-dim', 'ตัวอย่าง ยังไม่เปิดปุ่มให้ผู้เล่น'));
+      var a = li.appendChild(el('a', 'dt-chipbtn', 'เปิดใน LINE')); a.href = 'https://line.me/S/sticker/' + x.id; a.target = '_blank'; a.rel = 'noopener';
       a.setAttribute('data-sticker', x.id); ol.appendChild(li);
     });
+    $('dt-stickerall').href = STICKER_AUTHOR;
   }
   // ── ร้านค้า (DT-50): อำพัน → ของที่เขียนไว้บนปุ่ม (ไม่มีสุ่ม) · เติมอำพันด้วยเงินบนเว็บเท่านั้น (ในแอป Play ซ่อน: data-noapp) ──
   var sh = { data: null, busy: false };
@@ -1158,7 +1160,7 @@
   function refreshShop(quiet) {
     if (!loggedIn) return Promise.resolve();
     return token().then(function (t) { return api('/v1/shop', t); }).then(function (j) {
-      sh.data = j; setGems(j.gems);
+      sh.data = j; setGems(j.gems); renderStickers(null, j.stickers_on);
       if ($('dt-shop').open) renderShop();
     }).catch(function (e) { if (!quiet) $('dt-shopmsg').textContent = calmErr(e); });
   }

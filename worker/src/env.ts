@@ -51,6 +51,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   RESEND_URL?: string;
+  /** test only: a fake LINE STORE (#dino-line-store check before the stickers button opens) */
+  LINE_STORE_URL?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   /** tests point this at a fake Stripe */
   STRIPE_API?: string;
