@@ -91,7 +91,7 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 - 3 อีเมล: Kelvin เห็นปุ่มอีเมลใน TikTok แล้ว = `#dino-email-key` เปิดแล้ว → เทสต์ใน `#dino-inapp-test2`
 - ไม่ใช่งาน dev → แชท dino-post: YouTube Shorts กดลิงก์ในคำอธิบายไม่ได้ → ลิงก์ที่หน้าช่อง/คอมเมนต์ปักหมุด
 - เทสต์: DT-166 UI (TikTok ไม่มี intent/ปุ่มคัดลอก · Messenger กลับมาแล้วหน้าเกมขึ้นเองพร้อม inapp=1) · DT-166 (แถวทดสอบ)
-- ยังไม่ได้ลองบนเครื่องจริงหลังแก้ · ยังไม่ได้เทสต์ iPhone เลย
+- ✅ **`#dino-inapp-test2` ผ่าน (Kelvin มือถือจริง 27 ต.ค.)** → พร้อมจ้างครีเอเตอร์ TikTok ได้ในเรื่องลิงก์ · iPhone: ดูรายงานของ Kelvin/Cowork ว่าได้เทสต์หรือยัง
 
 ### คำสั่ง Cowork `#dino-inapp-test2` — เทสต์ซ้ำหลังแก้ (Kelvin บนมือถือ · Cowork จดผล)
 ```
