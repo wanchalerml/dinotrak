@@ -517,6 +517,8 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-splash img { filter: drop-shadow(0 0 18px rgba(53,242,255,.6)); }
 .dt-splash .sp-dino { font-size: 30px; color: #fff; text-shadow: 0 0 14px rgba(53,242,255,.7); }
 .dt-splash .sp-tag { font-size: 13px; color: #9fb0e8; }
+.dt-splash .sp-msg { max-width: 300px; margin-top: 14px; font-size: 14px; line-height: 1.6; color: #ffe08a; text-align: center; }
+.dt-splash .sp-msg:empty { display: none; }
 @keyframes dt-spin { from { transform: scale(.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dt-splash .sp-in { animation: none; } }
 

@@ -4,6 +4,8 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "กำลังเปิด Chrome… ถ้ามีกล่องถาม: CONTINUE = เปิดใน Chrome · GO BACK = เล่นที่นี่": "Opening Chrome… If a box asks: CONTINUE = open in Chrome · GO BACK = play here",
+ "กำลังโหลดเกม…": "Loading the game…",
  "แล้ววางใน Chrome · หรือเข้าสู่ระบบด้วยอีเมลด้านล่าง": "then paste it in Chrome · or sign in with email below",
  "ถ้าขึ้นกล่องเตือน ให้กด CONTINUE": "if a warning pops up, tap CONTINUE",
  "📋 คัดลอกลิงก์": "📋 Copy link",

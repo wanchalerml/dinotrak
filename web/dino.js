@@ -2619,6 +2619,7 @@
   }
   $('dt-retry').addEventListener('click', start);
   setTimeout(function () { var sp = $('dt-splash'); if (sp) { sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 700); } }, TEST ? 0 : 700); // หน้าโหลด AaiixZ (#dino-first60: สั้นลง เห็นไดโนเสาร์บนแผนที่ภายใน ~2 วิ)
+  window.__dtBooted = 1; // #dino-inapp-blank: กด GO BACK ในกล่องเตือน Messenger แล้วเกมพร้อม = ไม่ต้องโหลดหน้าใหม่ (index.html __dtJump)
   start(); startMap(); setTimeout(look3d, 1200);
   if (sb) sb.auth.onAuthStateChange(function (ev, s) { if (ev === 'SIGNED_IN' && s) showPlayer(s); if (ev === 'SIGNED_OUT') showLogin(); });
 })();
