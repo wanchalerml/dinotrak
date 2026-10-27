@@ -4,6 +4,10 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "แล้ววางใน Chrome · หรือเข้าสู่ระบบด้วยอีเมลด้านล่าง": "then paste it in Chrome · or sign in with email below",
+ "ถ้าขึ้นกล่องเตือน ให้กด CONTINUE": "if a warning pops up, tap CONTINUE",
+ "📋 คัดลอกลิงก์": "📋 Copy link",
+ "📋 คัดลอกลิงก์ แล้ววางใน Chrome": "📋 Copy the link, paste it in Chrome",
  "เล่นตัวอย่างที่นี่ได้เลย": "you can play the sample here",
  "เข้าสู่ระบบด้วยอีเมล (ถ้าคุณเลือก · ใช้ในแอป Facebook / IG / TikTok / LINE ได้):": "Sign in with email (if you choose it · works inside Facebook / IG / TikTok / LINE):",
  "อีเมลที่คุณพิมพ์ใช้ส่งรหัส 6 หลักครั้งเดียว · เราเก็บแค่ค่าแฮชของอีเมล (ย้อนกลับเป็นอีเมลไม่ได้) และค่าแฮชของรหัส ไม่เก็บตัวอีเมล": "the email you type is used once to send a 6-digit code · we keep only a hash of the email (it cannot be turned back into the email) and of the code, never the email itself",

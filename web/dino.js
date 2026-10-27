@@ -138,7 +138,7 @@
   function copyOut(demoWon, say) { var t = linkOut(demoWon).href; DT_TRACK('outapp'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { say('คัดลอกลิงก์แล้ว เปิด Safari หรือ Chrome แล้ววางลิงก์'); }).catch(function () { say(t); }); }
   // DT-166 iPhone: เว็บเปิดแอปอื่นเองไม่ได้ → ภาพสอน "แตะ ••• → เปิดในเบราว์เซอร์" + ปุ่ม Safari/Chrome (ได้บางเครื่อง) + คัดลอกลิงก์
   function iaHelp(demoWon) {
-    $('dt-iahsafari').href = safariHref(demoWon); $('dt-iahchrome').href = chromeHref(demoWon); $('dt-iahmsg').textContent = '';
+    if (APPNAME !== 'tiktok') { $('dt-iahsafari').href = safariHref(demoWon); $('dt-iahchrome').href = chromeHref(demoWon); } $('dt-iahmsg').textContent = ''; $('dt-iahsafari').hidden = $('dt-iahchrome').hidden = APPNAME === 'tiktok';
     $('dt-iahcopy').onclick = function () { copyOut(demoWon, function (t) { $('dt-iahmsg').textContent = t; }); };
     var d = $('dt-iahelp'); if (!d.open) d.showModal();
   }
@@ -149,14 +149,18 @@
     var on = inApp() && !loggedIn; try { if (sessionStorage.getItem('dt_iabar') === '0') on = false; } catch (e) {}
     var was = !$('dt-iabar').hidden; $('dt-iabar').hidden = !on; document.body.classList.toggle('dt-iabaron', on);
     if (!on) { if (was && map) try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) {} return; }
-    var ios = isIos(), go = $('dt-iago');
-    go.textContent = ios ? 'วิธีเปิด' : 'เปิด Chrome'; go.href = ios ? '#' : chromeHref(false);
-    go.onclick = function (e) { DT_TRACK('outapp'); if (ios) { e.preventDefault(); iaHelp(false); } };
+    var ios = isIos(), go = $('dt-iago'), tt = APPNAME === 'tiktok';
+    // #dino-inapp-fix: TikTok บล็อก intent/ลิงก์เปิดแอปอื่น → ปุ่มคัดลอกลิงก์ (ไปวางใน Chrome เอง) · Android FB/Messenger: บอกให้กด CONTINUE ในกล่องเตือน
+    $('dt-iabarsub').textContent = tt ? 'แล้ววางใน Chrome · หรือเข้าสู่ระบบด้วยอีเมลด้านล่าง' : ios ? 'เล่นตัวอย่างที่นี่ได้เลย' : 'ถ้าขึ้นกล่องเตือน ให้กด CONTINUE';
+    go.textContent = tt ? '📋 คัดลอกลิงก์' : ios ? 'วิธีเปิด' : 'เปิด Chrome'; go.href = tt || ios ? '#' : chromeHref(false);
+    go.onclick = function (e) { if (tt) { e.preventDefault(); copyOut(false, function (t) { $('dt-iabarsub').textContent = t; }); return; } DT_TRACK('outapp'); if (ios) { e.preventDefault(); iaHelp(false); } };
   }
   $('dt-iaclose').addEventListener('click', function () { try { sessionStorage.setItem('dt_iabar', '0'); } catch (e) {} iaBar(); });
   function inAppBox() {
-    var ios = isIos();
-    $('dt-openchrome').href = chromeHref(false); $('dt-opensafari').href = safariHref(false); $('dt-opensafari').hidden = !ios;
+    var ios = isIos(), tt = APPNAME === 'tiktok';
+    if (tt) { $('dt-openchrome').removeAttribute('href'); $('dt-opensafari').removeAttribute('href'); } else { $('dt-openchrome').href = chromeHref(false); $('dt-opensafari').href = safariHref(false); }
+    $('dt-opensafari').hidden = !ios || tt; $('dt-openchrome').hidden = tt; // TikTok: ไม่มีปุ่ม/ลิงก์เปิดแอปอื่นเลย
+    $('dt-copylink').textContent = tt ? '📋 คัดลอกลิงก์ แล้ววางใน Chrome' : '📋 คัดลอกลิงก์ไปเปิดเอง';
     $('dt-inapp').hidden = false; $('dt-google').hidden = true; $('dt-or').hidden = true;
     $('dt-copylink').onclick = function () { copyOut(false, function (t) { msg(t); }); };
     $('dt-iahow').onclick = function () { iaHelp(false); };
@@ -2508,7 +2512,8 @@
     var d = $('dt-keep'), ia = inApp();
     $('dt-keeppic').innerHTML = ART.sprite(DEMO.sp, 'alive');
     $('dt-keepgoogle').hidden = ia; $('dt-keepchrome').hidden = !ia; emailUi();
-    if (ia) { var kc = $('dt-keepchrome'); if (isIos()) { kc.textContent = '📖 เก็บเข้าสมุด · วิธีเปิดใน Safari'; kc.href = '#'; kc.onclick = function (e) { e.preventDefault(); d.close(); iaHelp(true); }; } else { kc.href = chromeHref(true); kc.onclick = null; } }
+    var ke = $('dt-keepemail'), kcc = $('dt-keepchrome'), ttk = ia && APPNAME === 'tiktok'; kcc.classList.toggle('dt-ghost', ttk); ke.classList.toggle('dt-ghost', !ttk); if (ttk) kcc.parentNode.insertBefore(ke, kcc); else kcc.parentNode.insertBefore(kcc, ke); // TikTok: อีเมลเป็นปุ่มหลัก
+    if (ia) { var kc = $('dt-keepchrome'); if (APPNAME === 'tiktok') { kc.textContent = '📋 คัดลอกลิงก์ แล้ววางใน Chrome'; kc.href = '#'; kc.onclick = function (e) { e.preventDefault(); copyOut(true, function (t) { $('dt-keeptext').textContent = t; }); }; } else if (isIos()) { kc.textContent = '📖 เก็บเข้าสมุด · วิธีเปิดใน Safari'; kc.href = '#'; kc.onclick = function (e) { e.preventDefault(); d.close(); iaHelp(true); }; } else { kc.href = chromeHref(true); kc.onclick = null; } }
     if (!ia && !DEMO.mounted && window.DTAuth) {
       DEMO.mounted = true; var kb = $('dt-keepgoogle');
       DTAuth.mount(kb, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); }, onStuck: function () { DT_TRACK('gstuck'); kb.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; kb.hidden = false; },

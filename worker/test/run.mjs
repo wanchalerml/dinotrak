@@ -273,6 +273,9 @@ await t('DT-166 #dino-inapp-login: sign in with a one-time email code — the sa
   for (let i = 0; i < 5; i++) await rawPost('/v1/auth/email/verify', null, { email: 'tries@example.test', code: '000000' === codeFor('tries@example.test') ? '111111' : '000000' });
   eq((await (await rawPost('/v1/auth/email/verify', null, { email: 'tries@example.test', code: codeFor('tries@example.test') })).json()).error, 'code_tries');
   const st2 = await (await get('/v1/admin/visitors?days=1', es256(good('user-admin')))).json(); eq(st2.auth.some((x) => x.via === 'email' && x.result === 'ok'), true, 'counted on /stats');
+  // #dino-inapp-fix 5: Kelvin's own test links (utm_source=test) are shown row by row, even one person
+  await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-F946B; wv) AppleWebKit/537.36 Chrome/129 Mobile Safari/537.36 BytedanceWebview/d8a21c6' }, body: JSON.stringify({ step: 'open', source: 'test', campaign: 'tt1' }) });
+  const st3 = await (await get('/v1/admin/visitors?days=1', es256(good('user-admin')))).json(); eq(st3.tests.some((x) => x.app === 'tiktok' && x.campaign === 'tt1' && x.visitors === 1), true, 'one test visitor shown ' + JSON.stringify(st3.tests));
 });
 await t('DT-11 /v1/pos without a token = 401', async () => eq((await post('/v1/pos', null, BKK)).status, 401));
 await t('DT-11 bad JSON / bad numbers = 400', async () => {
@@ -1485,17 +1488,20 @@ else {
     };
     const app = (k) => ({ fb: 'facebook', ig: 'instagram', tt: 'tiktok', line: 'line' })[k.split('_')[0]];
     for (const [k, ua] of Object.entries(UA)) {
-      const ios = /iphone/.test(k), q = '&utm_campaign=t166' + (ios || /^line/.test(k) ? '' : '&inapp=1'); // Android: the page jumps to Chrome by itself (intent) — inapp=1 = that jump did not happen
+      const ios = /iphone/.test(k), tt = /^tt/.test(k), q = '&utm_campaign=t166' + (ios || tt || /^line/.test(k) ? '' : '&inapp=1'); // Android FB/IG: the page jumps to Chrome by itself (intent) — inapp=1 = that jump did not happen · TikTok: never jumps (#dino-inapp-fix)
       const { pg, ctx, errors } = await page(null, base, { ua, viewport: { width: 360, height: 560 }, noGeo: true, query: q });
       await pg.waitForSelector('#dt-iabar:not([hidden])', { timeout: BOOT });
       if (/^line/.test(k)) eq(new URL(pg.url()).searchParams.get('openExternalBrowser'), '1', 'LINE: openExternalBrowser=1');
       const go = await pg.getAttribute('#dt-iago', 'href'), want = ['utm_campaign=t166', 'iab=' + app(k), 'utm_source=' + app(k)];
-      if (!ios) { eq(/^intent:\/\/.*package=com\.android\.chrome/.test(go), true, k + ' intent ' + go); for (const w of want) eq(go.includes(w), true, k + ' keeps ' + w + ' in ' + go); }
+      if (tt) { // #dino-inapp-fix: TikTok blocks intent → copy-link button, no "open Chrome/Safari" anywhere, email first
+        eq(go, '#', k + ' no intent'); eq(await pg.textContent('#dt-iago'), '📋 คัดลอกลิงก์'); eq(await pg.isHidden('#dt-openchrome'), true, k + ' no Chrome button'); eq(await pg.isHidden('#dt-opensafari'), true);
+        eq(await pg.evaluate(() => [...document.querySelectorAll('a[href]')].some((a) => /^(intent|googlechrome|x-safari)/.test(a.getAttribute('href')))), false, k + ': no app-opening link on the page');
+      } else if (!ios) { eq(/^intent:\/\/.*package=com\.android\.chrome/.test(go), true, k + ' intent ' + go); for (const w of want) eq(go.includes(w), true, k + ' keeps ' + w + ' in ' + go); eq(/CONTINUE/.test(await pg.textContent('#dt-iabarsub')), true, k + ': tells to tap CONTINUE'); }
       eq(await pg.isHidden('#dt-google'), true, k + ': no Google button in the app'); eq(await pg.isVisible('#dt-inappemail'), true, k + ': email sign-in offered');
       await pg.screenshot({ path: `${OUT}/p18-inapp-${k}-first.png` });
       const d = await pg.locator('#dt-demo').boundingBox(), bar = await pg.locator('#dt-iabar').boundingBox(), sh = await pg.locator('#dt-sheet').boundingBox();
       eq(d && d.y + d.height <= 560, true, k + ': เล่นเลย in the first screen ' + JSON.stringify(d)); eq(bar.y + bar.height <= sh.y, true, k + ': the banner does not cover the panel'); eq(await pg.evaluate(() => { const r = document.querySelector('.dt-demom'); if (!r) return true; const b = r.getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!(e && e.closest('.dt-demom')); }), true, k + ': the sample dinosaur can still be tapped');
-      if (ios) {
+      if (ios && !tt) {
         await pg.click('#dt-iago'); await pg.waitForSelector('#dt-iahelp[open]');
         const sf = await pg.getAttribute('#dt-iahsafari', 'href'); eq(/^x-safari-https?:\/\//.test(sf) && sf.includes('iab=' + app(k)) && sf.includes('utm_campaign=t166'), true, k + ' safari ' + sf);
         await pg.screenshot({ path: `${OUT}/p18-inapp-${k}-help.png` }); await pg.click('#dt-iahclose');
@@ -1528,6 +1534,16 @@ else {
     const vs = await (await get('/v1/admin/visitors?days=1', sessionOf('user-admin').access_token)).json(), fb = vs.apps.find((x) => x.app === 'facebook' && x.os === 'android');
     eq(!!fb && fb.demo >= 1 && fb.demowin >= 1 && fb.emailcode >= 1 && fb.signed_in >= 1, true, '/stats in-app funnel ' + JSON.stringify(vs.apps));
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    // #dino-inapp-fix 2: Messenger opens the card's og:url (no ?inapp=1) → the page jumps to Chrome → "You're leaving our app" → GO BACK
+    // = the jump did not happen and the page is still on screen → it reloads itself with inapp=1: the game + banner + email (no white page)
+    const ms = 'Mozilla/5.0 (Linux; Android 14; SM-F946B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 [FB_IAB/MESSENGER;FBAV/482.0.0.48.109;]';
+    const m = await page(null, base, { viewport: { width: 360, height: 640 }, noGeo: true });
+    await m.ctx.addInitScript((u) => { Object.defineProperty(navigator, 'userAgent', { get: () => u }); }, ms);
+    await m.pg.goto(`${PAGE}/?api=${encodeURIComponent(base)}&posInterval=0&utm_source=test&utm_campaign=msg`, { waitUntil: 'commit' }).catch(() => {});
+    { const t0 = Date.now(); while (!/inapp=1/.test(m.pg.url())) { if (Date.now() - t0 > 30000) throw new Error('no fallback reload: ' + m.pg.url()); await sleep(200); } } // the intent jump itself aborts (no Chrome here) = "GO BACK"
+    await m.pg.waitForSelector('#dt-iabar:not([hidden])', { timeout: BOOT });
+    eq(await m.pg.isVisible('#dt-demo'), true, 'the game is there (not a white page)'); eq(/CONTINUE/.test(await m.pg.textContent('#dt-iabarsub')), true, 'tells to tap CONTINUE');
+    await m.pg.screenshot({ path: `${OUT}/p18-inapp-messenger-back.png` }); await m.ctx.close();
     // Chrome after "open in Chrome": the visit says it came out of Facebook
     const c = await page(null, base, { ua: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36', noGeo: true, query: '&track=1&iab=facebook&utm_source=facebook' });
     await c.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); eq(await c.pg.isHidden('#dt-iabar'), true, 'no banner in Chrome'); await sleep(800); await c.ctx.close();

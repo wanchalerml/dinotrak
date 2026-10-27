@@ -104,6 +104,8 @@
       fill('st-vdev', j.devices, [function (x) { return x.device + (x.os ? ' · ' + x.os : ''); }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'tapped'); }, function (x) { return f(x, 'nogis'); }, function (x) { return f(x, 'stuck'); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }]);
       fill('st-vauth', j.auth, [function (x) { return (x.os || '') + ' · ' + (x.app === 'browser' ? 'เบราว์เซอร์' : x.app) + ' · ' + (x.via === 'redirect' ? 'ผ่านหน้า Google' : x.via === 'email' ? 'อีเมล (รหัส 6 หลัก)' : 'ปุ่ม Google'); }, function (x) { return AUTHR[x.result] || x.result; }, function (x) { return n(x.n); }]);
       var appName = function (x) { var a = String(x.app || ''), out = /^(.+)>out$/.exec(a); return (a === 'browser' ? 'เบราว์เซอร์ปกติ' : out ? (SRC[out[1]] || out[1]) + ' → ออกมาเบราว์เซอร์' : SRC[a] || a) + (x.os && x.os !== 'other' ? ' · ' + x.os : ''); };
+      var nn = function (k) { return function (x) { return n(x[k] || 0); }; };
+      fill('st-vtest', j.tests || [], [appName, 'campaign', nn('visitors'), nn('demo'), nn('demowin'), nn('outapp'), nn('emailcode'), nn('signed_in'), nn('agreed')]);
       fill('st-vapp', j.apps, [appName, function (x) { return n(x.visitors); }, function (x) { return f(x, 'demo'); }, function (x) { return f(x, 'demowin'); }, function (x) { return f(x, 'outapp'); }, function (x) { return f(x, 'emailcode'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }]);
       fill('st-vcamp', j.campaigns, [function (x) { return SRC[x.source] || x.source; }, 'campaign', 'refdom', function (x) { return n(x.visitors); }]);
       $('st-vhourwrap').hidden = !hrs;

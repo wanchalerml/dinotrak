@@ -68,7 +68,7 @@ export async function visitors(env: Env, url: URL) {
   const all = (sql: string, ...v: unknown[]) => env.DB.prepare(sql).bind(...v).all<Row>().then((r) => r.results);
   const has = (bit: number) => `sum(steps & ${bit} > 0)`;
   const funnel = `count(*) as visitors, sum(opens) as opens, ${has(2)} as started, ${has(4)} as signed_in, ${has(8)} as agreed, ${has(16)} as tutorial`;
-  const [byDay, bySource, byDevice, byApp, byHour, sources, landing, auth] = await Promise.all([
+  const [byDay, bySource, byDevice, byApp, byHour, sources, landing, auth, tests] = await Promise.all([
     all(`select day, ${funnel} from visits where day >= ? group by day order by day desc`, from),
     all(`select source, ${funnel} from visits where day >= ? group by source order by visitors desc`, from),
     all(`select device, os, count(*) as visitors, ${has(32)} as tapped, ${has(64)} as nogis, ${has(128)} as stuck, ${has(256)} as demo, ${has(512)} as demowin, ${has(16)} as tutorial, ${has(2)} as started, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? group by device, os order by visitors desc`, from),
@@ -78,6 +78,8 @@ export async function visitors(env: Env, url: URL) {
     all(`select source, campaign, refdom, count(*) as visitors from visits where day >= ? group by source, campaign, refdom order by visitors desc limit 30`, from),
     all(`select landing, count(*) as visitors from visits where day >= ? group by landing order by visitors desc limit 10`, from),
     all(`select os, app, via, result, sum(n) as n from auth_events where day >= ? group by os, app, via, result order by n desc`, from).catch(() => [] as Row[]),
+    // #dino-inapp-fix: Kelvin's own test links (utm_source=test) — every row, never folded (it is the team testing, not players)
+    all(`select coalesce(app, case when from_app is not null then from_app || '>out' end, 'browser') as app, os, campaign, count(*) as visitors, ${has(256)} as demo, ${has(512)} as demowin, ${has(1024)} as outapp, ${has(2048)} as emailcode, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? and source = 'test' group by 1, 2, 3 order by visitors desc limit 40`, from),
   ]);
   // fewer than K → folded into "อื่น ๆ (< 3)" so a single person cannot be picked out
   const fold = (rows: Row[], key: string) => {
@@ -88,7 +90,7 @@ export async function visitors(env: Env, url: URL) {
     return (o.visitors as number) >= K ? [...big, o] : big;
   };
   return { from, to: bkkDay(now), k: K, days: byDay, sources: fold(bySource, 'source'), devices: fold(byDevice, 'device'), apps: fold(byApp, 'app'),
-    campaigns: fold(sources, 'source'), landing: fold(landing, 'landing'), auth, // counts of sign-in results (no people in them)
+    campaigns: fold(sources, 'source'), landing: fold(landing, 'landing'), auth, tests, // counts of sign-in results (no people in them)
     // per hour: totals (a count alone names nobody) + the sources that had ≥ K visitors that hour
     hours: hours ? byHour.filter((r) => Date.parse(`${r.day}T${String(r.hour).padStart(2, '0')}:00:00+07:00`) >= now - hours * 3600_000).map((r) => {
       const n: Record<string, number> = {}; String(r.srcs ?? '').split(',').filter(Boolean).forEach((x) => { n[x] = (n[x] ?? 0) + 1; });

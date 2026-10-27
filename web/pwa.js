@@ -57,8 +57,8 @@
   const bannerPage = ride || /^\/(?:$|index(?:\.html)?$|owner|car\/)/.test(location.pathname);
   // each Ride page is its own installable app (own manifest, name and icon)
   const meta = (n) => (document.querySelector(`meta[name="${n}"]`) || {}).content;
-  const NAME = (ride && meta('apple-mobile-web-app-title')) || 'RRevX';
-  const ICON_SRC = (ride && (document.querySelector('link[rel="apple-touch-icon"]') || {}).getAttribute?.('href')) || '/icons/icon-192.png';
+  const NAME = meta('apple-mobile-web-app-title') || 'RRevX'; // #dino-inapp-fix: dinotrak.com = "DinoTrak AaiixZ" (was RRevX outside /ride)
+  const ICON_SRC = ((document.querySelector('link[rel="apple-touch-icon"]') || {}).getAttribute?.('href')) || '/icons/icon-192.png';
 
   const KEY = 'rrev_pwa_dismissed' + (ride ? '_' + NAME.replace(/\W+/g, '_').toLowerCase() : '');
   const snoozed = () => { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch { return false; } };
