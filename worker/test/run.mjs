@@ -2045,6 +2045,15 @@ else {
     eq(await pg.evaluate(() => window.__dtMap.getZoom() >= 18), true, 'zoomed in to see it life-size');
     eq(/อาละวาด|ดุร้าย/.test(await pg.textContent('#dt-rmood')), true, 'mood shown: ' + await pg.textContent('#dt-rmood'));
     await sleep(1500); await pg.screenshot({ path: `${OUT}/p7-dino-map.png` });
+    // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มสงบสัตว์ขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button
+    eq(await pg.isVisible('#dt-calmfab'), true, 'floating calm button with the card'); eq(await pg.textContent('#dt-calmfab'), '💗 สงบสัตว์');
+    await pg.click('#dt-rclose'); eq(await pg.isVisible('#dt-calmfab'), false, 'gone with the card');
+    const tap = await pg.evaluate((k) => { const m = window.__dtMap, rr = window.__dtRifts.at(k), p = m.project([rr.lng, rr.lat]), b = m.getCanvas().getBoundingClientRect(); return { x: b.left + p.x, y: b.top + p.y - 45 }; }, r.id);
+    await pg.mouse.click(tap.x, tap.y);
+    await pg.waitForSelector('#dt-calmfab:not([hidden])', { timeout: 5000 }); eq(await pg.isVisible('#dt-rift'), true, 'the card again');
+    const fb = await pg.evaluate(() => { const f = document.getElementById('dt-calmfab').getBoundingClientRect(), s = document.getElementById('dt-sheet').getBoundingClientRect(); return { fab: f.bottom, sheet: s.top }; });
+    eq(fb.fab <= fb.sheet, true, 'above the sheet ' + JSON.stringify(fb));
+    await pg.screenshot({ path: `${OUT}/p7-calmfab.png` });
     if (process.env.DBG) { console.log(await pg.evaluate(() => { const m = document.querySelector('.dt-rift-m.sel'); const c = getComputedStyle(m); return JSON.stringify({ cls: m.className, bg: c.backgroundColor, img: c.backgroundImage, b: c.border, f: c.filter, o: c.opacity, html: m.innerHTML.slice(0, 120), w: m.offsetWidth, h: m.offsetHeight }); })); await pg.addStyleTag({ content: '.maplibregl-marker{visibility:hidden!important}' }); await sleep(300); await pg.screenshot({ path: `${OUT}/p7-debug.png` }); }
     // directions on foot
     await pg.click('#dt-rnav'); await pg.waitForSelector('#dt-navdlg[open]');
@@ -2071,7 +2080,7 @@ else {
       return pg.evaluate(() => ({ ok: /สงบได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
         late: window.__late, beats: window.__dtCalm.beats, tol: window.__dtCalm.tol, moods: window.__dtMoods.join(' ') }));
     };
-    await pg.click('#dt-calmbtn');
+    await pg.click('#dt-calmfab', { force: true }); // DT-165 the floating button starts it (it pulses, never "stable")
     const a1 = await attempt(true); let fin = a1;
     eq(/^fierce /.test(a1.moods) && / rampage/.test(a1.moods), true, 'a miss makes it rampage: ' + a1.moods);
     // the test heartbeat is short (CALM_MS 2500): a slow species may have 1–3 beats, so the one stray tap can cost the catch → "ลองอีกครั้ง" in time

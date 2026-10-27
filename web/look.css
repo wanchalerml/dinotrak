@@ -615,3 +615,10 @@ body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 .dt-armoves .dt-chipbtn { min-height: 44px; }
 .dt-arbench { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .dt-arfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+/* DT-165 ปุ่มสงบสัตว์ลอยเหนือแผงล่าง (ตั้ง top จาก JS ตามความสูงแผง) */
+.dt-calmfab { position: fixed; z-index: 28; left: 50%; top: 60%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 26px; border-radius: 99px; border: 3px solid #10163a; background: #3a4384; color: #eef1ff; font: inherit; font-weight: 800; font-size: 18px; box-shadow: 0 4px 0 #10163a, 0 6px 18px rgba(0,0,0,.45); cursor: pointer; white-space: nowrap; }
+.dt-calmfab[hidden] { display: none; }
+.dt-calmfab.go { background: linear-gradient(#ff8ad0, var(--pink, #ff4fa8)); color: #fff; animation: dt-fabpulse 1.4s ease-in-out infinite; }
+.dt-calmfab:disabled { opacity: .92; cursor: default; }
+@keyframes dt-fabpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .dt-calmfab.go { animation: none; } }

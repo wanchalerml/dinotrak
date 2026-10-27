@@ -530,12 +530,25 @@
     moodTag(); updateRift(); tutDone(2);
   }
   function closeRift() {
-    rf.sel = null; rf.use = null; $('dt-rift').hidden = true; $('dt-rmood').hidden = true; if (pg.p) renderDaily(pg.p.daily); $('dt-near').hidden = !loggedIn; $('dt-traces').hidden = !loggedIn; if (loggedIn) renderStations();
+    rf.sel = null; rf.use = null; $('dt-rift').hidden = true; $('dt-calmfab').hidden = true; $('dt-rmood').hidden = true; if (pg.p) renderDaily(pg.p.daily); $('dt-near').hidden = !loggedIn; $('dt-traces').hidden = !loggedIn; if (loggedIn) renderStations();
     Object.keys(rf.markers).forEach(function (k) { rf.markers[k].getElement().classList.remove('sel'); });
     renderRifts();
   }
   $('dt-rclose').addEventListener('click', closeRift);
-  if (TEST) window.__dtRifts = { has: function (k) { return !!byId(k); }, select: function (k) { selectRift(k); }, ar: function (k) { var r = byId(k); return !!r && r.kind !== 'tracks' && r.mode !== 'dig' && left(r) > 0 && here(r) <= 500; } }; // ทดสอบในเครื่องเท่านั้น
+  if (TEST) window.__dtRifts = { has: function (k) { return !!byId(k); }, select: function (k) { selectRift(k); }, at: function (k) { var r = byId(k); return r && { lat: r.lat, lng: r.lng }; }, ar: function (k) { var r = byId(k); return !!r && r.kind !== 'tracks' && r.mode !== 'dig' && left(r) > 0 && here(r) <= 500; } }; // ทดสอบในเครื่องเท่านั้น
+  // DT-165: ปุ่มสงบสัตว์ลอยเหนือแผงล่าง โผล่ทันทีที่เลือกตัว (แตะตัว/หมุด/รายการ) ไม่ต้องเลื่อนหาในแผง
+  function calmFab(r, l, d, near) {
+    var b = $('dt-calmfab'); if (!b) return;
+    var show = !!r && r.kind !== 'tracks' && !r.calmed && l > 0 && r.attempts_left > 0 && !$('dt-calm').open && !$('dt-dig').open;
+    b.hidden = !show; if (!show) return;
+    var dig = r.mode === 'dig';
+    b.textContent = !near ? `🚶 เดินเข้าไปอีก ${d - range(r)} ม.` : dig ? '⛏️ ขุดฟอสซิล' : '💗 สงบสัตว์';
+    b.disabled = !near || rf.busy; b.classList.toggle('go', near);
+    calmFabPos();
+  }
+  function calmFabPos() { var b = $('dt-calmfab'); if (!b || b.hidden) return; var top = $('dt-sheet').getBoundingClientRect().top; b.style.top = Math.max(130, top - 66) + 'px'; }
+  window.addEventListener('resize', calmFabPos);
+  $('dt-calmfab').addEventListener('click', function () { if (!$('dt-calmbtn').disabled) startCalm(); });
   function updateRift() {
     var r = rf.sel && byId(rf.sel); if (!r) return;
     var l = left(r), d = here(r), near = d <= range(r), dig = r.mode === 'dig';
@@ -550,6 +563,7 @@
     $('dt-rdist').textContent = d + ' ม.' + (near ? ' · ถึงแล้ว' : ''); $('dt-rdist').className = near ? 'ok' : '';
     $('dt-rtries').textContent = r.calmed ? '—' : 'เหลือ ' + r.attempts_left + ' ครั้ง';
     $('dt-calmbtn').disabled = r.calmed || l <= 0 || r.attempts_left <= 0 || !near || rf.busy;
+    calmFab(r, l, d, near);
     renderUse(r, !(r.calmed || l <= 0 || r.attempts_left <= 0));
     $('dt-rhint').textContent = r.calmed ? (dig ? 'ปลุกชีพจากฟอสซิลแล้ว อยู่ในสมุดแทร็กเกอร์ 📖' : 'มันเลือกอยู่ในยุคของคุณแล้ว ดูได้ในสมุดแทร็กเกอร์ 📖')
       : l <= 0 ? 'รอยแยกปิดแล้ว ' + (dig ? 'ฟอสซิลจมกลับลงไป' : 'มันจางหายกลับไปยุคของมัน')
@@ -1614,10 +1628,24 @@
     $('dt-sheet').classList.toggle('min', sheetMin); document.body.classList.toggle('dt-sheetmin', sheetMin);
     $('dt-grip').setAttribute('aria-expanded', String(!sheetMin)); $('dt-griptext').textContent = gripText();
     if (map) setTimeout(function () { try { map.resize(); } catch (e) {} }, 50);
+    setTimeout(calmFabPos, 60); setTimeout(calmFabPos, 400);
   }
   $('dt-grip').addEventListener('click', function () { setSheet(!sheetMin); try { localStorage.setItem('dt_sheet_min', sheetMin ? '1' : '0'); } catch (e) {} });
   // แตะแผนที่ (ที่ว่าง ไม่ใช่หมุด/ปุ่ม) = ซ่อนรายการ (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ลากแผนที่ไม่นับ · ไม่จำค่า (กด ◀ รายการ เปิดคืน)
   // MapLibre ยิง click หลังลากแผนที่ได้บางครั้ง (เทสต์ 25 ต.ค. เจอ) → นับเป็นแตะเฉพาะตอนแผนที่ไม่ได้ขยับตั้งแต่กดลง
+  // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มสงบสัตว์ขึ้นมาเลย"): ตัว 3 มิติขนาดจริงยืนสูงเหนือหมุด → หาตัวที่นิ้วแตะจากกรอบรอบตัวบนจอ
+  function pick3d(pt) {
+    if (!map || !w3Ready()) return null;
+    var z = map.getZoom(), best = null, bd = Infinity;
+    rf.list.forEach(function (r) {
+      var k = keyOf(r), d = w3.dinos[k]; if (!d || z < d.z || r.kind === 'tracks' || left(r) <= 0) return;
+      var p = map.project([r.lng, r.lat]), px = lenOf(r.species) / (78271.517 * Math.cos(r.lat * Math.PI / 180) / Math.pow(2, z)); // ความยาวตัวเป็นพิกเซล
+      var half = Math.max(48, px * 0.6), up = Math.max(110, px * 0.9), dx = pt.x - p.x, dy = pt.y - p.y;
+      if (Math.abs(dx) > half || dy > 36 || dy < -up) return;
+      var sc = dx * dx + (dy + up / 3) * (dy + up / 3); if (sc < bd) { bd = sc; best = k; }
+    });
+    return best;
+  }
   function mapTapHides(m) {
     var moved = false, at0 = null;
     // ลากแล้วปล่อยเร็ว ๆ (เครื่องช้า) MapLibre อาจยิง click ก่อน dragstart → วัดระยะนิ้วเองด้วย (> 6 px = ลาก ไม่ใช่แตะ)
@@ -1627,6 +1655,7 @@
       var t = e.originalEvent && e.originalEvent.target;
       if (at0 && e.point && Math.abs(e.point.x - at0.x) + Math.abs(e.point.y - at0.y) > 6) moved = true;
       if (!moved && t === m.getCanvas() && dv.on && $('dt-devtap').checked) { devGo(e.lngLat.lat, e.lngLat.lng, false); return; } // DEV: แตะ = วาร์ป
+      if (!moved && t === m.getCanvas() && e.point) { var hit = pick3d(e.point); if (hit) { selectRift(hit); return; } } // DT-165: แตะตัวไดโนเสาร์ 3 มิติ = เลือกตัวนั้น
       if (!moved && t === m.getCanvas() && !sheetMin && loggedIn) setSheet(true);
     });
   }
