@@ -314,8 +314,22 @@ def css_version():
     p = os.path.join(OUT, 'learn.css')
     return hashlib.sha256(open(p, 'rb').read()).hexdigest()[:8]
 
+LLMS = {}  # path -> (title, desc), filled by page() for /llms.txt
+
+# Hand-made indexable pages under web/learn/ that this script does not generate (kept in sitemap + llms.txt).
+# Title/description are read from the page itself.
+EXTRA_PAGES = ['/learn/how-to-play/']
+
+def page_meta(path):
+    f = os.path.join(ROOT, 'web', path.strip('/'), 'index.html')
+    t = open(f, encoding='utf-8').read()
+    title = html.unescape(re.search(r'<title>(.*?)</title>', t, re.S).group(1).strip())
+    desc = html.unescape(re.search(r'<meta name="description" content="(.*?)">', t, re.S).group(1).strip())
+    return title, desc
+
 def page(path, title, desc, h1, body_html, crumbs, jsonld_extra=None, og_type='article'):
     url = SITE + path
+    LLMS[path] = (title, desc)
     ld = [{
         '@context': 'https://schema.org', '@type': 'BreadcrumbList',
         'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': SITE + u} for i, (n, u) in enumerate(crumbs)],
@@ -502,11 +516,18 @@ def build():
     body = ('<p class="answer"><b>หน้านี้คืออะไร</b>รวมความรู้เรื่องไดโนเสาร์ที่พบในประเทศไทย เรียบเรียงจากเอกสารวิชาการและข่าวจากมหาวิทยาลัย ทุกหน้ามีแหล่งอ้างอิง ทำโดยทีม AaiixZ ผู้สร้างเกม DinoTrak</p>'
             '<ul class="cards"><li><a href="/learn/thai-dinosaurs/"><b>ไดโนเสาร์ไทยมีกี่ชนิด?</b><span>รายชื่อ 15 ชนิด ปีที่ตั้งชื่อ แหล่งที่พบ อายุหมวดหิน</span></a></li>'
             '<li><a href="/learn/fossil-sites/"><b>แหล่งฟอสซิลและพิพิธภัณฑ์ไดโนเสาร์ในไทย</b><span>ภูเวียง ภูกุ้มข้าว พิพิธภัณฑ์สิรินธร และอื่น ๆ รายจังหวัด</span></a></li>'
+            '<li><a href="/learn/how-to-play/"><b>วิธีเล่น DinoTrak</b><span>คู่มือพร้อมภาพจากเกม ตั้งแต่เริ่มเล่นจนถึง AR</span></a></li>'
             + items + '</ul>'
             '<h2>เกี่ยวกับ DinoTrak</h2><p>DinoTrak เป็นเกมเดินสำรวจบนแผนที่จริง ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิลและสะสมไดโนเสาร์ · อยู่ระหว่างพัฒนา ยังไม่เปิดให้บริการเต็มรูปแบบ · พัฒนาโดย <a href="https://aaiixz.com/">AaiixZ</a></p>')
     path = '/learn/'
     write(path, page(path, 'ความรู้ไดโนเสาร์ไทย — DinoTrak', 'รวมความรู้ไดโนเสาร์ที่พบในประเทศไทย รายชื่อ แหล่งที่พบ อายุ และที่มาของชื่อ พร้อมแหล่งอ้างอิง โดยทีมเกม DinoTrak',
                      'ความรู้ไดโนเสาร์ไทย', body, [('DinoTrak', '/'), ('ความรู้ไดโนเสาร์', path)], og_type='website'))
+
+    # --- hand-made pages (exist only if someone made them)
+    for path in EXTRA_PAGES:
+        if os.path.exists(os.path.join(ROOT, 'web', path.strip('/'), 'index.html')):
+            urls.append(path)
+            LLMS[path] = page_meta(path)
 
     # --- sitemap (only indexable pages; the game page '/' is indexable since 26 Oct 2026)
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
@@ -514,6 +535,44 @@ def build():
         sm.append(f'  <url><loc>{SITE}{u}</loc><lastmod>{UPDATED}</lastmod></url>')
     sm.append('</urlset>')
     open(os.path.join(ROOT, 'web', 'sitemap.xml'), 'w', encoding='utf-8').write('\n'.join(sm) + '\n')
+    write_llms()
     print('learn pages:', len(urls))
+
+def write_llms():
+    """/llms.txt (llmstxt.org): plain markdown map of the indexable pages, for AI search/answer engines."""
+    def item(path):
+        t, d = LLMS[path]
+        return f'- [{t}]({SITE}{path}): {d}'
+    species = sorted(p for p in LLMS if p.startswith('/learn/thai-dinosaurs/') and p != '/learn/thai-dinosaurs/')
+    guides = [p for p in ['/learn/', '/learn/thai-dinosaurs/', '/learn/fossil-sites/'] + EXTRA_PAGES if p in LLMS]
+    out = [
+        '# AaiixZ : DinoTrak',
+        '',
+        '> เกมเดินสำรวจโลกจริงด้วย GPS บนเว็บมือถือ ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · เล่นฟรี · อยู่ระหว่างพัฒนา ยังไม่เปิดให้บริการเต็มรูปแบบ · พัฒนาโดย AaiixZ ค่ายเกมไทย (https://aaiixz.com/)',
+        '',
+        '- เว็บหลักของเกมคือ https://dinotrak.com เท่านั้น',
+        '- ภาษาในเกม: ไทย อังกฤษ ลาว',
+        '- ภาพไดโนเสาร์ในเกมเป็นการ์ตูน ไม่ใช่ข้อมูลทางวิทยาศาสตร์ ข้อเท็จจริงเรื่องไดโนเสาร์ไทยอยู่ในหน้าความรู้ด้านล่าง ซึ่งทุกหน้ามีแหล่งอ้างอิง',
+        '- ติดต่อ / แจ้งข้อมูลผิด: support@aaiixz.com',
+        '',
+        '## เกม',
+        '',
+        f'- [DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง]({SITE}/): หน้าเกม (ต้องเปิด JavaScript และ GPS)',
+        '',
+        '## คู่มือและความรู้ไดโนเสาร์ไทย',
+        '',
+        *[item(p) for p in guides],
+        '',
+        '## ไดโนเสาร์ไทยรายชนิด',
+        '',
+        *[item(p) for p in species],
+        '',
+        '## Optional',
+        '',
+        f'- [ข้อกำหนดการใช้งาน]({SITE}/terms.html)',
+        f'- [นโยบายความเป็นส่วนตัว]({SITE}/privacy.html)',
+        '',
+    ]
+    open(os.path.join(ROOT, 'web', 'llms.txt'), 'w', encoding='utf-8').write('\n'.join(out))
 
 build()
