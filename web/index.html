@@ -3,6 +3,16 @@
 <head>
 <meta charset="utf-8">
 <script>
+// DT-166: in-app browsers inject their own scripts that throw (Facebook iOS: window._META.IABInnerFrame · IG/TikTok: window.webkit.messageHandlers)
+// → never let them reach the game's error handling (not our code, nothing to fix) · counted once as "iab" noise
+(function () {
+  var NOISE = /_META|IABInnerFrame|messageHandlers|FBNav|fbq is not|instagram|__gCrWeb|ttq\b|bytedance/i;
+  window.__dtNoise = 0;
+  window.addEventListener('error', function (e) { var m = (e && (e.message || (e.error && e.error.message))) || ''; if (NOISE.test(m) || NOISE.test((e && e.filename) || '')) { window.__dtNoise++; e.preventDefault && e.preventDefault(); e.stopImmediatePropagation && e.stopImmediatePropagation(); } }, true);
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason, m = (r && (r.message || String(r))) || ''; if (NOISE.test(m)) { window.__dtNoise++; e.preventDefault && e.preventDefault(); e.stopImmediatePropagation && e.stopImmediatePropagation(); } }, true);
+})();
+</script>
+<script>
 // เปิดลิงก์จากแอปแชท → ไปเปิดใน Chrome ก่อน (Kelvin 24 ต.ค. "ลิงก์ที่ส่งไปให้เรียกใช้ Chrome และใช้ Google auth แบบ aaiixz" — วิธีเดียวกับ /aaiixz/)
 // เบราว์เซอร์ในแอปแชทล็อกอิน Google ไม่ได้ (Google ไม่อนุญาต) · 1) LINE: ?openExternalBrowser=1 → LINE เปิดเบราว์เซอร์หลักของเครื่อง
 // 2) Android ในแอป Facebook/Messenger/IG/TikTok (หรือ Samsung Internet ที่ LINE เปิดให้) → intent ไป Chrome · ไม่มี Chrome = อยู่ที่เดิม (inapp=1 กันวนซ้ำ)
@@ -11,6 +21,9 @@
   try {
     var ua = navigator.userAgent, u = new URL(location.href), q = u.searchParams;
     if (q.get('inapp')) return;
+    // DT-166: where it came from goes along (Chrome/LINE's browser has no idea) — utm stays, iab=<app> for the /stats funnel
+    var app = /\bLine\//i.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/i.test(ua) ? 'facebook' : /Instagram/i.test(ua) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'tiktok' : '';
+    if (app && !q.get('iab')) { q.set('iab', app); if (!q.get('utm_source')) q.set('utm_source', app); }
     if (/\bLine\//i.test(ua)) { if (!q.get('openExternalBrowser')) { q.set('openExternalBrowser', '1'); location.replace(u.href); } return; }
     if (!/Android/i.test(ua) || !(/FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview/i.test(ua) || (/SamsungBrowser/i.test(ua) && q.get('openExternalBrowser')))) return;
     q.set('inapp', '1');
@@ -19,7 +32,7 @@
 })();
 </script>
 <script src="/appgeo.js?v=9555d577"></script>
-<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=a43d8040"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=114403d3"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
+<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=1a5f4fa2"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=6b8f59ed"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
 <script src="/i18n.js?v=02b32a81"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="index, follow, max-image-preview:large">
@@ -48,13 +61,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/dino.css?v=d5a6cee3">
-<link rel="stylesheet" href="/look.css?v=b2e62888">
+<link rel="stylesheet" href="/look.css?v=ead9cc11">
 </head>
 <body>
 <noscript><main data-noi18n style="max-width:640px;margin:0 auto;padding:24px 16px;color:#eef1ff;font:17px/1.7 system-ui,sans-serif"><h1>DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง</h1><p>เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา</p><p>เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่ <a href="/learn/thai-dinosaurs/" style="color:#35f2ff">ไดโนเสาร์ไทยมีกี่ชนิด</a> และ <a href="/learn/" style="color:#35f2ff">ความรู้ไดโนเสาร์</a></p></main></noscript>
 <div class="dt-splash" id="dt-splash" aria-hidden="true"><div class="sp-in"><b class="sp-aaiixz">AaiixZ</b><span class="sp-pres">presents</span><img src="/icons/mark.svg" width="88" height="88" alt=""><b class="sp-dino">DinoTrak</b><span class="sp-tag">ตามรอยข้ามเวลา</span></div></div>
 <div class="dt-app">
   <div id="dt-map" class="dt-map" aria-label="แผนที่"></div>
+  <div class="dt-iabar" id="dt-iabar" role="region" aria-label="เปิดในเบราว์เซอร์" hidden>
+    <p><b>📲 เปิดใน Chrome/Safari เพื่อเก็บความคืบหน้า</b><small id="dt-iabarsub">เล่นตัวอย่างที่นี่ได้เลย</small></p>
+    <a class="dt-btn" id="dt-iago" href="#">เปิด Chrome</a>
+    <button class="dt-link dt-x" id="dt-iaclose" type="button" aria-label="ปิด">✕</button>
+  </div>
   <button class="dt-calmfab" id="dt-calmfab" type="button" hidden>💗 สงบสัตว์</button>
   <button class="dt-gpsfab" id="dt-gpsfab" type="button" hidden>📍 เปิด GPS หาไดโนเสาร์รอบตัว<small>ให้ไดโนเสาร์โผล่ใกล้คุณ · ใช้ตำแหน่งเฉพาะตอนเล่น</small></button>
   <div class="dt-offline" id="dt-offline" role="status" hidden>📡 ไม่มีสัญญาณอินเทอร์เน็ต · เกมจะต่อเองเมื่อกลับมา</div>
@@ -98,15 +116,16 @@
       <p class="dt-invited" id="dt-invited" hidden>👋 เพื่อนชวนคุณมาเล่น! เข้าสู่ระบบแล้วเป็นเพื่อนกันทันที + ได้อาหาร 2 ชิ้น</p>
       <button class="dt-btn dt-play" id="dt-demo" type="button">▶ เล่นเลย <small>ไม่ต้องสมัคร</small></button>
       <div class="dt-inapp" id="dt-inapp" hidden>
-        <p><b>เข้าสู่ระบบ: เปิดใน Chrome หรือ Safari ก่อน</b> · แอปแชท (Messenger, Facebook, LINE, IG, TikTok) ไม่ให้เข้าสู่ระบบด้วย Google ในแอป</p>
-        <div class="dt-inappbtns"><a class="dt-btn" id="dt-openchrome">เปิดใน Chrome</a><a class="dt-btn dt-ghost" id="dt-opensafari">เปิดใน Safari</a></div>
+        <p><b>มีบัญชีแล้ว / อยากเก็บความคืบหน้า?</b></p>
+        <button class="dt-btn" id="dt-inappemail" type="button" hidden>✉️ เข้าสู่ระบบด้วยอีเมล <small>ใช้ในแอปนี้ได้</small></button>
+        <div class="dt-inappbtns"><a class="dt-btn dt-ghost" id="dt-openchrome">เปิดใน Chrome</a><a class="dt-btn dt-ghost" id="dt-opensafari">เปิดใน Safari</a></div>
         <button class="dt-chipbtn" id="dt-copylink" type="button">📋 คัดลอกลิงก์ไปเปิดเอง</button>
-        <p class="dt-dim">ปุ่มไม่ทำงาน? แตะ ••• มุมขวาบน แล้วเลือก "เปิดในเบราว์เซอร์" / "Open in Safari"</p>
-        <button class="dt-link" id="dt-inapplogin" type="button">ลองเข้าสู่ระบบในแอปนี้</button>
+        <button class="dt-link" id="dt-iahow" type="button">ปุ่มไม่ทำงาน? ดูวิธีเปิดในเบราว์เซอร์</button>
       </div>
       <div class="dt-qr" id="dt-qr" hidden><div class="dt-qrimg" id="dt-qrimg" role="img" aria-label="QR เปิด dinotrak.com บนมือถือ"></div><p><b>📱 เล่นบนมือถือ</b>สแกนด้วยกล้องมือถือ — เกมนี้ออกเดินตามหาไดโนเสาร์ในโลกจริง · บนคอมกด "เล่นเลย" ลองได้</p></div>
       <p class="dt-or" id="dt-or">มีบัญชีแล้ว?</p>
       <button class="dt-btn dt-ghost" id="dt-google" type="button">เข้าสู่ระบบด้วย Google</button>
+      <button class="dt-link" id="dt-emaillink" type="button" hidden>✉️ เข้าสู่ระบบด้วยอีเมลแทน</button>
       <p class="dt-pioneer" id="dt-pioleft" hidden></p>
       <p class="dt-dim dt-small" id="dt-moved" hidden>🏠 เคยเล่นที่ dinotrak.app หรือ rrevx.com/dino? เข้าสู่ระบบด้วย Google บัญชีเดิม ของในเกมอยู่ครบ</p>
       <a class="dt-howto" href="/learn/how-to-play/" target="_blank" rel="noopener">📘 วิธีเล่น (มีภาพจากเกม)</a>
@@ -224,8 +243,38 @@
   <p id="dt-keeptext">เก็บมินิโมเคอร์เซอร์เข้าสมุดของคุณ แล้วออกไปตามหาตัวจริงรอบตัว</p>
   <button class="dt-btn" id="dt-keepgoogle" type="button">📖 เก็บเข้าสมุด · เข้าสู่ระบบด้วย Google</button>
   <a class="dt-btn" id="dt-keepchrome" hidden>📖 เปิดใน Chrome เพื่อเก็บเข้าสมุด</a>
+  <button class="dt-btn dt-ghost" id="dt-keepemail" type="button" hidden>✉️ เก็บเข้าสมุด · เข้าสู่ระบบด้วยอีเมล</button>
   <p class="dt-dim dt-small">ใช้บัญชี Google เพื่อเก็บความคืบหน้า · ยังไม่ใช้ตำแหน่งจนกว่าคุณจะยินยอม</p>
   <button class="dt-link" id="dt-keepagain" type="button">เล่นอีกรอบ</button>
+</dialog>
+<dialog class="dt-dialog dt-iahelp" id="dt-iahelp" aria-labelledby="dt-iahelptitle">
+  <span class="dt-iaarrow" aria-hidden="true">⬆</span>
+  <h2 id="dt-iahelptitle">เปิดในเบราว์เซอร์ (3 ขั้น)</h2>
+  <ol class="dt-iasteps">
+    <li><span class="dt-iamock" aria-hidden="true"><i>✕</i><i class="dots">•••</i></span><b>แตะ ••• ที่มุมขวาบนของจอ (บางแอปเป็น ⋯ หรือ ⋮)</b></li>
+    <li><b>เลือก "เปิดในเบราว์เซอร์" หรือ "Open in Safari" / "Open in browser"</b></li>
+    <li>เกมเปิดใน Safari หรือ Chrome → เข้าสู่ระบบด้วย Google ได้ ความคืบหน้าอยู่ครบ</li>
+  </ol>
+  <div class="dt-inappbtns"><a class="dt-btn" id="dt-iahsafari">เปิดใน Safari</a><a class="dt-btn dt-ghost" id="dt-iahchrome">เปิดใน Chrome</a></div>
+  <button class="dt-chipbtn" id="dt-iahcopy" type="button">📋 คัดลอกลิงก์ แล้ววางในเบราว์เซอร์</button>
+  <p class="dt-hint" id="dt-iahmsg" role="status"></p>
+  <button class="dt-btn dt-ghost" id="dt-iahclose" type="button">ปิด</button>
+</dialog>
+<dialog class="dt-dialog dt-email" id="dt-email" aria-labelledby="dt-emailtitle">
+  <h2 id="dt-emailtitle">✉️ เข้าสู่ระบบด้วยอีเมล</h2>
+  <div id="dt-em1">
+    <p class="dt-dim">เราส่งรหัส 6 หลักไปที่อีเมล ใช้อีเมลเดียวกับบัญชี Google = ได้แทร็กเกอร์คนเดิม · ไม่เก็บอีเมลของคุณ</p>
+    <input class="f" id="dt-emaddr" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254">
+    <button class="dt-btn" id="dt-emsend" type="button">ส่งรหัส</button>
+  </div>
+  <div id="dt-em2" hidden>
+    <p class="dt-dim" id="dt-emsent">ส่งรหัสไปที่อีเมลแล้ว · ดูในกล่องจดหมาย (หรือจดหมายขยะ)</p>
+    <input class="f dt-emcode" id="dt-emcode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••">
+    <button class="dt-btn" id="dt-emgo" type="button">เข้าสู่ระบบ</button>
+    <p><button class="dt-link" id="dt-emagain" type="button" disabled>ส่งรหัสอีกครั้ง</button> · <button class="dt-link" id="dt-emback" type="button">เปลี่ยนอีเมล</button></p>
+  </div>
+  <p class="dt-hint" id="dt-emmsg" role="status"></p>
+  <button class="dt-btn dt-ghost" id="dt-emclose" type="button">ปิด</button>
 </dialog>
 <dialog class="dt-ar" id="dt-ar" aria-label="AR กล้อง">
   <video id="dt-arvideo" playsinline muted autoplay></video>
@@ -560,7 +609,7 @@
   <div class="dt-navopts"><a class="dt-btn" id="dt-navgoogle" target="_blank" rel="noopener">Google Maps (เดินเท้า)</a><a class="dt-btn" id="dt-navapple" target="_blank" rel="noopener">Apple Maps (เดินเท้า)</a></div>
   <p class="dt-dim">เปิดแอปแผนที่พร้อมพิกัดจุดหมาย (ส่งเฉพาะพิกัดจุดหมายให้ Google/Apple) · เดินบนทางเท้า ระวังรถ อย่าจ้องจอขณะข้ามถนน และอย่าเข้าที่ส่วนบุคคล</p>
 </dialog>
-<script src="/gauth.js?v=daa58821"></script>
+<script src="/gauth.js?v=fb779b90"></script>
 <script src="/art.js?v=a5a4cb06"></script>
 <script src="/fx.js?v=2a4177aa"></script>
 <script src="/usdz.js?v=d3773ee4"></script>
@@ -573,6 +622,6 @@
 <script src="/props3d.js?v=1f8ee258"></script>
 <script src="/avatar.js?v=ed684f60"></script>
 <script src="/arena.js?v=6cbf6650"></script>
-<script src="/dino.js?v=d8dcfd2a"></script>
+<script src="/dino.js?v=f79b00da"></script>
 </body>
 </html>

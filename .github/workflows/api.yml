@@ -72,6 +72,15 @@ jobs:
           if [ -n "$DINO_STRIPE_SECRET_KEY" ]; then printf '%s' "$DINO_STRIPE_SECRET_KEY" | npx wrangler secret put STRIPE_SECRET_KEY >/dev/null && echo "STRIPE_SECRET_KEY set"; else echo "::notice::DINO_STRIPE_SECRET_KEY not set: shop stays closed"; fi
           if [ -n "$DINO_STRIPE_WEBHOOK_SECRET" ]; then printf '%s' "$DINO_STRIPE_WEBHOOK_SECRET" | npx wrangler secret put STRIPE_WEBHOOK_SECRET >/dev/null && echo "STRIPE_WEBHOOK_SECRET set"; else echo "::notice::DINO_STRIPE_WEBHOOK_SECRET not set"; fi
 
+      # DT-166 #dino-inapp-login: one-time email codes for in-app browsers (Kelvin adds DINO_RESEND_API_KEY, Cowork #dino-email-key).
+      # Not set = no email sign-in (the page shows only "open in Chrome/Safari" in in-app browsers).
+      - name: Email key (when set)
+        if: steps.go.outputs.deploy == 'yes'
+        env:
+          DINO_RESEND_API_KEY: ${{ secrets.DINO_RESEND_API_KEY }}
+        run: |
+          if [ -n "$DINO_RESEND_API_KEY" ]; then printf '%s' "$DINO_RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY >/dev/null && echo "RESEND_API_KEY set"; else echo "::notice::DINO_RESEND_API_KEY not set: no email sign-in"; fi
+
       - name: Check https://dino-api.rrevx.com
         if: steps.go.outputs.deploy == 'yes'
         run: |

@@ -10,6 +10,7 @@
 // P10 from AaiixZ: species medals, real weather (DT-103/104).
 // The server decides everything in the game; the page only shows what this API returns.
 import { forgetLink, googleLogin, refresh, userOf } from './auth';
+import { emailStart, emailVerify, methods } from './emailLogin';
 import { betaAdmin, betaJoin, betaOk, betaStatus, betaWipe, forgetBeta } from './beta';
 import { type Env, HttpError } from './env';
 import { speciesAll } from './rifts';
@@ -264,6 +265,9 @@ export default {
       // split from rrevx: Google Sign-In directly → the game's own session (docs/SPLIT-PLAN.md)
       if (req.method === 'POST' && url.pathname === '/v1/auth/google') return out(env, req, await googleLogin(env, req));
       if (req.method === 'POST' && url.pathname === '/v1/auth/refresh') return out(env, req, await refresh(env, req));
+      if (req.method === 'GET' && url.pathname === '/v1/auth/methods') return out(env, req, await methods(env));
+      if (req.method === 'POST' && url.pathname === '/v1/auth/email/start') return out(env, req, await emailStart(env, req));
+      if (req.method === 'POST' && url.pathname === '/v1/auth/email/verify') return out(env, req, await emailVerify(env, req));
       if (req.method === 'POST' && url.pathname === '/v1/beta/join') { const u = await userOf(env, req); return out(env, req, await betaJoin(env, req, u.id)); }
       if (url.pathname === '/v1/admin/beta' && (req.method === 'GET' || req.method === 'POST')) {
         const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');

@@ -72,7 +72,11 @@ window.DTAuth = (function () {
       },
       signOut: function () { write(null); fire('SIGNED_OUT', null); return Promise.resolve({ error: null }); },
       onAuthStateChange: function (f) { subs.push(f); return { data: { subscription: { unsubscribe: function () { subs = subs.filter(function (x) { return x !== f; }); } } } }; },
-      signInWithOAuth: function () { return redirect(); }
+      signInWithOAuth: function () { return redirect(); },
+      // DT-166 #dino-inapp-login: one-time email code (in-app browsers cannot use Google) → the same game session as Google
+      methods: function () { return fetch(api + '/v1/auth/methods').then(function (r) { return r.json(); }).catch(function () { return { email: false }; }); },
+      emailStart: function (email, lang) { return post('/v1/auth/email/start', { email: email, lang: lang }); },
+      emailVerify: function (email, code) { return post('/v1/auth/email/verify', { email: email, code: code }).then(save); }
     }
   };
 

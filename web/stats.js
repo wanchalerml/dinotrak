@@ -92,7 +92,7 @@
   // แผนด่วน 25 ต.ค. ผู้เข้าชม: แหล่ง → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · เครื่อง · แอปแชท · รายชั่วโมง
   var SRC = new Proxy({}, { get: function (o, k) { var m = /^(.*)_paid$/.exec(k); return m ? (SRC1[m[1]] || m[1]) + ' · โฆษณา' : SRC1[k]; } });
   var SRC1 = { line: 'LINE', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', ref: 'ลิงก์ชวนเพื่อน (ref)', direct: 'พิมพ์เอง / ไม่ทราบ', search: 'ค้นหา', app: 'แอปที่ติดตั้ง' };
-  var AUTHR = { ok: '✅ สำเร็จ', bad_credential: '❌ token ไม่ผ่าน', bad_nonce: '❌ nonce ไม่ตรง', bad_json: '❌ ข้อมูลเสีย', error: '❌ อื่น ๆ' };
+  var AUTHR = { sent: '✉️ ส่งรหัสอีเมลแล้ว', send_failed: '❌ ส่งอีเมลไม่สำเร็จ', bad_code: '❌ รหัสอีเมลผิด', ok: '✅ สำเร็จ', bad_credential: '❌ token ไม่ผ่าน', bad_nonce: '❌ nonce ไม่ตรง', bad_json: '❌ ข้อมูลเสีย', error: '❌ อื่น ๆ' };
   function loadVisitors() {
     var hrs = $('st-vhours').checked, days = +$('st-vdays').value;
     fetch(API + '/v1/admin/visitors?days=' + days + (hrs ? '&hours=72' : days === 1 ? '&hours=24' : ''), { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json(); }).then(function (j) {
@@ -102,8 +102,9 @@
       fill('st-vsrc', j.sources, [function (x) { return SRC[x.source] || x.source; }].concat(fun));
       fill('st-vday', j.days, ['day'].concat(fun));
       fill('st-vdev', j.devices, [function (x) { return x.device + (x.os ? ' · ' + x.os : ''); }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'tapped'); }, function (x) { return f(x, 'nogis'); }, function (x) { return f(x, 'stuck'); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }]);
-      fill('st-vauth', j.auth, [function (x) { return (x.os || '') + ' · ' + (x.app === 'browser' ? 'เบราว์เซอร์' : x.app) + ' · ' + (x.via === 'redirect' ? 'ผ่านหน้า Google' : 'ปุ่ม Google'); }, function (x) { return AUTHR[x.result] || x.result; }, function (x) { return n(x.n); }]);
-      fill('st-vapp', j.apps, [function (x) { return x.app === 'browser' ? 'เบราว์เซอร์ปกติ' : SRC[x.app] || x.app; }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'signed_in'); }]);
+      fill('st-vauth', j.auth, [function (x) { return (x.os || '') + ' · ' + (x.app === 'browser' ? 'เบราว์เซอร์' : x.app) + ' · ' + (x.via === 'redirect' ? 'ผ่านหน้า Google' : x.via === 'email' ? 'อีเมล (รหัส 6 หลัก)' : 'ปุ่ม Google'); }, function (x) { return AUTHR[x.result] || x.result; }, function (x) { return n(x.n); }]);
+      var appName = function (x) { var a = String(x.app || ''), out = /^(.+)>out$/.exec(a); return (a === 'browser' ? 'เบราว์เซอร์ปกติ' : out ? (SRC[out[1]] || out[1]) + ' → ออกมาเบราว์เซอร์' : SRC[a] || a) + (x.os && x.os !== 'other' ? ' · ' + x.os : ''); };
+      fill('st-vapp', j.apps, [appName, function (x) { return n(x.visitors); }, function (x) { return f(x, 'demo'); }, function (x) { return f(x, 'demowin'); }, function (x) { return f(x, 'outapp'); }, function (x) { return f(x, 'emailcode'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return f(x, 'agreed'); }]);
       fill('st-vcamp', j.campaigns, [function (x) { return SRC[x.source] || x.source; }, 'campaign', 'refdom', function (x) { return n(x.visitors); }]);
       $('st-vhourwrap').hidden = !hrs;
       if (hrs) fill('st-vhour', j.hours, [function (x) { return x.day + ' ' + String(x.hour).padStart(2, '0') + ':00'; }, function (x) { return n(x.visitors); }, function (x) { return f(x, 'started'); }, function (x) { return f(x, 'signed_in'); }, function (x) { return Object.keys(x.sources || {}).map(function (k) { return (SRC[k] || k) + ' ' + x.sources[k]; }).join(' · '); }]);

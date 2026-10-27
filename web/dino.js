@@ -52,7 +52,7 @@
   var URL0 = location.href;
   var V0 = (function () {
     var o = {}; try {
-      var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname; if (q.get('utm_medium') === 'paid') o.medium = 'paid';
+      var q = new URLSearchParams(location.search); o.source = q.get('utm_source') || ''; o.campaign = q.get('utm_campaign') || ''; o.ref = !!q.get('ref'); o.landing = location.pathname; if (q.get('utm_medium') === 'paid') o.medium = 'paid'; if (q.get('iab')) o.iab = q.get('iab');
       var r = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : ''; if (r && r !== location.hostname) o.refdom = r;
     } catch (e) {} return o;
   })();
@@ -104,12 +104,12 @@
     $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-arenabtn').hidden = true; if ($('dt-arena').open) $('dt-arena').close(); $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
-    DEMO.want = true; demoMarker(); desktopQr(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
+    iaBar(); DEMO.want = true; demoMarker(); desktopQr(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
     var b = $('dt-google');
-    if (inApp()) { inAppBox(); return; } // แอปแชท: ให้ไปเปิดใน Chrome/Safari ก่อน (Google ไม่ให้ล็อกอินในแอป)
+    if (inApp()) { inAppBox(); return; } // แอปแชท: แถบบนสุด + อีเมล + เปิดใน Chrome/Safari (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
     // #dino-android-login: แตะปุ่ม Google (gtap) / ปุ่มของ Google โหลดไม่ได้ (nogis) แยกในหน้าตัวเลข → รู้ว่าติดขั้นไหน
-    if (window.DTAuth) window.DTAuth.mount(b, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); }, onStuck: function () { DT_TRACK('gstuck'); b.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; b.hidden = false; }, onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    if (window.DTAuth) window.DTAuth.mount(b, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); b.setAttribute('data-gfail', '1'); emailUi(); }, onStuck: function () { DT_TRACK('gstuck'); b.setAttribute('data-gfail', '1'); emailUi(); b.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; b.hidden = false; }, onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
     pioneersLeft();
     // ย้ายโดเมนหลักเป็น dinotrak.com (Kelvin 25 ต.ค. 23:09): ล็อกอินเก็บแยกตามโดเมน → คนที่เคยเล่นที่ .app ต้องเข้าสู่ระบบใหม่ 1 ครั้ง (บัญชี Google เดิม = ผู้เล่นเดิม)
     $('dt-moved').hidden = !/(^|\.)dinotrak\.com$/.test(location.hostname) || Date.now() > Date.parse('2026-12-31T17:00:00Z');
@@ -127,27 +127,85 @@
   function inApp() { return IN_APP && !/[?&]gis=1/.test(location.search); }
   function isIos() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   // ลิงก์ไปเปิดใน Chrome/Safari · ชนะโหมดตัวอย่างแล้ว = ใส่ dw=1 ให้ Chrome รู้ว่ามีตัวรอเก็บเข้าสมุด (ที่เก็บของแอปแชทกับ Chrome แยกกัน)
-  function linkOut(demoWon) { var u = new URL(URL0); u.searchParams.delete('inapp'); u.searchParams.delete('openExternalBrowser'); if (demoWon) u.searchParams.set('dw', '1'); return u; }
+  var APPNAME = /\bLine\//i.test(navigator.userAgent) ? 'line' : /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(navigator.userAgent) ? 'facebook' : /Instagram/i.test(navigator.userAgent) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(navigator.userAgent) ? 'tiktok' : 'other';
+  // DT-166: utm/ref stay · iab=<app> says "came out of an in-app browser" (/stats) · no utm_source yet = the app's name
+  function linkOut(demoWon) { var u = new URL(URL0), q = u.searchParams; q.delete('inapp'); q.delete('openExternalBrowser'); if (!q.get('iab')) q.set('iab', APPNAME); if (!q.get('utm_source')) q.set('utm_source', APPNAME); if (demoWon) q.set('dw', '1'); return u; }
   function chromeHref(demoWon) {
     var u = linkOut(demoWon), rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:';
     return isIos() ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
   }
-  function inAppBox() {
-    var u = linkOut(false), rest = u.host + u.pathname + u.search + u.hash, https = u.protocol === 'https:', ios = isIos();
-    // iPhone: googlechromes:// = Chrome · x-safari-https:// = Safari · Android (ไม่มี Chrome ตอน intent ครั้งแรก): ลอง intent อีกครั้งจากการแตะ
-    $('dt-openchrome').href = ios ? (https ? 'googlechromes://' : 'googlechrome://') + rest : 'intent://' + rest + '#Intent;scheme=' + (https ? 'https' : 'http') + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
-    $('dt-opensafari').href = (https ? 'x-safari-https://' : 'x-safari-http://') + rest; $('dt-opensafari').hidden = !ios;
-    $('dt-inapp').hidden = false; $('dt-google').hidden = true;
-    $('dt-copylink').onclick = function () { var t = u.href; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { msg('คัดลอกลิงก์แล้ว เปิด Chrome หรือ Safari แล้ววางลิงก์'); }).catch(function () { msg(t); }); };
-    $('dt-inapplogin').onclick = function () { $('dt-google').hidden = false; $('dt-google').click(); };
+  function safariHref(demoWon) { var u = linkOut(demoWon); return (u.protocol === 'https:' ? 'x-safari-https://' : 'x-safari-http://') + u.host + u.pathname + u.search + u.hash; }
+  function copyOut(demoWon, say) { var t = linkOut(demoWon).href; DT_TRACK('outapp'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { say('คัดลอกลิงก์แล้ว เปิด Safari หรือ Chrome แล้ววางลิงก์'); }).catch(function () { say(t); }); }
+  // DT-166 iPhone: เว็บเปิดแอปอื่นเองไม่ได้ → ภาพสอน "แตะ ••• → เปิดในเบราว์เซอร์" + ปุ่ม Safari/Chrome (ได้บางเครื่อง) + คัดลอกลิงก์
+  function iaHelp(demoWon) {
+    $('dt-iahsafari').href = safariHref(demoWon); $('dt-iahchrome').href = chromeHref(demoWon); $('dt-iahmsg').textContent = '';
+    $('dt-iahcopy').onclick = function () { copyOut(demoWon, function (t) { $('dt-iahmsg').textContent = t; }); };
+    var d = $('dt-iahelp'); if (!d.open) d.showModal();
   }
+  $('dt-iahclose').addEventListener('click', function () { $('dt-iahelp').close(); });
+  ['dt-iahsafari', 'dt-iahchrome', 'dt-openchrome', 'dt-opensafari', 'dt-keepchrome'].forEach(function (id) { $(id).addEventListener('click', function () { DT_TRACK('outapp'); }); });
+  // DT-166: แถบบนสุดของจอในแอปแชท — เปิดใน Chrome (Android: intent ไป Chrome พร้อม utm) / iPhone: วิธีเปิด · ปิดได้ (จำไว้ในแท็บนี้)
+  function iaBar() {
+    var on = inApp() && !loggedIn; try { if (sessionStorage.getItem('dt_iabar') === '0') on = false; } catch (e) {}
+    var was = !$('dt-iabar').hidden; $('dt-iabar').hidden = !on; document.body.classList.toggle('dt-iabaron', on);
+    if (!on) { if (was && map) try { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch (e) {} return; }
+    var ios = isIos(), go = $('dt-iago');
+    go.textContent = ios ? 'วิธีเปิด' : 'เปิด Chrome'; go.href = ios ? '#' : chromeHref(false);
+    go.onclick = function (e) { DT_TRACK('outapp'); if (ios) { e.preventDefault(); iaHelp(false); } };
+  }
+  $('dt-iaclose').addEventListener('click', function () { try { sessionStorage.setItem('dt_iabar', '0'); } catch (e) {} iaBar(); });
+  function inAppBox() {
+    var ios = isIos();
+    $('dt-openchrome').href = chromeHref(false); $('dt-opensafari').href = safariHref(false); $('dt-opensafari').hidden = !ios;
+    $('dt-inapp').hidden = false; $('dt-google').hidden = true; $('dt-or').hidden = true;
+    $('dt-copylink').onclick = function () { copyOut(false, function (t) { msg(t); }); };
+    $('dt-iahow').onclick = function () { iaHelp(false); };
+    emailUi();
+  }
+  // ── DT-166 เข้าสู่ระบบด้วยอีเมล (รหัส 6 หลัก) — ใช้ในแอปแชทได้ · เซิร์ฟเวอร์ปิดไว้ (ไม่มีกุญแจ) = ไม่โชว์ ──
+  var EM = { ok: false, asked: false, addr: '', timer: null };
+  function emailUi() {
+    var ia = inApp(), fail = $('dt-google').getAttribute('data-gfail') === '1';
+    $('dt-inappemail').hidden = !EM.ok; $('dt-keepemail').hidden = !EM.ok || !(ia || fail); $('dt-emaillink').hidden = !EM.ok || ia || !fail;
+  }
+  if (sb && sb.auth.methods) sb.auth.methods().then(function (m) { EM.ok = !!(m && m.email); emailUi(); });
+  var EMERR = { bad_email: 'อีเมลไม่ถูกต้อง', wait_a_minute: 'รอ 1 นาทีแล้วขอรหัสใหม่', too_many: 'ขอรหัสบ่อยเกินไป ลองใหม่พรุ่งนี้ หรือเปิดใน Chrome/Safari แล้วใช้ Google', email_off: 'ยังเข้าสู่ระบบด้วยอีเมลไม่ได้ตอนนี้', email_send_failed: 'ส่งอีเมลไม่สำเร็จ ลองใหม่อีกครั้ง', bad_code: 'รหัสไม่ถูกต้อง', code_expired: 'รหัสหมดอายุ ขอรหัสใหม่', code_tries: 'ใส่รหัสผิดหลายครั้ง ขอรหัสใหม่' };
+  function emMsg(t, err) { $('dt-emmsg').textContent = t || ''; $('dt-emmsg').classList.toggle('err', !!err); }
+  function emailOpen() {
+    if ($('dt-keep').open) $('dt-keep').close();
+    $('dt-em1').hidden = false; $('dt-em2').hidden = true; emMsg(''); var d = $('dt-email'); if (!d.open) d.showModal();
+    setTimeout(function () { try { $('dt-emaddr').focus(); } catch (e) {} }, 50);
+  }
+  function emailSend() {
+    var a = $('dt-emaddr').value.trim(); if (!a) { emMsg('ใส่อีเมลก่อน', true); return; }
+    $('dt-emsend').disabled = true; emMsg('กำลังส่งรหัส…');
+    sb.auth.emailStart(a, (window.DT_I18N && DT_I18N.lang) || 'th').then(function (j) {
+      EM.addr = a; DT_TRACK('emailcode'); $('dt-em1').hidden = true; $('dt-em2').hidden = false; $('dt-emsent').textContent = `ส่งรหัสไปที่ ${a} แล้ว · ดูในกล่องจดหมาย (หรือจดหมายขยะ)`; emMsg('');
+      $('dt-emcode').value = ''; setTimeout(function () { try { $('dt-emcode').focus(); } catch (e) {} }, 50);
+      var left = (j && j.wait_s) || 60, again = $('dt-emagain'); again.disabled = true; clearInterval(EM.timer);
+      EM.timer = setInterval(function () { left--; again.textContent = left > 0 ? `ส่งรหัสอีกครั้ง (${left})` : 'ส่งรหัสอีกครั้ง'; if (left <= 0) { clearInterval(EM.timer); again.disabled = false; } }, 1000);
+    }).catch(function (e) { emMsg(EMERR[e.code] || 'ส่งรหัสไม่สำเร็จ ลองใหม่อีกครั้ง', true); }).then(function () { $('dt-emsend').disabled = false; });
+  }
+  function emailGo() {
+    var c = $('dt-emcode').value.replace(/\D/g, ''); if (c.length !== 6) { emMsg('ใส่รหัส 6 หลักจากอีเมล', true); return; }
+    $('dt-emgo').disabled = true; emMsg('กำลังเข้าสู่ระบบ…'); DT_TRACK('start');
+    sb.auth.emailVerify(EM.addr, c).then(function () { $('dt-email').close(); }).catch(function (e) { emMsg(EMERR[e.code] || 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง', true); }).then(function () { $('dt-emgo').disabled = false; });
+  }
+  $('dt-emsend').addEventListener('click', emailSend);
+  $('dt-emaddr').addEventListener('keydown', function (e) { if (e.key === 'Enter') emailSend(); });
+  $('dt-emgo').addEventListener('click', emailGo);
+  $('dt-emcode').addEventListener('input', function () { if (this.value.replace(/\D/g, '').length === 6) emailGo(); });
+  $('dt-emagain').addEventListener('click', function () { $('dt-em1').hidden = false; $('dt-em2').hidden = true; emailSend(); });
+  $('dt-emback').addEventListener('click', function () { $('dt-em1').hidden = false; $('dt-em2').hidden = true; emMsg(''); });
+  $('dt-emclose').addEventListener('click', function () { $('dt-email').close(); });
+  ['dt-inappemail', 'dt-keepemail', 'dt-emaillink'].forEach(function (id) { $(id).addEventListener('click', emailOpen); });
   function showPlayer(session) {
     msg('กำลังโหลดข้อมูลแทร็กเกอร์…');
     api('/v1/me', session.access_token).then(function (j) {
       pg.beta = j.beta || null; if (window.DT_I18N) DT_I18N.auto(j.beta && j.beta.country); // DT-100: นอกไทย + ยังไม่เคยเลือกภาษา = อังกฤษ
       if (j.beta && !j.beta.access) { msg(''); showBeta(j.beta, session, j.player); return; } // P9: ทดสอบแบบปิด ยังไม่มีสิทธิ์
       $('dt-beta').hidden = true;
-      loggedIn = true; demoGone(); if ($('dt-keep').open) $('dt-keep').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
+      loggedIn = true; demoGone(); if ($('dt-keep').open) $('dt-keep').close(); iaBar(); if ($('dt-email').open) $('dt-email').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
       $('dt-pid').textContent = String(j.player.id).slice(0, 8); pioBadge(j.player.pioneer); DT_TRACK('login');
       w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
       pg.band = j.player.age_band || null; nb.share = j.share || { friends: false, near: false }; shareUI(); nbStart(); // P9 (DT-98/99)
@@ -2432,7 +2490,7 @@
     b.innerHTML = ART.sprite(DEMO.sp, 'alive'); var t = document.createElement('span'); t.textContent = 'แตะเพื่อสงบ!'; b.appendChild(t);
     b.addEventListener('click', function (e) { e.stopPropagation(); demo(); });
     DEMO.m = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([DEMO.at.lng, DEMO.at.lat]).addTo(map);
-    if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6 }); // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
+    if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6, padding: { top: !$('dt-iabar').hidden ? 70 : 0, bottom: 0, left: 0, right: 0 } }); // DT-166: แถบในแอปอยู่บนสุด → ไดโนเสาร์ต่ำลงมาให้เห็นป้าย // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
   }
   function demoGone() { DEMO.want = false; if (DEMO.m) { DEMO.m.remove(); DEMO.m = null; } }
   function demo() {
@@ -2449,7 +2507,8 @@
   function keepOpen() {
     var d = $('dt-keep'), ia = inApp();
     $('dt-keeppic').innerHTML = ART.sprite(DEMO.sp, 'alive');
-    $('dt-keepgoogle').hidden = ia; $('dt-keepchrome').hidden = !ia; if (ia) $('dt-keepchrome').href = chromeHref(true);
+    $('dt-keepgoogle').hidden = ia; $('dt-keepchrome').hidden = !ia; emailUi();
+    if (ia) { var kc = $('dt-keepchrome'); if (isIos()) { kc.textContent = '📖 เก็บเข้าสมุด · วิธีเปิดใน Safari'; kc.href = '#'; kc.onclick = function (e) { e.preventDefault(); d.close(); iaHelp(true); }; } else { kc.href = chromeHref(true); kc.onclick = null; } }
     if (!ia && !DEMO.mounted && window.DTAuth) {
       DEMO.mounted = true; var kb = $('dt-keepgoogle');
       DTAuth.mount(kb, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); }, onStuck: function () { DT_TRACK('gstuck'); kb.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; kb.hidden = false; },

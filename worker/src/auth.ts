@@ -107,7 +107,7 @@ async function sessionUser(env: Env, token: string): Promise<User> {
   if (!c.p || !c.e || c.e < Math.floor(Date.now() / 1000)) throw new HttpError(401, 'login_required');
   return { id: c.p, email: null, via: 'session' };
 }
-async function emailMac(env: Env, email: string) {
+export async function emailMac(env: Env, email: string) {
   return b64uOf(await crypto.subtle.sign('HMAC', await sessionKey(env), enc.encode('email:' + email.trim().toLowerCase())));
 }
 const linked = new Set<string>();
@@ -145,10 +145,10 @@ const GOOGLE_ISS = ['accounts.google.com', 'https://accounts.google.com'];
 
 /** POST /v1/auth/google {credential, nonce} → the game's session · the same Google account = the same player id, always */
 /** #dino-android-login: count each sign-in result by os / app / button-or-redirect (no player, email or IP) */
-async function authCount(env: Env, req: Request, via: unknown, result: string) {
+export async function authCount(env: Env, req: Request, via: unknown, result: string) {
   const u = uaInfo(req.headers.get('User-Agent') ?? '');
   await env.DB.prepare('insert into auth_events (day, os, app, via, result, n) values (?, ?, ?, ?, ?, 1) on conflict (day, os, app, via, result) do update set n = n + 1')
-    .bind(bkkDay(Date.now()), u.os, u.app ?? 'browser', via === 'redirect' ? 'redirect' : 'button', result).run().catch(() => {});
+    .bind(bkkDay(Date.now()), u.os, u.app ?? 'browser', via === 'redirect' || via === 'email' ? via : 'button', result).run().catch(() => {});
 }
 export async function googleLogin(env: Env, req: Request) {
   let via: unknown = 'button';
@@ -180,6 +180,8 @@ async function googleLogin1(env: Env, req: Request, setVia: (v: unknown) => void
   await env.DB.prepare("insert or ignore into accounts (provider, sub, player_id, created_at) values ('google', ?, ?, ?)").bind(c.sub, pid, new Date().toISOString()).run();
   const row = await env.DB.prepare("select player_id from accounts where provider = 'google' and sub = ?").bind(c.sub).first<{ player_id: string }>(); // two taps at once: one id wins
   pid = row?.player_id ?? pid;
+  // DT-166: remember "this verified email = this player" so a later one-time email code (in-app browsers) opens the same player
+  if (email) await env.DB.prepare('insert or ignore into account_links (email_mac, player_id, at) values (?, ?, ?)').bind(await emailMac(env, email), pid, new Date().toISOString()).run().catch(() => {});
   return { ...(await issue(env, pid)), player_id: pid, email, linked_old: linkedOld };
 }
 

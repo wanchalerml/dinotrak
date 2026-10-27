@@ -39,9 +39,19 @@ const calls = { jwks: 0, user: 0 };
 // fake Stripe (P5): Checkout sessions in memory · GET /stripe/pay/<id> = the tracker pays → back to success_url
 const stripeSessions = new Map(); let stripeN = 0;
 const WHSEC = 'whsec_test_dino';
+const mails = []; // DT-166 emails the fake Resend got
+const codeFor = (to) => { const m = [...mails].reverse().find((x) => x.to[0] === to); return m && /(\d{6})/.exec(m.subject)[1]; };
 
 const mock = createServer((req, res) => {
   const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  // DT-166: fake Resend — keeps each email so a test can read the code
+  if (req.method === 'POST' && req.url === '/resend/emails') {
+    let raw = ''; req.on('data', (d) => { raw += d; }); req.on('end', () => {
+      if ((req.headers.authorization ?? '') !== 'Bearer re_test_fake') return send(401, { message: 'bad key' });
+      const m = JSON.parse(raw); mails.push(m); send(200, { id: 'em_' + mails.length });
+    });
+    return;
+  }
   if (req.url.startsWith('/stripe/')) {
     if ((req.headers.authorization ?? '') !== 'Bearer sk_test_fake' && !req.url.startsWith('/stripe/pay/')) return send(401, { error: { message: 'bad key' } });
     if (req.method === 'POST' && req.url === '/stripe/v1/checkout/sessions') {
@@ -118,7 +128,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
   '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
-  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
 // CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
 const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
 if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
@@ -236,6 +246,33 @@ await t('Split: account link — a player who logged in through the old rrevx Su
   eq((await rawPost('/v1/me/delete', w, { confirm: 'ลบ' })).status, 200);
   const after = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-wiper', { email: 'wiper@gmail.test' })), nonce: 'n-1' })).json();
   eq(after.player_id === 'user-wiper', false, 'email link deleted with the game data'); eq(!!after.linked_old, false);
+});
+await t('DT-166 #dino-inapp-login: sign in with a one-time email code — the same email as Google = the same player · wrong code / 5 tries / expired · one code a minute · no email stored · consent asked as for Google', async () => {
+  eq((await (await get('/v1/auth/methods')).json()).email, true, 'offered (key set)');
+  eq((await rawPost('/v1/auth/email/start', null, { email: 'nope' })).status, 400, 'bad email');
+  // a Google player with this email → the email code opens the same player
+  const g = await (await rawPost('/v1/auth/google', null, { credential: rs256(gid('g-mailer', { email: 'Mailer@Example.test' })), nonce: 'n-1' })).json();
+  const st = await rawPost('/v1/auth/email/start', null, { email: 'mailer@example.test', lang: 'en' }); eq(st.status, 200, await st.clone().text());
+  const code = codeFor('mailer@example.test'); eq(/^\d{6}$/.test(code), true, 'a 6-digit code by email'); eq(/sign-in code/.test(mails[mails.length - 1].subject), true, 'in the page language');
+  eq((await (await rawPost('/v1/auth/email/start', null, { email: 'mailer@example.test' })).json()).error, 'wait_a_minute', 'one a minute');
+  const wrong = String((+code + 1) % 1000000).padStart(6, '0');
+  eq((await (await rawPost('/v1/auth/email/verify', null, { email: 'mailer@example.test', code: wrong })).json()).error, 'bad_code');
+  const ok = await (await rawPost('/v1/auth/email/verify', null, { email: ' MAILER@example.test ', code })).json();
+  eq(ok.player_id, g.player_id, 'the same player as Google ' + JSON.stringify(ok)); eq(/^dt1\./.test(ok.token), true);
+  eq((await (await rawPost('/v1/auth/email/verify', null, { email: 'mailer@example.test', code })).json()).error, 'code_expired', 'a code works once');
+  const me = await (await get('/v1/me', ok.token)).json(); eq(me.player.id, g.player_id);
+  // a new address → a new player · consent + age band asked like Google (kids rules are per player on the server)
+  await rawPost('/v1/auth/email/start', null, { email: 'kid@example.test' });
+  const k = await (await rawPost('/v1/auth/email/verify', null, { email: 'kid@example.test', code: codeFor('kid@example.test') })).json();
+  eq(k.player_id === g.player_id, false); const km = await (await get('/v1/me', k.token)).json(); eq(km.consent.needed, true, 'consent first');
+  eq((await rawPost('/v1/me/consent', k.token, { age_band: 'u10', guardian: true, version: CONSENT_VER })).status, 200);
+  eq((await (await get('/v1/me', k.token)).json()).player.age_band, 'u10');
+  const again = await (await rawPost('/v1/auth/email/start', null, { email: 'kid@example.test' })).json(); eq(again.error, 'wait_a_minute');
+  // 5 wrong codes → ask for a new one
+  await rawPost('/v1/auth/email/start', null, { email: 'tries@example.test' });
+  for (let i = 0; i < 5; i++) await rawPost('/v1/auth/email/verify', null, { email: 'tries@example.test', code: '000000' === codeFor('tries@example.test') ? '111111' : '000000' });
+  eq((await (await rawPost('/v1/auth/email/verify', null, { email: 'tries@example.test', code: codeFor('tries@example.test') })).json()).error, 'code_tries');
+  const st2 = await (await get('/v1/admin/visitors?days=1', es256(good('user-admin')))).json(); eq(st2.auth.some((x) => x.via === 'email' && x.result === 'ok'), true, 'counted on /stats');
 });
 await t('DT-11 /v1/pos without a token = 401', async () => eq((await post('/v1/pos', null, BKK)).status, 401));
 await t('DT-11 bad JSON / bad numbers = 400', async () => {
@@ -1436,6 +1473,68 @@ else {
     user: { id: sub, aud: 'authenticated', role: 'authenticated', email: `${sub}@example.test`, app_metadata: { provider: 'google' }, user_metadata: {} } });
   const OUT = process.env.UI_OUT || '/tmp/dino_ui'; execFileSync('mkdir', ['-p', OUT]);
 
+  await t('DT-166 UI #dino-inapp-login: Facebook / Instagram / TikTok / LINE in-app browsers (Android + iPhone) — banner "open in Chrome/Safari" on top (utm + iab kept) · iPhone how-to · "เล่นเลย" in the first screen · no Google button, email instead · Facebook Android: sample → keep it → email code → consent → in the log · /stats in-app funnel · injected-script errors swallowed', async () => {
+    const UA = {
+      fb_android: 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/485.0.0.43.109;]',
+      fb_iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/485.0.0.36.107;FBBV/662016148;FBDV/iPhone14,5;FBMD/iPhone;FBSN/iOS;FBSV/17.6;FBSS/3;FBCR/;FBID/phone;FBLC/th_TH;FBOP/5]',
+      ig_iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 349.0.0.20.104 (iPhone14,5; iOS 17_6; th_TH; th; scale=3.00; 1170x2532; 640349370)',
+      ig_android: 'Mozilla/5.0 (Linux; Android 13; SM-A135F Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 Instagram 349.0.0.40.104 Android (33/13; 450dpi; 1080x2208; samsung; SM-A135F; a13; exynos850; th_TH; 640349370)',
+      tt_android: 'Mozilla/5.0 (Linux; Android 14; 23078PND5G Build/UKQ1.230804.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.6422.165 Mobile Safari/537.36 trill_360303 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/trill app_version/36.3.3 ByteLocale/th ByteFullLocale/th Region/TH BytedanceWebview/d8a21c6',
+      tt_iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_36.5.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/th Region/TH isDarkMode/0 WKWebView/1 BytedanceWebview/d8a21c6',
+      line_android: 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 Line/14.17.1',
+    };
+    const app = (k) => ({ fb: 'facebook', ig: 'instagram', tt: 'tiktok', line: 'line' })[k.split('_')[0]];
+    for (const [k, ua] of Object.entries(UA)) {
+      const ios = /iphone/.test(k), q = '&utm_campaign=t166' + (ios || /^line/.test(k) ? '' : '&inapp=1'); // Android: the page jumps to Chrome by itself (intent) — inapp=1 = that jump did not happen
+      const { pg, ctx, errors } = await page(null, base, { ua, viewport: { width: 360, height: 560 }, noGeo: true, query: q });
+      await pg.waitForSelector('#dt-iabar:not([hidden])', { timeout: BOOT });
+      if (/^line/.test(k)) eq(new URL(pg.url()).searchParams.get('openExternalBrowser'), '1', 'LINE: openExternalBrowser=1');
+      const go = await pg.getAttribute('#dt-iago', 'href'), want = ['utm_campaign=t166', 'iab=' + app(k), 'utm_source=' + app(k)];
+      if (!ios) { eq(/^intent:\/\/.*package=com\.android\.chrome/.test(go), true, k + ' intent ' + go); for (const w of want) eq(go.includes(w), true, k + ' keeps ' + w + ' in ' + go); }
+      eq(await pg.isHidden('#dt-google'), true, k + ': no Google button in the app'); eq(await pg.isVisible('#dt-inappemail'), true, k + ': email sign-in offered');
+      await pg.screenshot({ path: `${OUT}/p18-inapp-${k}-first.png` });
+      const d = await pg.locator('#dt-demo').boundingBox(), bar = await pg.locator('#dt-iabar').boundingBox(), sh = await pg.locator('#dt-sheet').boundingBox();
+      eq(d && d.y + d.height <= 560, true, k + ': เล่นเลย in the first screen ' + JSON.stringify(d)); eq(bar.y + bar.height <= sh.y, true, k + ': the banner does not cover the panel'); eq(await pg.evaluate(() => { const r = document.querySelector('.dt-demom'); if (!r) return true; const b = r.getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!(e && e.closest('.dt-demom')); }), true, k + ': the sample dinosaur can still be tapped');
+      if (ios) {
+        await pg.click('#dt-iago'); await pg.waitForSelector('#dt-iahelp[open]');
+        const sf = await pg.getAttribute('#dt-iahsafari', 'href'); eq(/^x-safari-https?:\/\//.test(sf) && sf.includes('iab=' + app(k)) && sf.includes('utm_campaign=t166'), true, k + ' safari ' + sf);
+        await pg.screenshot({ path: `${OUT}/p18-inapp-${k}-help.png` }); await pg.click('#dt-iahclose');
+      }
+      // injected scripts of the apps throw (window._META.IABInnerFrame / window.webkit.messageHandlers): swallowed, never reported
+      const sent = []; pg.on('request', (r) => { if (r.url().includes('/v1/client-error')) sent.push(r.postData()); });
+      await pg.evaluate(() => { setTimeout(() => { window._META.IABInnerFrame.x = 1; }, 0); setTimeout(() => { window.webkit.messageHandlers.x.postMessage(1); }, 0); });
+      await sleep(400); eq(await pg.evaluate(() => window.__dtNoise), 2, k + ' noise counted'); eq(sent.filter((x) => /_META|messageHandlers/.test(x || '')).length, 0, 'not reported as game errors');
+      await pg.screenshot({ path: `${OUT}/p18-inapp-${k}.png` });
+      eq(errors.filter((e) => !/_META|messageHandlers/.test(e)).length, 0, k + ' page errors ' + errors.join(' | ')); await ctx.close();
+    }
+    // Facebook on Android, all the way: sample → "keep it" → email code → consent → the sample dinosaur is in the log · counted per app on /stats
+    const { pg, ctx, errors } = await page(null, base, { ua: UA.fb_android, viewport: { width: 360, height: 640 }, noGeo: true, query: '&inapp=1&track=1&utm_campaign=t166' });
+    await pg.waitForSelector('.dt-demom', { timeout: BOOT });
+    await pg.evaluate(() => { new MutationObserver(() => { const h = document.querySelector('.dt-practice .heart'); if (h && h.classList.contains('beat') && !h.__tapped) { h.__tapped = 1; document.getElementById('dt-gamestage').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); setTimeout(() => { h.__tapped = 0; }, 120); } }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+    await pg.click('#dt-demo'); await pg.waitForSelector('#dt-keep[open]', { timeout: 30000 });
+    eq(await pg.isVisible('#dt-keepgoogle'), false); const kc = await pg.getAttribute('#dt-keepchrome', 'href'); eq(/^intent:.*dw%3D1|^intent:.*dw=1/.test(kc), true, 'Chrome keeps the won sample ' + kc);
+    eq(await pg.isVisible('#dt-keepemail'), true, 'or email right here'); await pg.screenshot({ path: `${OUT}/p18-inapp-keep.png` });
+    await pg.click('#dt-keepemail'); await pg.waitForSelector('#dt-email[open]');
+    await pg.fill('#dt-emaddr', 'fbplayer@example.test'); await pg.click('#dt-emsend');
+    await pg.waitForSelector('#dt-em2:not([hidden])', { timeout: 10000 }); await pg.screenshot({ path: `${OUT}/p18-inapp-email.png` });
+    await pg.fill('#dt-emcode', codeFor('fbplayer@example.test'));
+    await pg.waitForSelector('#dt-consent[open]', { timeout: 15000 }); eq(await pg.isVisible('#dt-iabar'), false, 'banner gone once signed in');
+    await pg.click('#dt-ages button[data-age="20p"]'); await pg.check('#dt-locok'); await pg.click('#dt-consentok');
+    await pg.waitForFunction(() => !localStorage.getItem('dino_demo'), null, { timeout: BOOT });
+    const tok = await pg.evaluate(() => JSON.parse(localStorage.getItem('dt_session')).access_token);
+    eq(JSON.stringify(await (await get('/v1/dex', tok)).json()).includes('minimocursor'), true, 'the sample dinosaur is in the log');
+    // groups under 3 people are folded away on /stats → two more Facebook-Android visitors (other phones) that only opened the page
+    for (const v of ['A515F', 'A325F']) await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA.fb_android.replace('SM-A546E', 'SM-' + v) }, body: JSON.stringify({ step: 'open' }) });
+    const vs = await (await get('/v1/admin/visitors?days=1', sessionOf('user-admin').access_token)).json(), fb = vs.apps.find((x) => x.app === 'facebook' && x.os === 'android');
+    eq(!!fb && fb.demo >= 1 && fb.demowin >= 1 && fb.emailcode >= 1 && fb.signed_in >= 1, true, '/stats in-app funnel ' + JSON.stringify(vs.apps));
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    // Chrome after "open in Chrome": the visit says it came out of Facebook
+    const c = await page(null, base, { ua: 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36', noGeo: true, query: '&track=1&iab=facebook&utm_source=facebook' });
+    await c.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); eq(await c.pg.isHidden('#dt-iabar'), true, 'no banner in Chrome'); await sleep(800); await c.ctx.close();
+    for (const v of ['A515F', 'A325F']) await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-' + v + ') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36' }, body: JSON.stringify({ step: 'open', iab: 'facebook' }) });
+    const vs2 = await (await get('/v1/admin/visitors?days=1', sessionOf('user-admin').access_token)).json();
+    eq(vs2.apps.some((x) => x.app === 'facebook>out'), true, 'came out of Facebook ' + JSON.stringify(vs2.apps));
+  });
   await t('UI logged out: Google button + server ready', async () => {
     const { pg, ctx, errors } = await page(null);
     await pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 });

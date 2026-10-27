@@ -47,6 +47,10 @@ export interface Env {
   MISSION_WALK_M?: string;
   /** P5 (DT-50…53): the shop — secrets set by the workflow from GitHub secrets DINO_STRIPE_* (docs/HANDOVER.md #dino-stripe) */
   STRIPE_SECRET_KEY?: string;
+  /** #dino-inapp-login (DT-166): sign in with a one-time email code — Resend API key (wrangler secret, Kelvin adds it), sender, test: RESEND_URL */
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  RESEND_URL?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   /** tests point this at a fake Stripe */
   STRIPE_API?: string;
