@@ -1600,7 +1600,7 @@ else {
     r = await row('tt-pre'); eq(r.demo, 1, 'tapped Play');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
     // the mini-game script missing: the tap still counts + a message instead of nothing
-    const b = await page(null, base, { ua: UA, noGeo: true, query: '&track=1&utm_source=test&utm_campaign=tt-nogame', init: () => { Object.defineProperty(window, 'DinoGames', { get: () => undefined, set: () => {}, configurable: true }); } });
+    const b = await page(null, base, { ua: UA.replace('23078PND5G', 'SM-A546E'), noGeo: true, query: '&track=1&utm_source=test&utm_campaign=tt-nogame', init: () => { Object.defineProperty(window, 'DinoGames', { get: () => undefined, set: () => {}, configurable: true }); } });
     await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(800); await b.pg.click('#dt-demo'); await sleep(1500);
     eq(/ยังโหลดไม่ครบ/.test(await b.pg.textContent('#dt-msg')), true, 'says so'); eq((await row('tt-nogame')).demo, 1, 'tap counted'); await b.ctx.close();
   });
