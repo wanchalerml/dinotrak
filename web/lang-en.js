@@ -4,7 +4,7 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
- "🎃 ฮาโลวีนนี้ที่ DinoTrak · ถึง 2 พ.ย.": "🎃 Halloween at DinoTrak · until 2 Nov",
+ "🎃 ฮาโลวีน · ถึง 2 พ.ย.": "🎃 Halloween · until 2 Nov",
  "ซื้อในร้าน LINE (ไม่ได้ขายในเกม ไม่ใช้อำพัน) · แตะแล้วเปิดแอป LINE": "Buy them in the LINE shop (not sold in the game, no amber) · tap to open LINE",
  "ดูสติกเกอร์ทั้งหมดของ DinoTrak ใน LINE ›": "See all DinoTrak stickers in LINE ›",
  "ตัวอย่าง ยังไม่เปิดปุ่มให้ผู้เล่น": "preview, not shown to players yet",

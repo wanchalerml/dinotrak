@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 60"><!-- DinoTrak ฮาโลวีนน่ารัก: ฟักทองยิ้ม -->
+<path d="M31 12c-1-5 0-9 4-11l3 2c-3 2-4 5-3 9z" fill="#5c9d3f" stroke="#2b1530" stroke-width="2" stroke-linejoin="round"/>
+<path d="M35 9c4-5 10-5 13-2-3 4-8 5-13 2z" fill="#8fd16a" stroke="#2b1530" stroke-width="2" stroke-linejoin="round"/>
+<ellipse cx="18" cy="35" rx="15" ry="20" fill="#ff9a3c" stroke="#2b1530" stroke-width="2.4"/>
+<ellipse cx="46" cy="35" rx="15" ry="20" fill="#ff9a3c" stroke="#2b1530" stroke-width="2.4"/>
+<ellipse cx="32" cy="35" rx="17" ry="22" fill="#ffad55" stroke="#2b1530" stroke-width="2.4"/>
+<path d="M24 20c-2 4-2 9-1 12M42 20c2 4 2 9 1 12" stroke="#f08a2c" stroke-width="2" fill="none" stroke-linecap="round"/>
+<ellipse cx="24" cy="34" rx="3.2" ry="4" fill="#2b1530"/><ellipse cx="40" cy="34" rx="3.2" ry="4" fill="#2b1530"/>
+<circle cx="25.2" cy="32.4" r="1.2" fill="#fff"/><circle cx="41.2" cy="32.4" r="1.2" fill="#fff"/>
+<path d="M27 42q5 5 10 0" stroke="#2b1530" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<ellipse cx="18" cy="41" rx="3.6" ry="2.2" fill="#ff6f91" opacity=".6"/><ellipse cx="46" cy="41" rx="3.6" ry="2.2" fill="#ff6f91" opacity=".6"/>
+</svg>

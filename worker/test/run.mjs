@@ -1565,7 +1565,7 @@ else {
     eq(await pg.isVisible('#dt-google'), true, 'fallback Google button'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
     await pg.screenshot({ path: `${OUT}/p0-logged-out.png` }); await ctx.close();
   });
-  await t('DT-167 Halloween theme (Kelvin 28 Oct): 28 Oct–2 Nov Bangkok time or ?theme=halloween → night purple + pumpkin orange, bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
+  await t('DT-167 Halloween theme (Kelvin 28 Oct): 28 Oct–2 Nov Bangkok time or ?theme=halloween (cute: Kelvin "แบบ halloween น่ารักๆ") → soft plum + candy orange, smiling pumpkins, ghosts, round-eyed bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
     const fresh = spawnSync('python3', [join(root, '..', 'scripts', 'make-halloween.py'), '--check'], { encoding: 'utf8' });
     eq(fresh.status, 0, 'run python3 scripts/make-halloween.py after editing dino.css/look.css: ' + fresh.stdout + fresh.stderr);
     const look = async (q, sess) => {
@@ -1578,7 +1578,7 @@ else {
     };
     const a = await look('&theme=halloween');
     eq(a.r.hw && a.r.badge, true, 'badge on the first screen ' + JSON.stringify(a.r)); eq(a.r.bats, 'block', 'bats');
-    eq(/255, 190, 92|238, 106, 0/.test(a.r.play), true, 'pumpkin play button ' + a.r.play); eq(a.r.sheet, 'rgb(255, 154, 31)', 'orange edge'); eq(a.r.theme, '#130a14');
+    eq(/255, 196, 122|255, 138, 42/.test(a.r.play), true, 'candy pumpkin play button ' + a.r.play); eq(a.r.sheet, 'rgb(255, 160, 74)', 'orange edge'); eq(a.r.theme, '#2a1a3c');
     eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.pg.screenshot({ path: `${OUT}/p19-halloween.png` }); await a.ctx.close();
     const b = await look('&theme=off');
     eq(b.r.hw || b.r.badge, false, 'off'); eq(b.r.bats, 'none'); eq(b.r.sheet, 'rgb(53, 242, 255)', 'neon as usual'); eq(b.r.theme, '#0b1026'); await b.ctx.close();

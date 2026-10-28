@@ -9,19 +9,19 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web')
 OUT = os.path.join(WEB, 'halloween.css')
 START, END = '/* @generated:start (scripts/make-halloween.py) */', '/* @generated:end */'
 
-# neon cyber → pumpkin orange / witch purple / slime green on night purple-black · ambers and whites stay
+# neon cyber → candy pumpkin orange / lavender / mint on soft plum (Kelvin: "แบบ halloween น่ารักๆ") · ambers and whites stay
 HEX = {
-    '35f2ff': 'ff9a1f', '6ff8ff': 'ffbe5c', '17a9d1': 'ee6a00', '04304a': '4a1d00', '7cf2ff': 'ffc27a', 'c9fbff': 'ffe3c2',
+    '35f2ff': 'ffa04a', '6ff8ff': 'ffc47a', '17a9d1': 'ff8a2a', '04304a': '6b2d0a', '7cf2ff': 'ffc27a', 'c9fbff': 'ffe3c2',
     '04203a': '3a1400', '2fb3a8': 'ee6a00',
-    'ff4fb8': 'b05cff', 'ff8ad0': 'd49bff', 'ffd9f1': 'ecd9ff', '4a0b30': '2e0b4a', '3a1630': '2e1240',
-    '8a6cff': '8dff4f', '7dffc4': 'a6ff6b',
-    '0b1026': '130a14', '070a1f': '0a0508', '10163a': '1a0c16', '0b0820': '0e0610', '070b1f': '0a0508',
-    '1b2350': '2a1530', '1c2456': '2a1432', '2b3576': '43204f', '16204e': '25102a', '1a1f3f': '221326', '222b62': '33183a',
-    '3a4590': '5c2d6b', '4a5bd6': '8a3fae', '6f7cff': 'b06ad6', '3a4270': '4f2c55', '1b2a66': '3b1442',
-    'eef1ff': 'fff1e6', 'aab4ea': 'd8b9c9', '8d96c4': 'b996a8', '9fb0e8': 'd1a9bd', 'cfd8ff': 'f2d6e0',
+    'ff4fb8': 'c48cff', 'ff8ad0': 'ddb8ff', 'ffd9f1': 'f1e4ff', '4a0b30': '3e1f66', '3a1630': '3a2060',
+    '8a6cff': '7ee8c0', '7dffc4': '9ff0cf',
+    '0b1026': '1e1230', '070a1f': '1a0d24', '10163a': '24143a', '0b0820': '1c1030', '070b1f': '1a0d24',
+    '1b2350': '35204d', '1c2456': '35204d', '2b3576': '533276', '16204e': '2c1a42', '1a1f3f': '2a1a3c', '222b62': '3d2558',
+    '3a4590': '6a4296', '4a5bd6': '9a6cc8', '6f7cff': 'b994e6', '3a4270': '5a3d78', '1b2a66': '4a2a6e', '1d2658': '3a2354', '161d47': '2d1a44', '4554c9': '9a6cc8',
+    'eef1ff': 'fff4ea', 'aab4ea': 'dcc6e6', '8d96c4': 'bba6cc', '9fb0e8': 'd2bde6', 'cfd8ff': 'efe2fa',
 }
-RGB = {(53, 242, 255): (255, 154, 31), (47, 179, 168): (238, 106, 0), (255, 79, 184): (176, 92, 255),
-       (11, 16, 38): (19, 10, 20), (27, 35, 80): (42, 21, 48), (16, 22, 58): (26, 12, 22), (20, 26, 61): (32, 14, 34), (138, 108, 255): (141, 255, 79)}
+RGB = {(53, 242, 255): (255, 160, 74), (47, 179, 168): (255, 138, 42), (255, 79, 184): (196, 140, 255),
+       (11, 16, 38): (30, 18, 48), (27, 35, 80): (53, 32, 77), (16, 22, 58): (36, 20, 58), (20, 26, 61): (44, 26, 66), (138, 108, 255): (126, 232, 192)}
 
 import colorsys
 def shift(r, g, b):
@@ -30,7 +30,7 @@ def shift(r, g, b):
     h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255); h *= 360
     if s < .12: return r, g, b
     if 165 <= h < 205 and l >= .42: h = 28
-    elif 160 <= h <= 262: h = 292 if l < .5 else 330
+    elif 160 <= h <= 262: h = 278 if l < .5 else 300
     elif 295 <= h <= 345: h = 275
     else: return r, g, b
     return tuple(round(x * 255) for x in colorsys.hls_to_rgb(h / 360, l, s))
