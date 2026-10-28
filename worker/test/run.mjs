@@ -1586,6 +1586,24 @@ else {
     eq(c.r.hw, true); eq(c.r.badge, false, 'the badge is only on the first screen'); eq(c.errors.length, 0, 'page errors ' + c.errors.join(' | '));
     await c.pg.screenshot({ path: `${OUT}/p19-halloween-in.png` }); await c.ctx.close();
   });
+  await t('DT-168 #dino-tiktok-play (Kelvin 28 Oct: TikTok visitors do not press play): a page loaded off screen (TikTok preloads ad pages) is not counted until it shows · ready = the Play button seen on screen · a tap on Play is counted even when the mini-game is not ready (and says so)', async () => {
+    const UA = 'Mozilla/5.0 (Linux; Android 14; 23078PND5G Build/UKQ1.230804.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.6422.165 Mobile Safari/537.36 trill_360303 JsSdk/1.0 AppName/musical_ly BytedanceWebview/d8a21c6';
+    const row = async (c) => ((await (await get('/v1/admin/visitors?days=1', es256(good('user-admin')))).json()).tests || []).find((x) => x.campaign === c);
+    const hide = () => { window.__vis = 'hidden'; Object.defineProperty(document, 'visibilityState', { get: () => window.__vis, configurable: true }); };
+    const { pg, ctx, errors } = await page(null, base, { ua: UA, noGeo: true, query: '&track=1&utm_source=test&utm_campaign=tt-pre', init: hide });
+    await pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(2500);
+    eq(await row('tt-pre'), undefined, 'preloaded off screen = not a visitor yet');
+    await pg.evaluate(() => { window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); });
+    await pg.waitForFunction(async () => true); await sleep(2500);
+    let r = await row('tt-pre'); eq(!!r && r.app === 'tiktok' && r.visitors === 1 && r.ready === 1 && r.demo === 0, true, 'shown → counted + Play seen ' + JSON.stringify(r));
+    await pg.click('#dt-demo'); await sleep(1500);
+    r = await row('tt-pre'); eq(r.demo, 1, 'tapped Play');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    // the mini-game script missing: the tap still counts + a message instead of nothing
+    const b = await page(null, base, { ua: UA, noGeo: true, query: '&track=1&utm_source=test&utm_campaign=tt-nogame', init: () => { Object.defineProperty(window, 'DinoGames', { get: () => undefined, set: () => {}, configurable: true }); } });
+    await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(800); await b.pg.click('#dt-demo'); await sleep(1500);
+    eq(/ยังโหลดไม่ครบ/.test(await b.pg.textContent('#dt-msg')), true, 'says so'); eq((await row('tt-nogame')).demo, 1, 'tap counted'); await b.ctx.close();
+  });
   await t('UI logged in: page asks dino-api who it is', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-1'));
     await pg.waitForSelector('#dt-player:not([hidden])', { timeout: 10000 });

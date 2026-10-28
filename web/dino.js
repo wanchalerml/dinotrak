@@ -65,7 +65,20 @@
     var b = { step: step }; Object.keys(V0).forEach(function (x) { b[x] = V0[x]; });
     try { fetch(API + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), keepalive: true }).catch(function () {}); } catch (e) {}
   };
-  DT_TRACK('open');
+  // #dino-tiktok-play (Kelvin 28 ต.ค.: คนเปิดจาก TikTok แทบไม่มีใครกด "เล่นเลย"): นับ "เปิดหน้า" เมื่อหน้าขึ้นจอจริงเท่านั้น
+  // แอปแบบ TikTok โหลดหน้าโฆษณาไว้ล่วงหน้าตอนโฆษณาเลื่อนผ่าน (ยังไม่มีใครเห็น) → เดิมนับเป็นผู้เข้าชมที่ไม่กดอะไรเลย
+  // + ready = เห็นปุ่ม "เล่นเลย" บนจอแล้ว (หน้าโหลดเสร็จจริงในแอปนั้น) · stay = ยังอยู่บนหน้า 15 วิ (แยก "ปิดทันที" จาก "อยู่แต่ไม่กด")
+  function onScreen() { return document.visibilityState !== 'hidden' && !document.prerendering; }
+  function seenOpen() {
+    if (seenOpen.done || !onScreen()) return; seenOpen.done = 1; DT_TRACK('open');
+    setTimeout(function () { if (onScreen()) DT_TRACK('stay'); }, 15000);
+  }
+  seenOpen(); document.addEventListener('visibilitychange', seenOpen); window.addEventListener('pageshow', seenOpen); document.addEventListener('prerenderingchange', seenOpen);
+  function seenPlay(n) {
+    if (seenPlay.done || loggedIn) return; var b = $('dt-demo'), r = b && !$('dt-login').hidden ? b.getBoundingClientRect() : null;
+    if (r && r.height && r.top < innerHeight && r.bottom > 0 && onScreen()) { seenPlay.done = 1; DT_TRACK('ready'); return; }
+    if ((n || 0) < 60) setTimeout(function () { seenPlay((n || 0) + 1); }, 1000);
+  }
 
   var sb = null;
   try { sb = window.DTAuth.client(API); } catch (e) { sb = null; } // gauth.js: Google ตรง ไม่ใช้ Supabase (หน้าตาเหมือน supabase.auth)
@@ -106,7 +119,7 @@
     $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-arenabtn').hidden = true; if ($('dt-arena').open) $('dt-arena').close(); $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
-    iaBar(); DEMO.want = true; demoMarker(); desktopQr(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
+    iaBar(); DEMO.want = true; demoMarker(); desktopQr(); seenPlay(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: แถบบนสุด + อีเมล + เปิดใน Chrome/Safari (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
@@ -2510,8 +2523,8 @@
   }
   function demoGone() { DEMO.want = false; if (DEMO.m) { DEMO.m.remove(); DEMO.m = null; } }
   function demo() {
-    if (!window.DinoGames || !DinoGames.practice) return;
-    DT_TRACK('demo');
+    DT_TRACK('demo'); // นับการแตะก่อน: ถ้าเกมไม่พร้อม เดิมแตะแล้วเงียบ ไม่มีใครรู้
+    if (!window.DinoGames || !DinoGames.practice) { report('demo: games.js not ready (' + ((navigator.userAgent.match(/FBAN|FBAV|Instagram|Line\/|TikTok|musical_ly|BytedanceWebview|MicroMessenger/) || ['browser'])[0]) + ')'); msg('เกมยังโหลดไม่ครบ ลองแตะอีกครั้ง หรือรีเฟรชหน้า', true); return; }
     var o = { art: ART.sprite(DEMO.sp, 'alive') };
     o.then = function (win) {
       if (!win) return;

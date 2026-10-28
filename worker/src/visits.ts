@@ -7,7 +7,7 @@ import { HttpError } from './env';
 import { bkkDay } from './stats';
 
 // #dino-android-login 26 ต.ค.: gtap = แตะปุ่ม Google (ก่อนหน้า start = ได้ token จาก Google แล้วเท่านั้น) · nogis = ปุ่มของ Google โหลดไม่ได้ ใช้แบบ redirect
-export const STEPS = { open: 1, start: 2, login: 4, consent: 8, tutorial: 16, gtap: 32, nogis: 64, gstuck: 128, demo: 256, demowin: 512, outapp: 1024, emailcode: 2048 } as const; // DT-166: tapped "open in Chrome/Safari" / copied the link · asked for an email code
+export const STEPS = { open: 1, start: 2, login: 4, consent: 8, tutorial: 16, gtap: 32, nogis: 64, gstuck: 128, demo: 256, demowin: 512, outapp: 1024, emailcode: 2048, ready: 4096, stay: 8192 } as const; // DT-166: tapped "open in Chrome/Safari" / copied the link · asked for an email code
 const tidy = (v: unknown, n = 40) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[^a-z0-9_.\-/]/g, '').slice(0, n) : '') || null;
 /** utm_source spellings → one bucket (the numbers page groups by these) */
 export function bucket(s: string | null | undefined): string {
@@ -73,13 +73,13 @@ export async function visitors(env: Env, url: URL) {
     all(`select source, ${funnel} from visits where day >= ? group by source order by visitors desc`, from),
     all(`select device, os, count(*) as visitors, ${has(32)} as tapped, ${has(64)} as nogis, ${has(128)} as stuck, ${has(256)} as demo, ${has(512)} as demowin, ${has(16)} as tutorial, ${has(2)} as started, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? group by device, os order by visitors desc`, from),
     // DT-166: in-app browsers step by step (play the sample → won → tapped "open in Chrome/Safari" → asked an email code → signed in) + who came out to a real browser
-    all(`select coalesce(app, case when from_app is not null then from_app || '>out' end, 'browser') as app, os, count(*) as visitors, ${has(256)} as demo, ${has(512)} as demowin, ${has(1024)} as outapp, ${has(2048)} as emailcode, ${has(4)} as signed_in, ${has(8)} as agreed, ${has(16)} as tutorial from visits where day >= ? group by 1, 2 order by visitors desc`, from),
+    all(`select coalesce(app, case when from_app is not null then from_app || '>out' end, 'browser') as app, os, count(*) as visitors, ${has(4096)} as ready, ${has(8192)} as stay, ${has(256)} as demo, ${has(512)} as demowin, ${has(1024)} as outapp, ${has(2048)} as emailcode, ${has(4)} as signed_in, ${has(8)} as agreed, ${has(16)} as tutorial from visits where day >= ? group by 1, 2 order by visitors desc`, from),
     hours ? all(`select day, hour, group_concat(source) as srcs, count(*) as visitors, ${has(2)} as started, ${has(4)} as signed_in from visits where day >= ? group by day, hour order by day desc, hour desc`, from) : Promise.resolve([] as Row[]),
     all(`select source, campaign, refdom, count(*) as visitors from visits where day >= ? group by source, campaign, refdom order by visitors desc limit 30`, from),
     all(`select landing, count(*) as visitors from visits where day >= ? group by landing order by visitors desc limit 10`, from),
     all(`select os, app, via, result, sum(n) as n from auth_events where day >= ? group by os, app, via, result order by n desc`, from).catch(() => [] as Row[]),
     // #dino-inapp-fix: Kelvin's own test links (utm_source=test) — every row, never folded (it is the team testing, not players)
-    all(`select coalesce(app, case when from_app is not null then from_app || '>out' end, 'browser') as app, os, campaign, count(*) as visitors, ${has(256)} as demo, ${has(512)} as demowin, ${has(1024)} as outapp, ${has(2048)} as emailcode, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? and source = 'test' group by 1, 2, 3 order by visitors desc limit 40`, from),
+    all(`select coalesce(app, case when from_app is not null then from_app || '>out' end, 'browser') as app, os, campaign, count(*) as visitors, ${has(4096)} as ready, ${has(8192)} as stay, ${has(256)} as demo, ${has(512)} as demowin, ${has(1024)} as outapp, ${has(2048)} as emailcode, ${has(4)} as signed_in, ${has(8)} as agreed from visits where day >= ? and source = 'test' group by 1, 2, 3 order by visitors desc limit 40`, from),
   ]);
   // fewer than K → folded into "อื่น ๆ (< 3)" so a single person cannot be picked out
   const fold = (rows: Row[], key: string) => {
