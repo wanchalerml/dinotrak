@@ -11,6 +11,10 @@ on:
         description: 'Scenes (regex, empty = all): 01-calm 02-dig 03-tracks 04-traces-eggs 05-giant-rift 06-character 07-level-missions 08-first-minute'
         type: string
         default: ''
+      theme:
+        description: 'Theme: empty = by date (Halloween 28 Oct – 2 Nov) · halloween · off'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -31,7 +35,7 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null && ffmpeg -version | head -1
       - name: Record
         run: npm test
-        env: { CHROMIUM_PATH: /usr/bin/google-chrome, CLIPS: '1', CLIPS_NET: '1', ONLY: '^$no-tests', CLIP_ONLY: '${{ inputs.only }}', CLIP_OUT: '${{ runner.temp }}/clips', CLIP_DPR: '1.6' }
+        env: { CHROMIUM_PATH: /usr/bin/google-chrome, CLIPS: '1', CLIPS_NET: '1', ONLY: '^$no-tests', CLIP_ONLY: '${{ inputs.only }}', CLIP_THEME: '${{ inputs.theme }}', CLIP_OUT: '${{ runner.temp }}/clips', CLIP_DPR: '1.6' }
       - uses: actions/upload-artifact@v4
         with: { name: dinotrak-clips, path: '${{ runner.temp }}/clips/*', retention-days: 7 }
       - name: Branch "clips"

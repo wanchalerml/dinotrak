@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 const W = 405, H = 720, DPR = +(process.env.CLIP_DPR || 2), LEN = 60; // drawn at 810×1440 then scaled to 1080×1920: software 3D (no GPU) keeps up better
 const DIR = process.env.CLIP_OUT || '/tmp/dino_clips';
 const PICK = process.env.CLIP_ONLY ? new RegExp(process.env.CLIP_ONLY) : null;
+const THEME = process.env.CLIP_THEME || ''; // Kelvin 28 ต.ค. "อัดคลิปใหม่ทั้ง 8 ฉากเป็นธีมฮาโลวีน": CLIP_THEME=halloween (empty = whatever the date gives, ?theme=)
 
 export async function clips(h) {
   const { page, sessionOf, get, rawPost, sleep, KK, BOOT, root } = h;
@@ -64,7 +65,12 @@ export async function clips(h) {
         background:rgba(6,9,28,.62);border:2px solid rgba(53,242,255,.75);border-radius:16px;padding:9px 12px;transition:opacity .35s,transform .35s}
       .clip-note.in{animation:clip-in .35s ease-out}@keyframes clip-in{from{transform:translateY(-8px);opacity:0}}
       .clip-url{position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:2147483644;pointer-events:none;white-space:nowrap;padding:5px 14px;border-radius:99px;background:rgba(10,14,40,.72);border:2px solid #ffc94d;font:800 17px/1.2 Anuphan,sans-serif;color:#fff;letter-spacing:.3px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-      .clip-url b{color:#ffc94d}.clip-qr{width:112px;height:112px;margin-top:10px;padding:6px;border-radius:10px;background:#fff}.clip-qr svg{width:100%;height:100%;display:block}`;
+      .clip-url b{color:#ffc94d}.clip-qr{width:112px;height:112px;margin-top:10px;padding:6px;border-radius:10px;background:#fff}.clip-qr svg{width:100%;height:100%;display:block}
+      html.hw .clip-card{background:url(/img/hw-moon.svg) no-repeat right 9% top 7%/110px 110px,url(/img/hw-pumpkin.svg) no-repeat left 10% bottom 9%/86px 81px,url(/img/hw-ghost.svg) no-repeat right 12% bottom 11%/62px 72px,radial-gradient(circle at 50% 42%,rgba(90,53,132,.95),rgba(30,18,48,.98))}
+      html.hw .clip-card img{box-shadow:0 0 30px rgba(255,160,74,.7)}html.hw .clip-card .k{color:#ffc47a}html.hw .clip-card .u{color:#ffa04a}
+      html.hw .clip-note{background:rgba(42,26,60,.7);border-color:rgba(255,160,74,.85)}
+      html.hw .clip-url{background:rgba(53,32,77,.82);border-color:#ffa04a}html.hw .clip-url b{color:#ffc47a}
+      html.hw .clip-tap{box-shadow:0 0 14px rgba(255,160,74,.9)}`;
     try { localStorage.setItem('dino_music', '1'); } catch (e) {}
     // the map starts where the clip's phone is (the page opens on Bangkok until GPS answers; the local map piece covers Khon Kaen only)
     let ml; Object.defineProperty(window, 'maplibregl', { configurable: true, get: () => ml, set: (v) => {
@@ -176,7 +182,7 @@ export async function clips(h) {
     const sess = sessionOf((opts.admin ? 'TrackerA-' : 'Tracker' + name.slice(1, 2) + '-') + name); // the page shows the first 8 characters
     let geo; try { geo = typeof opts.geo === 'function' ? await opts.geo() : opts.geo || { lat: KK.lat, lng: KK.lng }; } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); return; }
     HERE = geo;
-    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, init: { content: `window.__clipHome = [${geo.lng}, ${geo.lat}];(${overlay.toString()})();` }, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
+    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, query: THEME ? '&theme=' + THEME : '', init: { content: `window.__clipHome = [${geo.lng}, ${geo.lat}];(${overlay.toString()})();` }, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
     if (process.env.CLIP_DEBUG) { pg.on('response', (r) => { if (r.status() >= 400) console.log('resp', r.status(), r.url().slice(0, 120)); }); pg.on('requestfailed', (r) => console.log('failed', r.url().slice(0, 120), r.failure() && r.failure().errorText)); }
     if (process.env.CLIP_DEBUG) pg.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('page', m.type(), m.text().slice(0, 200)); });
     // a phone's GPS keeps reporting even when standing still (a fix counts for a while only)
@@ -188,7 +194,7 @@ export async function clips(h) {
       if (process.env.CLIP_DEBUG) { await sleep(8000); console.log('mapdbg', JSON.stringify(await pg.evaluate(() => { const m = window.__dtMap; if (!m) return 'no map'; const st = m.getStyle(); return { which: document.getElementById('dt-mapstate').textContent, srcs: Object.keys(st.sources), z: m.getZoom(), c: m.getCenter(), feats: m.queryRenderedFeatures().length, loaded: m.loaded(), tiles: m.areTilesLoaded(), src: m.getSource('openmaptiles') && { type: m.getSource('openmaptiles').type, url: m.getSource('openmaptiles').url, max: m.getSource('openmaptiles').maxzoom, tiles: m.getSource('openmaptiles').tiles } }; }))); console.log('pmdbg', JSON.stringify(await pg.evaluate(async () => { try { const t = await new pmtiles.PMTiles('https://maps.rrevx.com/thailand-laos-20261005.pmtiles').getZxy(14, 12871, 7433); return t && t.data.byteLength; } catch (e) { return String(e); } }))); }
       await sleep(1500);
       const rec = await record(pg, name);
-      const card = await pg.evaluateHandle(([k, t, s]) => window.__clip.card(k, t, s), ['AaiixZ : DinoTrak', title, sub]);
+      const card = await pg.evaluateHandle(([k, t, s]) => window.__clip.card(k, t, s), [THEME === 'halloween' ? 'AaiixZ : DinoTrak · 🎃 ฮาโลวีน' : 'AaiixZ : DinoTrak', title, sub]);
       await sleep(2600); await pg.evaluate((c) => window.__clip.hide(c), card);
       await fn(pg, ctx, sess, rec);
       const left = LEN - 4 - rec.elapsed(); if (left > 0) await sleep(left * 1000);
