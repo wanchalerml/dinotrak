@@ -62,7 +62,9 @@ export async function clips(h) {
       .clip-card .s{font-size:16px;color:#ffd36e;padding:0 26px}.clip-card .u{margin-top:8px;font-size:24px;font-weight:800;color:#35f2ff}
       .clip-note{position:fixed;left:14px;right:14px;top:13%;z-index:2147483645;pointer-events:none;text-align:center;font:700 19px/1.4 Anuphan,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.6);
         background:rgba(6,9,28,.62);border:2px solid rgba(53,242,255,.75);border-radius:16px;padding:9px 12px;transition:opacity .35s,transform .35s}
-      .clip-note.in{animation:clip-in .35s ease-out}@keyframes clip-in{from{transform:translateY(-8px);opacity:0}}`;
+      .clip-note.in{animation:clip-in .35s ease-out}@keyframes clip-in{from{transform:translateY(-8px);opacity:0}}
+      .clip-url{position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:2147483644;pointer-events:none;white-space:nowrap;padding:5px 14px;border-radius:99px;background:rgba(10,14,40,.72);border:2px solid #ffc94d;font:800 17px/1.2 Anuphan,sans-serif;color:#fff;letter-spacing:.3px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+      .clip-url b{color:#ffc94d}.clip-qr{width:112px;height:112px;margin-top:10px;padding:6px;border-radius:10px;background:#fff}.clip-qr svg{width:100%;height:100%;display:block}`;
     try { localStorage.setItem('dino_music', '1'); } catch (e) {}
     // the map starts where the clip's phone is (the page opens on Bangkok until GPS answers; the local map piece covers Khon Kaen only)
     let ml; Object.defineProperty(window, 'maplibregl', { configurable: true, get: () => ml, set: (v) => {
@@ -90,7 +92,10 @@ export async function clips(h) {
         return r;
       };
     } catch (e) {}
-    const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); };
+    // Kelvin 28 ต.ค. (YouTube "ให้กดเข้าได้ง่ายๆ จากหลายๆจุด"): ลิงก์ใน Shorts กดไม่ได้ → ที่อยู่เว็บอยู่บนจอตลอดทั้งคลิป (ไม่ใช่แค่ 4 วิสุดท้าย)
+    const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+      const u = () => { if (document.querySelector('.clip-url')) return; const d = document.createElement('div'); d.className = 'clip-url'; d.innerHTML = '▶ เล่นฟรี <b>dinotrak.com</b>'; document.body.appendChild(d); };
+      if (document.body) u(); else document.addEventListener('DOMContentLoaded', u); };
     if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
     addEventListener('pointerdown', (e) => { if (!e.clientX && !e.clientY) return; const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 600); }, true);
     window.__clip = {
@@ -185,7 +190,11 @@ export async function clips(h) {
       await sleep(2600); await pg.evaluate((c) => window.__clip.hide(c), card);
       await fn(pg, ctx, sess, rec);
       const left = LEN - 4 - rec.elapsed(); if (left > 0) await sleep(left * 1000);
-      rec.end(); await pg.evaluate(() => { window.__clip.note(''); const c = window.__clip.card('AaiixZ : DinoTrak', 'ออกตามรอยไดโนเสาร์ในโลกจริง', 'เล่นฟรีบนมือถือ · ไม่ต้องติดตั้งแอป', 'dinotrak.com'); const w = document.createElement('div'); w.className = 's'; w.style.cssText = 'color:#c9d6ff;font-size:13px;margin-top:14px'; w.textContent = 'อยู่ระหว่างพัฒนา · เล่นแล้วระวังรถ อย่าเดินลงถนน'; c.appendChild(w); });
+      rec.end(); await pg.evaluate(() => { window.__clip.note(''); const c = window.__clip.card('AaiixZ : DinoTrak', 'ออกตามรอยไดโนเสาร์ในโลกจริง', 'เล่นฟรีบนมือถือ · ไม่ต้องติดตั้งแอป', 'dinotrak.com'); const w = document.createElement('div'); w.className = 's'; w.style.cssText = 'color:#c9d6ff;font-size:13px;margin-top:14px'; w.textContent = 'อยู่ระหว่างพัฒนา · เล่นแล้วระวังรถ อย่าเดินลงถนน'; c.appendChild(w);
+        // + QR for people watching on a computer (scan with the phone camera)
+        const q = document.createElement('div'); q.className = 'clip-qr'; c.appendChild(q); const u = document.querySelector('.clip-url'); if (u) u.remove();
+        const draw = () => { try { const qr = window.qrcode(0, 'M'); qr.addData('https://dinotrak.com/?utm_source=youtube&utm_medium=clip'); qr.make(); q.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {} };
+        if (window.qrcode) draw(); else { const sc = document.createElement('script'); sc.src = '/vendor/qrcode-1.4.4.js'; sc.onload = draw; document.head.appendChild(sc); } });
       await sleep(Math.max(4300, (LEN - rec.elapsed()) * 1000 + 600));
       const auds = await pg.evaluate(async () => Promise.all(window.__clipAudio.map((a) => new Promise((ok) => { a.rec.onstop = async () => { const b = new Blob(a.chunks, { type: 'audio/webm' }), r = new FileReader(); r.onload = () => ok({ t0: a.t0, data: String(r.result).split(',')[1] }); r.readAsDataURL(b); }; try { a.rec.stop(); } catch (e) { ok({ t0: a.t0, data: '' }); } }))));
       const audio = auds.filter((a) => a.data && a.t0).map((a, i) => { const f = join(DIR, `${name}-a${i}.webm`); writeFileSync(f, Buffer.from(a.data, 'base64')); return { file: f, t0: a.t0 }; });
