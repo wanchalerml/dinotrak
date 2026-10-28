@@ -95,7 +95,9 @@ export async function clips(h) {
     // Kelvin 28 ต.ค. (YouTube "ให้กดเข้าได้ง่ายๆ จากหลายๆจุด"): ลิงก์ใน Shorts กดไม่ได้ → ที่อยู่เว็บอยู่บนจอตลอดทั้งคลิป (ไม่ใช่แค่ 4 วิสุดท้าย)
     const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
       const u = () => { if (document.querySelector('.clip-url')) return; const d = document.createElement('div'); d.className = 'clip-url'; d.innerHTML = '▶ เล่นฟรี <b>dinotrak.com</b>'; document.body.appendChild(d); };
-      if (document.body) u(); else document.addEventListener('DOMContentLoaded', u); };
+      if (document.body) u(); else document.addEventListener('DOMContentLoaded', u);
+      // dialog แบบ modal อยู่ชั้นบนสุด (top layer) ทับทุกอย่างใน body → ย้ายป้ายเข้าไปใน dialog ที่เปิดอยู่ ไม่งั้นป้ายหายตอนเปิดหน้าสงบสัตว์/ขุด
+      setInterval(() => { const d = document.querySelector('.clip-url'); if (!d) return; const ds = document.querySelectorAll('dialog[open]'); const top = ds[ds.length - 1] || document.body; if (d.parentNode !== top) top.appendChild(d); }, 120); };
     if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
     addEventListener('pointerdown', (e) => { if (!e.clientX && !e.clientY) return; const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 600); }, true);
     window.__clip = {
