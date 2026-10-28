@@ -25,6 +25,8 @@
   var HOME = { lng: 100.5612, lat: 13.8163 }; // ห้าแยกลาดพร้าว (soft launch, Kelvin Q7 24 ต.ค.) จนกว่าจะได้ GPS
   // สีธีม "จอเครื่อง DinoTrak" ทับสไตล์ Liberty: กระดาษสมุดภาคสนาม น้ำสีรอยแยก พืชเขียวหม่น
   var THEME = { background: '#ece6d6', water: '#86c3c9', landcover_wood: '#b4c9a3', landcover_grass: '#cbd8b4', park: '#bfd2a9', landuse_residential: '#e4ddcc', building: '#d6cdb8', landcover_sand: '#e8dcb8', landcover_wetland: '#bfd3c3', landuse_pitch: '#c6d6b0', landuse_cemetery: '#cfd6c0', landuse_hospital: '#e7d6cf', landuse_school: '#e6dcc5' };
+  // ธีมฮาโลวีน (html.hw · index.html <head>): แผนที่โทนฤดูใบไม้ร่วงตอนพลบค่ำ แต่ยังสว่างพออ่านกลางแดด
+  if (document.documentElement.classList.contains('hw')) THEME = { background: '#e9dcc6', water: '#7f9fbd', landcover_wood: '#c9a46b', landcover_grass: '#d8c38f', park: '#cfae78', landuse_residential: '#e2d2bd', building: '#cdb8a6', landcover_sand: '#e6d2ad', landcover_wetland: '#b9b6a6', landuse_pitch: '#d3bc88', landuse_cemetery: '#b9a7b6', landuse_hospital: '#e3cfc8', landuse_school: '#e2cfb1' };
 
   var $ = function (id) { return document.getElementById(id); };
   var msg = function (t, err) { $('dt-msg').textContent = t || ''; $('dt-msg').classList.toggle('err', !!err); $('dt-retry').hidden = !err; };

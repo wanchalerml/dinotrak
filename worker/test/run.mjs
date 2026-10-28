@@ -1565,6 +1565,27 @@ else {
     eq(await pg.isVisible('#dt-google'), true, 'fallback Google button'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
     await pg.screenshot({ path: `${OUT}/p0-logged-out.png` }); await ctx.close();
   });
+  await t('DT-167 Halloween theme (Kelvin 28 Oct): 28 Oct–2 Nov Bangkok time or ?theme=halloween → night purple + pumpkin orange, bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
+    const fresh = spawnSync('python3', [join(root, '..', 'scripts', 'make-halloween.py'), '--check'], { encoding: 'utf8' });
+    eq(fresh.status, 0, 'run python3 scripts/make-halloween.py after editing dino.css/look.css: ' + fresh.stdout + fresh.stderr);
+    const look = async (q, sess) => {
+      const { pg, ctx, errors } = await page(sess, base, { query: q });
+      await pg.waitForSelector(sess ? '#dt-player:not([hidden])' : '#dt-login:not([hidden])', { timeout: BOOT });
+      const r = await pg.evaluate(() => ({ hw: document.documentElement.classList.contains('hw'), badge: !!document.querySelector('.dt-hwbadge')?.offsetWidth, bats: getComputedStyle(document.querySelector('.dt-hwsky')).display,
+        play: getComputedStyle(document.getElementById('dt-demo')).backgroundImage, sheet: getComputedStyle(document.getElementById('dt-sheet')).borderTopColor, theme: document.querySelector('meta[name="theme-color"]').content,
+        map: window.__dtMap && window.__dtMap.getStyle() ? window.__dtMap.getPaintProperty('background', 'background-color') : null }));
+      return { r, pg, ctx, errors };
+    };
+    const a = await look('&theme=halloween');
+    eq(a.r.hw && a.r.badge, true, 'badge on the first screen ' + JSON.stringify(a.r)); eq(a.r.bats, 'block', 'bats');
+    eq(/255, 190, 92|238, 106, 0/.test(a.r.play), true, 'pumpkin play button ' + a.r.play); eq(a.r.sheet, 'rgb(255, 154, 31)', 'orange edge'); eq(a.r.theme, '#130a14');
+    eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.pg.screenshot({ path: `${OUT}/p19-halloween.png` }); await a.ctx.close();
+    const b = await look('&theme=off');
+    eq(b.r.hw || b.r.badge, false, 'off'); eq(b.r.bats, 'none'); eq(b.r.sheet, 'rgb(53, 242, 255)', 'neon as usual'); eq(b.r.theme, '#0b1026'); await b.ctx.close();
+    const c = await look('&theme=halloween', sessionOf('user-hw-1'));
+    eq(c.r.hw, true); eq(c.r.badge, false, 'the badge is only on the first screen'); eq(c.errors.length, 0, 'page errors ' + c.errors.join(' | '));
+    await c.pg.screenshot({ path: `${OUT}/p19-halloween-in.png` }); await c.ctx.close();
+  });
   await t('UI logged in: page asks dino-api who it is', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-1'));
     await pg.waitForSelector('#dt-player:not([hidden])', { timeout: 10000 });
