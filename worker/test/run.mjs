@@ -1604,6 +1604,28 @@ else {
     await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(800); await b.pg.click('#dt-demo'); await sleep(1500);
     eq(/ยังโหลดไม่ครบ/.test(await b.pg.textContent('#dt-msg')), true, 'says so'); eq((await row('tt-nogame')).demo, 1, 'tap counted'); await b.ctx.close();
   });
+  await t('DT-170 the sky on the main screen (Kelvin 29 Oct "ดึงสภาพอากาศจริงของผู้เล่นและกลางวันกลางคืนมาไว้ในหน้าหลัก"): day / dusk / night from the real sun where the player is · the real weather of that hour (rain falls on the map) · badge top left, tap = what it does to the dinosaurs', async () => {
+    const P = { lat: 13.7466, lng: 100.5347 }, s = sessionOf('user-sky-1');
+    eq((await rawPost('/v1/test/weather', s.access_token, { lat: P.lat, lng: P.lng, kind: 'rain', temp: 26.6 })).status, 200);
+    const shot = async (clock, sess) => {
+      const { pg, ctx, errors } = await page(sess || null, base, { geo: { latitude: P.lat, longitude: P.lng, accuracy: 5 }, query: '&theme=off&clock=' + encodeURIComponent(clock) });
+      await pg.waitForSelector('#dt-skyhud:not([hidden])', { timeout: BOOT }); await pg.waitForSelector('#dt-map .dt-rain', { state: 'attached', timeout: 40000 }); // the layers come with the map
+      if (sess) await pg.waitForFunction(() => window.DinoSky.state().wx === 'rain', null, { timeout: 20000 });
+      const r = await pg.evaluate(() => ({ st: window.DinoSky.state(), ph: document.getElementById('dt-skyph').textContent, wx: document.getElementById('dt-skywx').hidden ? '' : document.getElementById('dt-skywx').textContent,
+        sky: !!document.querySelector('#dt-map .maplibregl-canvas-container .dt-sky'), rain: getComputedStyle(document.querySelector('.dt-rain')).opacity, cls: document.body.className }));
+      return { r, pg, ctx, errors };
+    };
+    // Bangkok: 12:00 day · 18:10 dusk · 22:00 night · 06:05 dawn (sun from the formula, no network)
+    const day = await shot('2026-10-29T12:00:00+07:00'); eq(day.r.st.ph, 'day', JSON.stringify(day.r)); eq(day.r.ph, '☀️ กลางวันที่นี่'); eq(day.r.sky, true, 'tint layer under the pins'); eq(day.r.wx, '', 'no weather before login'); eq(day.errors.length, 0, day.errors.join(' | ')); await day.ctx.close();
+    const dusk = await shot('2026-10-29T18:00:00+07:00'); eq(dusk.r.st.ph, 'dusk', JSON.stringify(dusk.r.st)); await dusk.ctx.close();
+    const dawn = await shot('2026-10-29T06:05:00+07:00'); eq(dawn.r.st.ph, 'dawn', JSON.stringify(dawn.r.st)); await dawn.ctx.close();
+    const night = await shot('2026-10-29T22:00:00+07:00', s);
+    eq(night.r.st.ph, 'night'); eq(night.r.ph, '🌙 กลางคืนที่นี่'); eq(night.r.st.wx, 'rain', 'the real weather of this hour'); eq(/ฝนตก/.test(night.r.wx) && /27°C/.test(night.r.wx), true, night.r.wx);
+    await night.pg.waitForFunction(() => +getComputedStyle(document.querySelector('.dt-rain')).opacity === 1, null, { timeout: 5000 }); // rain falls on the map (fades in) eq(/sky-night/.test(night.r.cls) && /wx-rain/.test(night.r.cls), true, night.r.cls);
+    await night.pg.click('#dt-skyhud'); eq(await night.pg.isVisible('.dt-skycred'), true, 'tap = credit + what it does');
+    eq(night.errors.length, 0, night.errors.join(' | ')); await sleep(600); await night.pg.screenshot({ path: `${OUT}/p20-sky-night-rain.png` }); await night.ctx.close();
+    const d2 = await shot('2026-10-29T17:40:00+07:00', s); await sleep(600); await d2.pg.screenshot({ path: `${OUT}/p20-sky-dusk-rain.png` }); await d2.ctx.close();
+  });
   await t('UI logged in: page asks dino-api who it is', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-1'));
     await pg.waitForSelector('#dt-player:not([hidden])', { timeout: 10000 });

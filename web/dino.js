@@ -115,6 +115,7 @@
       .catch(function () { stat('dt-health', 'ยังเชื่อมต่อไม่ได้', 'err'); });
   }
   function showLogin() {
+    if (window.DinoSky) DinoSky.set({ wx: null });
     loggedIn = false; consentOk = false; $('dt-beta').hidden = true; $('dt-sheet').classList.remove('min'); document.body.classList.remove('dt-sheetmin'); $('dt-player').hidden = true; $('dt-login').hidden = false; msg('');
     $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-arenabtn').hidden = true; if ($('dt-arena').open) $('dt-arena').close(); $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
@@ -438,6 +439,7 @@
     });
   }
   function drawMe(f) {
+    if (window.DinoSky && f) DinoSky.set({ lat: f.lat, lng: f.lng });
     if (!map) return;
     if (!me) { var el = document.createElement('div'); el.className = 'dt-me'; me = new maplibregl.Marker({ element: el }).setLngLat([f.lng, f.lat]).addTo(map); }
     else me.setLngLat([f.lng, f.lat]);
@@ -459,6 +461,7 @@
     (window.maplibregl ? Promise.resolve() : addFile(LIB.js)).then(function () { return tryStyle(0); }).then(function (r) {
       if (!r) { stat('dt-mapstate', 'โหลดไม่ได้', 'err'); $('dt-mapmsg').textContent = 'โหลดแผนที่ไม่ได้ ลองใหม่เมื่อมีสัญญาณอินเทอร์เน็ต'; $('dt-mapmsg').hidden = false; return; }
       map = r.map; window.__dtMap = map; saverMap(); mapTapHides(map);
+      if (window.DinoSky) { DinoSky.attach(map); var sp = gps.last || gps.server || HOME; DinoSky.set({ lat: sp.lat, lng: sp.lng }); } // ฟ้าจริง (sky.js): กลางวัน/กลางคืนที่นี่ + อากาศ
       stat('dt-mapstate', 'พร้อม' + (r.which === 'rrevx' ? '' : r.which === 'openfreemap' ? ' (สำรอง OpenFreeMap)' : ' (สำรอง OSM)'), r.which === 'rrevx' ? 'ok' : 'warn');
       map.addSource('dt-acc', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'dt-acc', type: 'circle', source: 'dt-acc', paint: { 'circle-color': 'rgba(47,179,168,.18)', 'circle-stroke-color': 'rgba(47,179,168,.6)', 'circle-stroke-width': 1, 'circle-radius': 0 } });
@@ -511,6 +514,7 @@
   }
   var WX_ICON = { rain: '🌧️', sun: '☀️', cloud: '⛅' };
   function showWx(w) {
+    if (window.DinoSky) DinoSky.set({ wx: w }); // หน้าหลัก: ฝนตก/เมฆ/แดดบนแผนที่ + ป้ายมุมซ้ายบน
     $('dt-wx').hidden = !w; if (!w) return;
     $('dt-wxtxt').textContent = WX_ICON[w.kind] + ' ' + w.th + (w.temp != null ? ' ' + Math.round(w.temp) + '°C' : '') + (w.note ? ' · ' + w.note : '');
   }

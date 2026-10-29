@@ -411,6 +411,17 @@
 :where(html.hw) .dt-iamock { border-radius: 10px; background: #f2f2f2; color: #222; }
 :where(html.hw) .dt-iamock .dots { border-radius: 8px; outline: 3px solid #b64fff; }
 :where(html.hw) .dt-email input.f { border-radius: 12px; }
+:where(html.hw) .dt-sky { background: transparent; }
+:where(html.hw) .sky-night .dt-sky { background: radial-gradient(ellipse at 50% 55%, rgba(121,70,150,.42), rgba(67,24,92,.62)); }
+:where(html.hw) .sky-dusk .dt-sky { background: linear-gradient(180deg, rgba(255,128,70,.32), rgba(255,170,110,.14) 60%, rgba(150,90,170,.2)); }
+:where(html.hw) .sky-dawn .dt-sky { background: linear-gradient(180deg, rgba(215,160,255,.28), rgba(255,210,170,.12) 60%, rgba(230,170,230,.16)); }
+:where(html.hw) .wx-cloud .dt-sky { background-color: rgba(150,158,170,.22); }
+:where(html.hw) .wx-rain .dt-sky { background-color: rgba(150,110,150,.3); }
+:where(html.hw) .sky-day.wx-sun .dt-sky { background: radial-gradient(circle at 88% 6%, rgba(255,250,215,.85), rgba(255,240,190,.25) 30%, transparent 55%); }
+:where(html.hw) .wx-rain .dt-rain { background-image: repeating-linear-gradient(104deg, transparent 0 11px, rgba(255,255,255,.34) 11px 12px, transparent 12px 23px), repeating-linear-gradient(98deg, transparent 0 17px, rgba(255,210,255,.28) 17px 18px, transparent 18px 31px); background-size: 120px 160px, 90px 130px; }
+:where(html.hw) .dt-skyhud { border-radius: 14px; border: 2px solid var(--line); background: rgba(36,20,58,.82); color: #fff; box-shadow: 0 3px 0 var(--ol); }
+:where(html.hw) .dt-skyhud small { color: var(--muted); }
+:where(html.hw) .sky-night .dt-skyhud { border-color: #ff8aff; }
 /* @generated:end */
 /* ── ฮาโลวีนน่ารัก: ของตกแต่ง (เขียนเอง — make-halloween.py ไม่แตะส่วนนี้) · แสดงเฉพาะ html.hw · ภาพ web/img/hw-*.svg ── */
 .dt-hwbadge, .dt-hwsky { display: none; }
