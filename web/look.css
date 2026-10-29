@@ -674,3 +674,14 @@ body.dt-iabaron .dt-calmfab { display: none; }
 @keyframes dt-glowpulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 .dt-saver .dt-glow { animation: none; }
 @media (prefers-reduced-motion: reduce) { .dt-glow { animation: none !important; } }
+.dt-item .dt-itemhow { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.35; color: var(--muted); text-align: center; }
+/* ความผูกพัน + เดินข้าง/ขี่ (Kelvin 29 ต.ค.) */
+.dt-bond { margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 138, 208, .1); border: 1px solid rgba(255, 138, 208, .35); }
+.dt-bondhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dt-bondhead b { color: #ff8ad0; font-size: 15px; }
+.dt-bondhead span { color: var(--muted); font-size: 12px; }
+.dt-bondbar { height: 9px; margin: 7px 0; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.dt-bondbar span { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #ff8ad0, #ffd36e); transition: width .5s ease; }
+.dt-bondtoday { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 6px; font-size: 13px; color: var(--muted); }
+.dt-bondtoday .ok { color: #7dffc4; }
+#dt-ridepick { justify-content: center; margin-top: 6px; }

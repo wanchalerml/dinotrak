@@ -6,6 +6,7 @@
 // changes every hour, no name, no code, a key that changes every hour (nobody can follow one stranger for long) ·
 // positions older than 3 minutes are not shown · only the last position is kept (live_pos), never a history.
 import { type Avatar, readAvatar } from './avatar';
+import { bondLevel } from './bond'; // the buddy's bond level → its aura on other trackers' maps
 import { type Env, HttpError } from './env';
 import { seedKey } from './rifts';
 import { profile, TEAMS } from './social';
@@ -45,7 +46,7 @@ export async function setShare(env: Env, req: Request, me: string) {
 }
 
 interface Row { id: string; lat: number; lng: number; at: string; name: string | null; friend_code: string | null; team: string | null; avatar: string | null; friend: number | null;
-  share_friends: number; share_near: number; age_band: string | null }
+  share_friends: number; share_near: number; age_band: string | null; bond_pts: number | null }
 
 // GET /v1/nearby — friends who show themselves (up to 10 km) and other trackers who show themselves (1 km, blurred)
 export async function nearby(env: Env, me: string) {
@@ -60,7 +61,8 @@ export async function nearby(env: Env, me: string) {
   const reach = s.friends ? FRIEND_M : NEAR_M, dLat = reach / 111_320, dLng = reach / (111_320 * Math.max(0.2, Math.cos((mine.lat * Math.PI) / 180)));
   const { results } = await env.DB.prepare(
     `select l.player_id as id, l.lat, l.lng, l.at, p.name, p.friend_code, p.team, p.avatar, p.share_friends, p.share_near, p.age_band,
-       (select 1 from friends f where f.a = ? and f.b = l.player_id and f.status = 'accepted') as friend
+       (select 1 from friends f where f.a = ? and f.b = l.player_id and f.status = 'accepted') as friend,
+       (select b.pts from bonds b where b.player_id = l.player_id and b.species_id = json_extract(p.avatar, '$.buddy')) as bond_pts
      from live_pos l join players p on p.id = l.player_id
      where l.player_id != ? and l.at > ? and l.lat between ? and ? and l.lng between ? and ? and (p.share_friends = 1 or p.share_near = 1)
      limit 400`).bind(me, me, new Date(now - FRESH_MS).toISOString(), mine.lat - dLat, mine.lat + dLat, mine.lng - dLng, mine.lng + dLng).all<Row>();
@@ -68,9 +70,9 @@ export async function nearby(env: Env, me: string) {
   for (const r of results) {
     const d = metres(mine, r);
     if (r.friend && s.friends && r.share_friends) {
-      if (d <= FRIEND_M) friends.push({ code: r.friend_code, name: r.name, team: r.team, team_th: r.team ? TEAMS[r.team as keyof typeof TEAMS] : null, avatar: readAvatar(r.avatar), lat: +r.lat.toFixed(4), lng: +r.lng.toFixed(4), dist_m: Math.round(d), age_s: Math.round((now - Date.parse(r.at)) / 1000) });
+      if (d <= FRIEND_M) friends.push({ code: r.friend_code, name: r.name, team: r.team, team_th: r.team ? TEAMS[r.team as keyof typeof TEAMS] : null, avatar: readAvatar(r.avatar), bond: bondLevel(r.bond_pts ?? 0), lat: +r.lat.toFixed(4), lng: +r.lng.toFixed(4), dist_m: Math.round(d), age_s: Math.round((now - Date.parse(r.at)) / 1000) });
     } else if (!r.friend && s.near && r.share_near && r.age_band === '20p' && d <= NEAR_M) {
-      others.push({ ...(await blur(env, r, hour)), avatar: readAvatar(r.avatar) as Avatar | null, team: r.team });
+      others.push({ ...(await blur(env, r, hour)), avatar: readAvatar(r.avatar) as Avatar | null, bond: bondLevel(r.bond_pts ?? 0), team: r.team });
     }
   }
   friends.sort((a, b) => (a.dist_m as number) - (b.dist_m as number));

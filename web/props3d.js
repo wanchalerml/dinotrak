@@ -121,7 +121,7 @@ window.Props3D = (function () {
       return g;
     }
   };
-  // ── หลังสำเร็จ (Kelvin 25 ต.ค. "ปรับกระดูกที่ขุดพบแล้ว และสัตว์ที่สงบสำเร็จแล้วให้มีเอฟเฟกต์แปลกตาขึ้น") ──
+  // ── หลังสำเร็จ (Kelvin 25 ต.ค. "ปรับกระดูกที่ขุดพบแล้ว และสัตว์ที่จับสำเร็จแล้วให้มีเอฟเฟกต์แปลกตาขึ้น") ──
   // ทุกชิ้นขยับใน userData.spin(dt) (เรียกจาก tick ของ world3d ทุกเฟรมที่มองเห็น) · ไม่สร้างของใหม่ระหว่างเฟรม
   var add = function (c) { return glow(c, { transparent: true, depthWrite: false }); }; // แผนที่สีอ่อน: แสงแบบบวกสีจะกลายเป็นขาว → ใช้สีเข้มโปร่งแสง
   function rainbow(geo, alpha) { // ไล่สีรุ้งตามมุมรอบวง (vertex colors)
@@ -161,7 +161,7 @@ window.Props3D = (function () {
     };
     return g;
   };
-  B.blessing = function () { // ตัวที่สงบแล้ว → พรสายรุ้ง: วงแสงสายรุ้งหมุนที่พื้น ซุ้มรุ้ง หัวใจลอยขึ้น ประกายดาว
+  B.blessing = function () { // ตัวที่จับได้แล้ว → พรสายรุ้ง: วงแสงสายรุ้งหมุนที่พื้น ซุ้มรุ้ง หัวใจลอยขึ้น ประกายดาว
     var g = new T.Group();
     var disc = rainbow(new T.RingGeometry(0.55, 1.15, 64, 1), 0.6); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.03; g.add(disc);
     var inner = new T.Mesh(new T.CircleGeometry(0.55, 40), add('#ff8ad0')); inner.material.opacity = 0.3; inner.rotation.x = -Math.PI / 2; inner.position.y = 0.025; g.add(inner);

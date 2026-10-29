@@ -110,12 +110,12 @@ window.DinoGames = (function () {
   }
 
   // ── เล่นตัวอย่าง (แผนด่วน 25 ต.ค. "ไม่เปิด GPS ก็เล่นตัวอย่างได้แล้วค่อยขอ GPS") ──
-  // สงบไดโนเสาร์ตัวอย่างในเครื่อง ~15 วิ: แตะตอนหัวใจเต้น ให้ตรง 6 ครั้ง · ไม่เรียกเซิร์ฟเวอร์ ไม่ได้ของ ไม่บันทึกอะไร
+  // จับไดโนเสาร์ตัวอย่างในเครื่อง ~15 วิ: แตะตอนหัวใจเต้น ให้ตรง 6 ครั้ง · ไม่เรียกเซิร์ฟเวอร์ ไม่ได้ของ ไม่บันทึกอะไร
   function practice(o) {
     o = o || {};
     return new Promise(function (resolve) {
       stop();
-      var stage = open('🦖 ลองสงบไดโนเสาร์ (ตัวอย่าง)', 'แตะจอตอนหัวใจเต้น ให้ตรงจังหวะ 6 ครั้ง · ไม่ต้องเปิด GPS', '#ff4fb8');
+      var stage = open('🦖 ลองจับไดโนเสาร์ (ตัวอย่าง)', 'แตะจอตอนหัวใจเต้น ให้ตรงจังหวะ 6 ครั้ง · ไม่ต้องเปิด GPS', '#ff4fb8');
       var box = stage.appendChild(el('div', 'dt-practice')), pic = box.appendChild(el('div', 'pic')), heart = box.appendChild(el('b', 'heart', '❤'));
       if (o.art) pic.innerHTML = o.art; else pic.textContent = '🦖';
       var MS = 15000, tbar = timeBar(stage, MS), gap = 750, tol = 230, t0 = performance.now() + 900, need = 6, got = 0, lastBeat = -1;
@@ -126,7 +126,7 @@ window.DinoGames = (function () {
         var k = Math.floor((t - t0) / gap);
         if (t >= t0 && k !== lastBeat) { lastBeat = k; heart.classList.remove('beat'); void heart.offsetWidth; heart.classList.add('beat'); FX.sfx('beat'); FX.vib(12); }
         var left = MS - (t - t0 + 900); tbar(left);
-        if (left <= 0) return end(false, 'ยังสงบไม่ได้ ลองอีกครั้งได้เลย (ตัวอย่าง ไม่เสียอะไร)');
+        if (left <= 0) return end(false, 'ยังจับไม่ได้ ลองอีกครั้งได้เลย (ตัวอย่าง ไม่เสียอะไร)');
         c.raf = requestAnimationFrame(frame);
       }
       c.raf = requestAnimationFrame(frame);
@@ -137,7 +137,7 @@ window.DinoGames = (function () {
         if (d <= tol) {
           got++; FX.sfx(d <= tol * 0.45 ? 'perfect' : 'great'); FX.rumble('great'); pic.classList.remove('calm'); void pic.offsetWidth; pic.classList.add('calm');
           fb((d <= tol * 0.45 ? 'PERFECT! ' : 'GREAT! ') + got + '/' + need, 'hit');
-          if (got >= need) { FX.banner('🥰 สงบได้แล้ว!', 'ตัวจริงรออยู่รอบตัวคุณ', '#ff4fb8', 1500); end(true, 'เก่งมาก! ไดโนเสาร์ตัวจริงหลุดมาอยู่รอบตัวคุณ เปิด GPS แล้วไปตามหาได้เลย'); }
+          if (got >= need) { FX.banner('🥰 จับได้แล้ว!', 'ตัวจริงรออยู่รอบตัวคุณ', '#ff4fb8', 1500); end(true, 'เก่งมาก! ไดโนเสาร์ตัวจริงหลุดมาอยู่รอบตัวคุณ เปิด GPS แล้วไปตามหาได้เลย'); }
         } else { FX.sfx('miss'); FX.rumble('miss'); FX.shake(pic); fb('พลาดจังหวะ! รอหัวใจเต้นแล้วแตะ', 'miss'); }
       };
     });

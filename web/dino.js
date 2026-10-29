@@ -1,4 +1,4 @@
-/* DinoTrak P6 — จอเครื่องตามรอย: แผนที่ (maps.rrevx.com ชุดเดียวกับ Ride) + GPS + รอยแยก + สงบสัตว์/ขุด + ร่องรอยโบราณ + กระเป๋า/ไข่ + สวนสัตว์ · ภาพการ์ตูนจาก art.js
+/* DinoTrak P6 — จอเครื่องตามรอย: แผนที่ (maps.rrevx.com ชุดเดียวกับ Ride) + GPS + รอยแยก + จับสัตว์/ขุด + ร่องรอยโบราณ + กระเป๋า/ไข่ + สวนสัตว์ · ภาพการ์ตูนจาก art.js
    ข้อมูลเกมทั้งหมดอยู่ที่ dino-api (Cloudflare) · หน้านี้ไม่อ่าน/เขียนตารางใน Supabase (ใช้แค่ล็อกอิน) · สเปก docs/SPEC.md DT-05, DT-10–12, DT-20–28, DT-30–35, DT-40–46, DT-50–54, DT-60–66
    เซิร์ฟเวอร์เป็นคนตัดสินว่าตำแหน่งเชื่อได้ไหม (เร็วเกิน = teleport, ถี่เกิน, สัญญาณอ่อน) หน้านี้แค่รายงานและแสดงผล */
 (function () {
@@ -235,7 +235,7 @@
       $('dt-beta').hidden = true;
       loggedIn = true; demoGone(); if ($('dt-keep').open) $('dt-keep').close(); iaBar(); if ($('dt-email').open) $('dt-email').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
       $('dt-pid').textContent = String(j.player.id).slice(0, 8); pioBadge(j.player.pioneer); DT_TRACK('login');
-      w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
+      w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3.bonds = j.bonds || null; w3.today = j.today || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
       pg.band = j.player.age_band || null; nb.share = j.share || { friends: false, near: false }; shareUI(); nbStart(); // P9 (DT-98/99)
       $('dt-since').textContent = new Date(j.player.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
       msg(''); stat('dt-pos', 'รอสัญญาณ GPS', '');
@@ -348,7 +348,7 @@
   $('dt-gpsreload').addEventListener('click', function () { location.reload(); });
   $('dt-gpshelpclose').addEventListener('click', function () { $('dt-gpshelp').close(); });
   // ส่งให้เซิร์ฟเวอร์เมื่อ: ล็อกอินแล้ว + ครบช่วงเวลา + ขยับเกิน POS_MIN_MOVE (หรือยังไม่เคยส่ง) · เซิร์ฟเวอร์ตอบ too_fast = รอแล้วส่งซ้ำเอง
-  // คืน Promise ที่ไม่ reject (หน้าสงบสัตว์รอให้ส่งเสร็จก่อนเริ่ม)
+  // คืน Promise ที่ไม่ reject (หน้าจับสัตว์รอให้ส่งเสร็จก่อนเริ่ม)
   function sendPos(f, force, extra) {
     if (!loggedIn || !consentOk) return Promise.resolve();
     var now = Date.now();
@@ -473,17 +473,19 @@
     }).catch(function () { stat('dt-mapstate', 'โหลดไม่ได้', 'err'); });
   }
 
-  // ── รอยแยก + สงบสัตว์ + ขุดฟอสซิล + สวนสัตว์ (P2a: DT-20–25, P2b: DT-26–28) ──
+  // ── รอยแยก + จับสัตว์ + ขุดฟอสซิล + สวนสัตว์ (P2a: DT-20–25, P2b: DT-26–28) ──
   // เซิร์ฟเวอร์บอกว่ารอยแยกอยู่ไหน (รอบตำแหน่งที่มันรู้ ไม่ใช่ที่หน้านี้บอก) · ระยะบนจอคิดจาก GPS ล่าสุดเพื่อแสดงผลเท่านั้น เซิร์ฟเวอร์ตัดสินอีกครั้งตอนเริ่ม
   var RARITY = { common: 'พบบ่อย', uncommon: 'ไม่บ่อย', rare: 'หายาก' };
   var DIET = { plant: 'กินพืช', meat: 'กินเนื้อ', fish: 'กินปลา', omni: 'กินทั้งพืชและสัตว์' };
-  var CALM_ERR = { stale_position: 'เครื่องยังไม่ได้รับตำแหน่งล่าสุด รอสัญญาณ GPS แล้วลองใหม่', no_attempts: 'ครบ 3 ครั้งแล้ว มันไม่ไว้ใจคุณอีก', rift_closed: 'รอยแยกปิดแล้ว มันจางหายกลับไปยุคของมัน', already_calmed: 'ตัวนี้สงบแล้ว อยู่ในสวนสัตว์', no_rift: 'ไม่พบรอยแยกนี้แล้ว', attempt_expired: 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง', too_early: 'ส่งเร็วเกินไป ลองใหม่อีกครั้ง', no_attempt: 'การสงบครั้งนี้หมดอายุ ลองใหม่อีกครั้ง', no_item: 'ไม่มีไอเทมนี้ในกระเป๋า', wrong_item: 'ไอเทมนี้ใช้กับรอยแยกแบบนี้ไม่ได้', bad_item: 'ไม่รู้จักไอเทมนี้', cooldown: 'เพิ่งสแกนไป รออีกสักครู่', no_trace: 'ไม่พบร่องรอยนี้แล้ว', incubator_busy: 'ตู้ฟักเต็มแล้ว รอให้ไข่ฟักก่อน หรือแลกตู้ฟักเพิ่มในร้านค้า', already_incubating: 'ไข่ใบนี้อยู่ในตู้ฟักแล้ว', no_egg: 'ไม่พบไข่ใบนี้', moving_fast: 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', not_enough_gems: 'อำพันไม่พอ', own_code: 'นี่คือรหัสของคุณเอง', bad_code: 'รหัสเพื่อนมี 8 ตัวอักษร', no_such_code: 'ไม่พบรหัสนี้', already_friends: 'เป็นเพื่อนกันอยู่แล้ว', too_many_friends: 'มีเพื่อนครบ 200 คนแล้ว', too_many_requests: 'ส่งคำขอค้างไว้ครบ 20 คนแล้ว', no_request: 'ไม่พบคำขอนี้แล้ว', gift_sent: 'วันนี้ส่งของขวัญให้คนนี้แล้ว', not_friends: 'ต้องเป็นเพื่อนกันก่อน', no_gift: 'ไม่มีของขวัญรอเปิดแล้ว', too_many_gifts: 'วันนี้เปิดของขวัญครบ 20 กล่องแล้ว', rename_tomorrow: 'เปลี่ยนชื่อได้วันละครั้ง', team_set: 'เลือกทีมไปแล้ว', bad_team: 'ไม่รู้จักทีมนี้', no_team: 'เลือกทีมวิจัยก่อน', no_station: 'ไม่พบศูนย์นี้แล้ว', no_raid: 'รอยแยกใหญ่นี้ปิดไปแล้ว', raid_closed: 'รอยแยกใหญ่ปิดแล้ว', raid_full: 'รอยแยกใหญ่นี้มีคนครบ 10 แล้ว', raid_done: 'ตัวนี้สงบไปแล้ว', no_raid_pass: 'วันนี้ใช้สิทธิ์ฟรีไปแล้ว ต้องมีบัตรรอยแยกใหญ่ (แลกในร้านค้า)', need_more: 'ต้องมีอย่างน้อย 2 คนก่อนเริ่ม', raid_closing: 'รอยแยกใกล้ปิดแล้ว เริ่มรอบใหม่ไม่ทัน', trade_open: 'มีการแลกค้างอยู่แล้ว', offers_missing: 'ต้องเลือกไข่ทั้งสองฝ่ายก่อน', not_together: 'ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) ถึงจะแลกได้', egg_incubating: 'ไข่ที่กำลังฟักแลกไม่ได้', egg_gone: 'ไข่ใบนั้นไม่อยู่แล้ว การแลกถูกยกเลิก', trade_done: 'แลกเสร็จแล้ว', trade_cancelled: 'การแลกถูกยกเลิกแล้ว', trade_failed: 'การแลกไม่สำเร็จ', no_trade: 'ไม่พบการแลกนี้แล้ว', max_owned: 'มีครบจำนวนสูงสุดแล้ว', shop_closed: 'ยังไม่เปิดขายอำพัน', shop_country: 'ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย', age_not_allowed: 'ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้', guardian_required: 'ติ๊กว่าผู้ปกครองอนุญาตก่อน', daily_cap: 'วันนี้ซื้อครบวงเงินสำหรับผู้เล่นอายุต่ำกว่า 20 ปีแล้ว', stripe_error: 'ระบบชำระเงินขัดข้อง ลองใหม่ภายหลัง', consent_required: 'ยืนยันช่วงอายุและความยินยอมก่อน', no_pack: 'ไม่พบแพ็กนี้', not_done: 'ภารกิจนี้ยังไม่เสร็จ', already_claimed: 'รับรางวัลไปแล้ว', too_many_reports: 'วันนี้ส่งรายงานครบแล้ว ขอบคุณที่ช่วยกัน' };
+  var CALM_ERR = { stale_position: 'เครื่องยังไม่ได้รับตำแหน่งล่าสุด รอสัญญาณ GPS แล้วลองใหม่', no_attempts: 'ครบ 3 ครั้งแล้ว มันไม่ไว้ใจคุณอีก', rift_closed: 'รอยแยกปิดแล้ว มันจางหายกลับไปยุคของมัน', already_calmed: 'ตัวนี้จับได้แล้ว อยู่ในสวนสัตว์', no_rift: 'ไม่พบรอยแยกนี้แล้ว', attempt_expired: 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง', too_early: 'ส่งเร็วเกินไป ลองใหม่อีกครั้ง', no_attempt: 'การจับครั้งนี้หมดอายุ ลองใหม่อีกครั้ง', no_item: 'ไม่มีไอเทมนี้ในกระเป๋า', wrong_item: 'ไอเทมนี้ใช้กับรอยแยกแบบนี้ไม่ได้', bad_item: 'ไม่รู้จักไอเทมนี้', cooldown: 'เพิ่งสแกนไป รออีกสักครู่', no_trace: 'ไม่พบร่องรอยนี้แล้ว', incubator_busy: 'ตู้ฟักเต็มแล้ว รอให้ไข่ฟักก่อน หรือแลกตู้ฟักเพิ่มในร้านค้า', already_incubating: 'ไข่ใบนี้อยู่ในตู้ฟักแล้ว', no_egg: 'ไม่พบไข่ใบนี้', moving_fast: 'เร็วเกิน 25 กม./ชม. คุณเป็นผู้โดยสารใช่ไหม? หยุดก่อนแล้วค่อยเล่น', not_enough_gems: 'อำพันไม่พอ', own_code: 'นี่คือรหัสของคุณเอง', bad_code: 'รหัสเพื่อนมี 8 ตัวอักษร', no_such_code: 'ไม่พบรหัสนี้', already_friends: 'เป็นเพื่อนกันอยู่แล้ว', too_many_friends: 'มีเพื่อนครบ 200 คนแล้ว', too_many_requests: 'ส่งคำขอค้างไว้ครบ 20 คนแล้ว', no_request: 'ไม่พบคำขอนี้แล้ว', gift_sent: 'วันนี้ส่งของขวัญให้คนนี้แล้ว', not_friends: 'ต้องเป็นเพื่อนกันก่อน', no_gift: 'ไม่มีของขวัญรอเปิดแล้ว', too_many_gifts: 'วันนี้เปิดของขวัญครบ 20 กล่องแล้ว', rename_tomorrow: 'เปลี่ยนชื่อได้วันละครั้ง', team_set: 'เลือกทีมไปแล้ว', bad_team: 'ไม่รู้จักทีมนี้', no_team: 'เลือกทีมวิจัยก่อน', no_station: 'ไม่พบศูนย์นี้แล้ว', no_raid: 'รอยแยกใหญ่นี้ปิดไปแล้ว', raid_closed: 'รอยแยกใหญ่ปิดแล้ว', raid_full: 'รอยแยกใหญ่นี้มีคนครบ 10 แล้ว', raid_done: 'ตัวนี้จับไปแล้ว', no_raid_pass: 'วันนี้ใช้สิทธิ์ฟรีไปแล้ว ต้องมีบัตรรอยแยกใหญ่ (แลกในร้านค้า)', need_more: 'ต้องมีอย่างน้อย 2 คนก่อนเริ่ม', raid_closing: 'รอยแยกใกล้ปิดแล้ว เริ่มรอบใหม่ไม่ทัน', trade_open: 'มีการแลกค้างอยู่แล้ว', offers_missing: 'ต้องเลือกไข่ทั้งสองฝ่ายก่อน', not_together: 'ต้องยืนอยู่ด้วยกัน (ไม่เกิน 100 ม.) ถึงจะแลกได้', egg_incubating: 'ไข่ที่กำลังฟักแลกไม่ได้', egg_gone: 'ไข่ใบนั้นไม่อยู่แล้ว การแลกถูกยกเลิก', trade_done: 'แลกเสร็จแล้ว', trade_cancelled: 'การแลกถูกยกเลิกแล้ว', trade_failed: 'การแลกไม่สำเร็จ', no_trade: 'ไม่พบการแลกนี้แล้ว', max_owned: 'มีครบจำนวนสูงสุดแล้ว', shop_closed: 'ยังไม่เปิดขายอำพัน', shop_country: 'ตอนนี้ขายอำพันเฉพาะผู้เล่นในประเทศไทย', age_not_allowed: 'ผู้เล่นอายุต่ำกว่า 10 ปีซื้ออำพันไม่ได้', guardian_required: 'ติ๊กว่าผู้ปกครองอนุญาตก่อน', daily_cap: 'วันนี้ซื้อครบวงเงินสำหรับผู้เล่นอายุต่ำกว่า 20 ปีแล้ว', stripe_error: 'ระบบชำระเงินขัดข้อง ลองใหม่ภายหลัง', consent_required: 'ยืนยันช่วงอายุและความยินยอมก่อน', no_pack: 'ไม่พบแพ็กนี้', not_done: 'ภารกิจนี้ยังไม่เสร็จ', already_claimed: 'รับรางวัลไปแล้ว', too_many_reports: 'วันนี้ส่งรายงานครบแล้ว ขอบคุณที่ช่วยกัน' };
   var KIND = { worship: 'ศาสนสถาน', temple: 'วัด', museum: 'พิพิธภัณฑ์', monument: 'อนุสาวรีย์', historic: 'โบราณสถาน', nature: 'สวน/ธรรมชาติ', plaza: 'ลาน', fun: 'สวนสัตว์/สวนสนุก', fossil: 'แหล่งฟอสซิลจริง' };
   // ร่องรอยโบราณ = รอยแยกเวลา สีและสัญลักษณ์ตามประเภทสถานที่ (Kelvin 25 ต.ค. "ร่องรอยโบราณ เปลี่ยนเป็นรอยแยก และสัญลักษณ์แยก")
   var TLOOK = { temple: ['#ffc94d', '🛕'], worship: ['#ffb36b', '🙏'], museum: ['#b07cff', '🏛️'], monument: ['#9f8cff', '🗽'], historic: ['#d08cff', '🏯'], nature: ['#4fd67f', '🌳'], plaza: ['#35d2ff', '⛲'], fun: ['#ff6fc8', '🎡'], fossil: ['#ff9f1a', '🦴'] };
   var tlook = function (x) { return x.special ? TLOOK.fossil : TLOOK[x.kind] || ['#7fe8ff', '✨']; };
   var traceArt = function (x) { var l = tlook(x); return ART.icon('trace', l[0]) + '<span class="dt-tsym" style="--tc:' + l[0] + '">' + l[1] + '</span>'; };
   var ITEM = { food_plant: ['อาหารพืช', 'leaf'], food_meat: ['อาหารเนื้อ', 'meat'], brush: ['แปรง', 'brush'], hammer: ['ค้อน', 'hammer'] };
+  // Kelvin 29 ต.ค. "หน้ากระเป๋าโชว์แค่ชื่อกับจำนวน ไม่บอกว่าใช้ทำอะไร": คำอธิบายสั้น ๆ ใต้ไอเทม (ผลจริงอยู่ใน player.ts calmStart)
+  var ITEM_HOW = { food_plant: 'จับตัวกินพืชง่ายขึ้น · เลือกในการ์ดรอยแยก', food_meat: 'จับตัวกินเนื้อ/ปลาง่ายขึ้น · เลือกในการ์ดรอยแยก', brush: 'ขุดฟอสซิล: พลาดโดนกระดูกได้อีก 1 ครั้ง', hammer: 'ขุดฟอสซิล: หินชั้นบนหายไปตั้งแต่เริ่ม' };
   var BIOME = { w: 'ริมน้ำ', f: 'ป่าทึบ', o: 'ทุ่งโล่ง', h: 'ที่สูง', g: 'ทั่วไป' };
   var ART = window.DinoArt;
   // ภาพการ์ตูนจาก art.js (Kelvin 24 ต.ค.): ตัว = สายพันธุ์ · ฟอสซิล = กระดูก · รอยเท้า
@@ -526,7 +528,7 @@
       showWx(j.weather); // P10 (DT-104): อากาศจริงตอนนี้ + ผลต่อไดโนเสาร์ที่ออกมา
       var sel = rf.sel && byId(rf.sel);
       rf.list = j.rifts || [];
-      // คำตอบที่ส่งมาก่อนสงบสำเร็จอาจมาถึงทีหลัง: ตัวที่สงบ/ขุดสำเร็จในเครื่องนี้แล้วต้องยังขึ้นว่าสำเร็จ
+      // คำตอบที่ส่งมาก่อนจับสำเร็จอาจมาถึงทีหลัง: ตัวที่จับ/ขุดสำเร็จในเครื่องนี้แล้วต้องยังขึ้นว่าสำเร็จ
       rf.list.forEach(function (r) { if (rf.done[r.id]) r.calmed = true; });
       if (sel && !byId(rf.sel)) {
         if (sel.kind === 'tracks') { // เดินตามรอยจนถึง → ตัวหายากโผล่ เปิดการ์ดตัวนั้นแทนรอยเท้า
@@ -539,12 +541,12 @@
       renderRifts();
     }).catch(function (e) { if (e.code === 'login_required') showLogin(); });
   }
-  // สงบ/ขุดสำเร็จ: ทำเครื่องหมายทุกสำเนาของรอยแยกนี้ (รายการอาจถูกโหลดใหม่ระหว่างเล่นมินิเกม) และจำไว้กันคำตอบเก่าที่มาช้า
+  // จับ/ขุดสำเร็จ: ทำเครื่องหมายทุกสำเนาของรอยแยกนี้ (รายการอาจถูกโหลดใหม่ระหว่างเล่นมินิเกม) และจำไว้กันคำตอบเก่าที่มาช้า
   function markDone(r) { r.calmed = true; rf.done[r.id] = 1; rf.list.forEach(function (x) { if (x.id === r.id) x.calmed = true; }); setTimeout(renderRifts, 0); } // วาดใหม่ทันที = เอฟเฟกต์สำเร็จขึ้นเลย
   var range = function (r) { return r.wide ? rf.wide : rf.range; };
   function rowText(r) {
     if (r.kind === 'tracks') return 'ห่าง ' + here(r) + ' ม. · ' + mmss(left(r));
-    return r.calmed ? (r.mode === 'dig' ? 'ขุดแล้ว ✓' : 'สงบแล้ว ✓') : (here(r) <= range(r) ? 'ถึงแล้ว · ' : here(r) + ' ม. · ') + mmss(left(r));
+    return r.calmed ? (r.mode === 'dig' ? 'ขุดแล้ว ✓' : 'จับได้แล้ว ✓') : (here(r) <= range(r) ? 'ถึงแล้ว · ' : here(r) + ' ม. · ') + mmss(left(r));
   }
   function renderRifts() {
     var live = rf.list.filter(function (r) { return left(r) > 0; }).sort(function (a, b) { return (b.tutorial ? 1 : 0) - (a.tutorial ? 1 : 0) || here(a) - here(b); }); // ตัวแรกของการสอนอยู่บนสุดเสมอ (แหล่งฟอสซิลกว้าง/ตัวหายากใกล้ ๆ เคยแย่งแถวแรก)
@@ -591,7 +593,7 @@
       }
       keep[k] = 1;
       var e = marker(k, 'dt-rift-m r-' + r.rarity + (r.wide ? ' wide' : ''), r, 'รอยแยก ' + nameOf(r), function () { selectRift(k); });
-      // สำเร็จแล้วไม่ใช่แค่ ✓: ขุดแล้ว = ตัวที่ปลุกชีพในวงแสงทองมีประกายลอย · สงบแล้ว = ตัวนั้นในวงรุ้งมีหัวใจลอย (look.css .dt-rift-m.done)
+      // สำเร็จแล้วไม่ใช่แค่ ✓: ขุดแล้ว = ตัวที่ปลุกชีพในวงแสงทองมีประกายลอย · จับได้แล้ว = ตัวนั้นในวงรุ้งมีหัวใจลอย (look.css .dt-rift-m.done)
       var want = (r.calmed ? (r.mode === 'dig' ? 'dug:' : 'calm:') : '') + r.species;
       if (!e.firstChild || e.getAttribute('data-sp') !== want) { e.innerHTML = r.calmed ? alive(ART.sprite(r.species)) + '<span class="dt-donebadge" aria-hidden="true">' + (r.mode === 'dig' ? '🦴' : '💖') + '</span>' : alive(art(sp, r)); e.setAttribute('data-sp', want); }
       e.classList.toggle('done', !!r.calmed); e.classList.toggle('dug', !!r.calmed && r.mode === 'dig'); e.classList.toggle('calm', !!r.calmed && r.mode !== 'dig'); e.classList.toggle('sel', rf.sel === k);
@@ -611,7 +613,7 @@
     $('dt-rbiome').hidden = tracks;
     $('dt-rdiet').textContent = tracks ? '' : DIET[sp.diet] || ''; $('dt-rdiet').hidden = tracks;
     $('dt-rperiod').textContent = tracks ? '' : (sp.period || '') + (sp.mya ? ' · ' + sp.mya + ' ล้านปี' : ''); $('dt-rperiod').hidden = tracks;
-    $('dt-calmbtn').hidden = tracks; $('dt-calmbtn').textContent = r.mode === 'dig' ? 'ขุดฟอสซิล' : 'สงบสัตว์';
+    $('dt-calmbtn').hidden = tracks; $('dt-calmbtn').textContent = r.mode === 'dig' ? 'ขุดฟอสซิล' : 'จับสัตว์';
     Object.keys(rf.markers).forEach(function (m) { rf.markers[m].getElement().classList.toggle('sel', m === k || m.indexOf(k + '#') === 0); });
     var at = tracks ? r.tracks[r.tracks.length - 1] : r;
     var zz = w3Ready() && !tracks && r.mode !== 'dig' ? Math.min(22, Math.max(18, z3d(lenOf(r.species), at.lat) + 1.2)) : 17; // P7: ซูมพอเห็นตัวขนาดจริง
@@ -625,13 +627,13 @@
   }
   $('dt-rclose').addEventListener('click', closeRift);
   if (TEST) window.__dtRifts = { has: function (k) { return !!byId(k); }, select: function (k) { selectRift(k); }, at: function (k) { var r = byId(k); return r && { lat: r.lat, lng: r.lng }; }, ar: function (k) { var r = byId(k); return !!r && r.kind !== 'tracks' && r.mode !== 'dig' && left(r) > 0 && here(r) <= 500; } }; // ทดสอบในเครื่องเท่านั้น
-  // DT-165: ปุ่มสงบสัตว์ลอยเหนือแผงล่าง โผล่ทันทีที่เลือกตัว (แตะตัว/หมุด/รายการ) ไม่ต้องเลื่อนหาในแผง
+  // DT-165: ปุ่มจับสัตว์ลอยเหนือแผงล่าง โผล่ทันทีที่เลือกตัว (แตะตัว/หมุด/รายการ) ไม่ต้องเลื่อนหาในแผง
   function calmFab(r, l, d, near) {
     var b = $('dt-calmfab'); if (!b) return;
     var show = !!r && r.kind !== 'tracks' && !r.calmed && l > 0 && r.attempts_left > 0 && !$('dt-calm').open && !$('dt-dig').open;
     b.hidden = !show; if (!show) return;
     var dig = r.mode === 'dig';
-    b.textContent = !near ? `🚶 เดินเข้าไปอีก ${d - range(r)} ม.` : dig ? '⛏️ ขุดฟอสซิล' : '💗 สงบสัตว์';
+    b.textContent = !near ? `🚶 เดินเข้าไปอีก ${d - range(r)} ม.` : dig ? '⛏️ ขุดฟอสซิล' : '💗 จับสัตว์';
     b.disabled = !near || rf.busy; b.classList.toggle('go', near);
     calmFabPos();
   }
@@ -648,7 +650,7 @@
       $('dt-rhint').textContent = 'ตัวหายากทิ้งรอยเท้าไว้ 4 รอย เดินตามรอยที่เข้มขึ้นเรื่อย ๆ เข้าใกล้พอจะเห็นตัว';
       return;
     }
-    $('dt-rleft').textContent = r.calmed ? (dig ? 'ปลุกชีพแล้ว ✓' : 'สงบแล้ว ✓') : l > 0 ? 'เปิดอยู่ · ปิดใน ' + mmss(l) : 'ปิดแล้ว';
+    $('dt-rleft').textContent = r.calmed ? (dig ? 'ปลุกชีพแล้ว ✓' : 'จับได้แล้ว ✓') : l > 0 ? 'เปิดอยู่ · ปิดใน ' + mmss(l) : 'ปิดแล้ว';
     $('dt-rdist').textContent = d + ' ม.' + (near ? ' · ถึงแล้ว' : ''); $('dt-rdist').className = near ? 'ok' : '';
     $('dt-rtries').textContent = r.calmed ? '—' : 'เหลือ ' + r.attempts_left + ' ครั้ง';
     $('dt-calmbtn').disabled = r.calmed || l <= 0 || r.attempts_left <= 0 || !near || rf.busy;
@@ -672,7 +674,7 @@
   }
   function tickTraces() { if (tr.list.length && !$('dt-traces').hidden) renderTraces(); }
 
-  // สงบสัตว์: เซิร์ฟเวอร์ให้จังหวะหัวใจ → แตะตาม → ส่งเวลาที่แตะกลับไปให้เซิร์ฟเวอร์ให้คะแนนเอง (หน้านี้ไม่ได้บอกว่าจับได้)
+  // จับสัตว์: เซิร์ฟเวอร์ให้จังหวะหัวใจ → แตะตาม → ส่งเวลาที่แตะกลับไปให้เซิร์ฟเวอร์ให้คะแนนเอง (หน้านี้ไม่ได้บอกว่าจับได้)
   // ขุดฟอสซิล: เซิร์ฟเวอร์ให้ตำแหน่งกระดูก → ขุด → ส่งลำดับการแตะไปให้เซิร์ฟเวอร์เล่นซ้ำเอง
   function fresh() { // ยืนนิ่งนาน ๆ ตำแหน่งบนเซิร์ฟเวอร์จะเก่า → ส่งล่าสุดก่อนเริ่ม
     if (!gps.last || (Date.now() - gps.sentAt < 20000 && gps.sentFix && dist(gps.sentFix, gps.last) < 5)) return Promise.resolve();
@@ -689,7 +691,7 @@
     if (other.open) other.close();
     if (dig) { $('dt-digtitle').textContent = 'ขุดฟอสซิล ' + (sp.name_th || ''); $('dt-diggrid').textContent = ''; $('dt-digfb').textContent = ''; digEnd('กำลังเชื่อมต่อรอยแยก…', '', false); }
     else {
-      $('dt-calmtitle').textContent = 'สงบ ' + (sp.name_th || 'สัตว์');
+      $('dt-calmtitle').textContent = 'จับ ' + (sp.name_th || 'สัตว์');
       $('dt-calmtip').textContent = 'แตะหัวใจตอนที่วงแหวนหดลงมาพอดี ตามจังหวะหัวใจของมัน';
       $('dt-feedback').textContent = ''; $('dt-calmagain').hidden = true; $('dt-heart').disabled = true;
       calmEnd('กำลังเชื่อมต่อรอยแยก…', '', false);
@@ -768,7 +770,7 @@
   $('dt-digagain').addEventListener('click', startCalm);
   $('dt-digclose').addEventListener('click', closeDig);
   $('dt-dig').addEventListener('close', function () { if (rf.dig) closeDig(); });
-  // ── สงบสัตว์ = ด่านบอสแบบ RPG (Kelvin 25 ต.ค.: "แอฟเฟคสุดอลังการ ภาพ เสียง เครื่องสั่น" · "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ตัวยาก 5-6") ──
+  // ── จับสัตว์ = ด่านบอสแบบ RPG (Kelvin 25 ต.ค.: "แอฟเฟคสุดอลังการ ภาพ เสียง เครื่องสั่น" · "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ตัวยาก 5-6") ──
   //   เซิร์ฟเวอร์ให้จังหวะทุกด่าน (phases) และตัดสินผลเอง · หน้าเกมแค่แสดง: แถบความดุร้ายลดลงทุกครั้งที่ตรงจังหวะ
   //   PERFECT / GREAT / MISS · คอมโบ (ทุก 10 = สกิล) · เปิดด่านด้วยชื่อด่าน + คำราม + สั่นยาว · ระหว่างด่านพักหายใจ · ชนะ = แฟนแฟร์ + พลุ
   var BOSS_PH = ['สบตา', 'คลื่นคำราม', 'พายุอารมณ์', 'หัวใจเต้นรัว', 'ฝ่ารอยแยกเวลา', 'ใจต่อใจ'];
@@ -850,11 +852,11 @@
       rf.busy = false; st.r.attempts_left = k.attempts_left; gotProgress(k.progress); if (k.calmed) tutDone(3);
       var sp = rf.species[st.r.species] || {}, pct = Math.round(k.score * 100) + '%';
       clearInterval(st.clock); $('dt-bosshp').style.width = k.calmed ? '0%' : $('dt-bosshp').style.width;
-      if (k.calmed) { FX.sfx('victory'); FX.rumble('victory'); FX.flash('#fff6c8', 600); FX.confetti(160); FX.banner('🏆 สงบสำเร็จ!', (sp.name_th || '') + ' · คอมโบสูงสุด ×' + st.best, '#ffc94d', 2600); FX.float($('dt-heart'), '+1 🦕'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
+      if (k.calmed) { FX.sfx('victory'); FX.rumble('victory'); FX.flash('#fff6c8', 600); FX.confetti(160); FX.banner('🏆 จับสำเร็จ!', (sp.name_th || '') + ' · คอมโบสูงสุด ×' + st.best, '#ffc94d', 2600); FX.float($('dt-heart'), '+1 🦕'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
       else { FX.sfx('defeat'); FX.rumble('defeat'); FX.quake($('dt-calm')); FX.banner('มันยังไม่ไว้ใจ…', 'ตรงจังหวะ ' + pct, '#ff6b6b', 2000); }
       if (k.phase_scores && k.phase_scores.length > 1) $('dt-bossphase').textContent = k.phase_scores.map(function (x) { return x >= 0.85 ? '★★★' : x >= 0.6 ? '★★☆' : x >= 0.3 ? '★☆☆' : '☆☆☆'; }).join(' ');
       calm3.end(!!k.calmed);
-      if (k.calmed) { markDone(st.r); calmEnd('สงบได้แล้ว! ' + (sp.name_th || '') + ' เลือกอยู่ในยุคของคุณ พาเข้าสวนสัตว์แล้ว (ตรงจังหวะ ' + pct + ')', 'win', false); }
+      if (k.calmed) { markDone(st.r); calmEnd('จับได้แล้ว! ' + (sp.name_th || '') + ' เลือกอยู่ในยุคของคุณ พาเข้าสวนสัตว์แล้ว (ตรงจังหวะ ' + pct + ')', 'win', false); }
       else calmEnd('มันยังตื่นกลัว: ตรงจังหวะ ' + pct + ' ต้องได้ ' + Math.round(k.need * 100) + '% · เหลือ ' + k.attempts_left + ' ครั้ง', 'lose', k.attempts_left > 0 && here(st.r) <= rf.range && left(st.r) > 0);
       renderRifts();
     }).catch(function (e) { rf.busy = false; calmEnd(calmErr(e), 'lose', false); refreshRifts(true); });
@@ -990,7 +992,7 @@
     var items = $('dt-items'); items.textContent = '';
     Object.keys(ITEM).forEach(function (k) {
       var n = bag.inv[k] || 0, d = el('div', 'dt-item' + (n ? '' : ' none'));
-      d.innerHTML = ART.icon(ITEM[k][1]); d.appendChild(el('b', '', '×' + n)); d.appendChild(el('span', '', ITEM[k][0]));
+      d.innerHTML = ART.icon(ITEM[k][1]); d.appendChild(el('b', '', '×' + n)); d.appendChild(el('span', '', ITEM[k][0])); d.appendChild(el('small', 'dt-itemhow', ITEM_HOW[k]));
       items.appendChild(d);
     });
     var ol = $('dt-egglist'); ol.textContent = '';
@@ -1384,16 +1386,26 @@
     nb.busy = true; nb.at = Date.now();
     return token().then(function (t) { return api('/v1/nearby', t); }).then(function (j) {
       nb.busy = false; nb.share = j.share || nb.share;
-      var list = (j.friends || []).map(function (f) { return { id: 'pal:f:' + f.code, key: f.code, name: f.name, friend: true, avatar: f.avatar, lat: f.lat, lng: f.lng, dist: f.dist_m }; })
-        .concat((j.others || []).map(function (o) { return { id: 'pal:n:' + o.k, key: o.k, friend: false, avatar: o.avatar, lat: o.lat, lng: o.lng }; }));
+      var list = (j.friends || []).map(function (f) { return { id: 'pal:f:' + f.code, key: f.code, name: f.name, friend: true, avatar: f.avatar, bond: f.bond || 1, lat: f.lat, lng: f.lng, dist: f.dist_m }; })
+        .concat((j.others || []).map(function (o) { return { id: 'pal:n:' + o.k, key: o.k, friend: false, avatar: o.avatar, bond: o.bond || 1, lat: o.lat, lng: o.lng }; }));
       palsDraw(list);
       var nf = (j.friends || []).length, no = (j.others || []).length;
       $('dt-shcount').textContent = j.reason === 'no_fix' ? 'รอตำแหน่งของคุณก่อน แล้วจะเห็นคนอื่นบนแผนที่' : 'ตอนนี้เห็นเพื่อน ' + nf + ' คน' + (nb.share.near ? ' · คนแถวนี้ ' + no + ' คน' : '');
     }).catch(function () { nb.busy = false; });
   }
   // วาด: ตัวละคร 3 มิติ (เห็นเมื่อซูมใกล้ เหมือนตัวเรา) + ป้ายชื่อเพื่อนใต้เท้า · คนแถวนี้มีแค่ป้าย 👤 ไม่มีชื่อ
+  function palBuddy(x, p, room) {
+    var a = p && p.avatar, id = a && a.buddy, ride = !!(a && a.ride === '1');
+    var want = room && x.walker && x.world === w3.world && id && rf.species[id] && window.Dino3D ? id + (ride ? ':ride' : '') + '|' + JSON.stringify(x.walker.state().cfg) : '';
+    if (x.bud && (x.budKey !== want || x.budWorld !== w3.world)) { if (x.budWorld === w3.world) try { x.bud.drop(); } catch (e) {} x.bud = null; x.budKey = ''; }
+    if (want && !x.bud) {
+      var w = x.walker;
+      try { x.bud = buddyEnt('pb:' + p.id, id, function () { return w; }, p.id, { ride: ride, cfg: w.state().cfg, seed: p.key, lite: true }); x.budKey = want; x.budWorld = w3.world; } catch (e) { x.bud = null; }
+    }
+    if (x.bud) Dino3D.aura(x.bud.obj, p.bond || 1);
+  }
   function palsDraw(list) {
-    var keep = {};
+    var keep = {}, nbud = 0;
     list.forEach(function (p) {
       keep[p.id] = 1;
       var x = nb.pals[p.id];
@@ -1411,10 +1423,11 @@
         try { x.walker = DinoAvatar.walker(w3.world, DinoAvatar.clean(p.avatar || {}, p.key), p.key, p.id); x.world = w3.world; } catch (e) { x.walker = null; }
       }
       if (x.walker) x.walker.moveTo(p.lng, p.lat);
+      palBuddy(x, p, nbud++ < 4); // คู่หูของเพื่อน/คนแถวนี้ (เดินข้างหรือขี่ + ออร่าความผูกพัน) · ไม่เกิน 4 ตัว (ประหยัดเครื่อง)
     });
     Object.keys(nb.pals).forEach(function (id) {
       if (keep[id]) return;
-      var x = nb.pals[id]; if (x.marker) x.marker.remove(); if (x.walker && x.world === w3.world) try { x.walker.drop(); } catch (e) {}
+      var x = nb.pals[id]; if (x.marker) x.marker.remove(); palBuddy(x, null, false); if (x.walker && x.world === w3.world) try { x.walker.drop(); } catch (e) {}
       delete nb.pals[id];
     });
     nb.list = list; window.__dtPals = list; // เทสต์อ่าน
@@ -1450,7 +1463,7 @@
   function renderLeague(j) {
     if (j.kids) return;
     $('dt-leaguetitle').textContent = j.band_icon + ' ' + j.band_th + ' · สัปดาห์นี้';
-    $('dt-leaguenote').textContent = (j.me ? 'คุณอันดับ ' + j.me.rank + ' จาก ' + j.players + ' คน (XP ' + j.me.xp + ')' : 'ยังไม่มี XP สัปดาห์นี้ ออกไปเดินและสงบไดโนเสาร์ก่อน') + ' · จบสัปดาห์ใน ' + untilTxt(j.week_ends_at) + ' · แบ่งลีกตามเลเวล';
+    $('dt-leaguenote').textContent = (j.me ? 'คุณอันดับ ' + j.me.rank + ' จาก ' + j.players + ' คน (XP ' + j.me.xp + ')' : 'ยังไม่มี XP สัปดาห์นี้ ออกไปเดินและจับไดโนเสาร์ก่อน') + ' · จบสัปดาห์ใน ' + untilTxt(j.week_ends_at) + ' · แบ่งลีกตามเลเวล';
     var L = j.last, can = L && L.reward && !L.claimed; $('dt-leaguelast').hidden = !L;
     if (L) $('dt-leaguelasttxt').textContent = 'สัปดาห์ที่แล้ว อันดับ ' + L.rank + ' ใน' + L.band_th + (L.reward ? (L.claimed ? ' · รับรางวัลแล้ว' : '') : ' · ไม่มีรางวัล');
     $('dt-leagueclaim').hidden = !can;
@@ -1688,9 +1701,9 @@
     rd.fight = null; $('dt-raidtap').hidden = true; $('dt-raidbar').style.width = Math.round(m.calm * 100) + '%';
     var sp = rf.species[m.species] || {};
     if (m.calmed) { FX.celebrate($('dt-raidbar'), '+' + m.gems + ' 🔶'); var ra = $('dt-raidart').querySelector('.dt-art'); if (ra) ra.classList.add('hop'); } else FX.sfx('lose');
-    if (m.preview) { raidMsg((m.calmed ? 'สงบได้แล้ว! ' : 'ยังไม่สงบ (' + Math.round(m.calm * 100) + '%) ') + '· ฉากตัวอย่าง ไม่เข้าสวนสัตว์ · กดเริ่มเล่นซ้ำได้'); $('dt-raidstart').hidden = false; return; }
-    if (m.calmed) { raidMsg('สงบได้แล้ว! ' + (sp.name_th || m.species) + ' อยู่ในสวนสัตว์ของทุกคน + อำพัน ' + m.gems + ' 🔶'); refreshShop(true); refreshBag(true); }
-    else { raidMsg('ยังไม่สงบ (' + Math.round(m.calm * 100) + '%) ลองอีกรอบได้ก่อนรอยแยกปิด'); $('dt-raidstart').hidden = false; }
+    if (m.preview) { raidMsg((m.calmed ? 'จับได้แล้ว! ' : 'ยังจับไม่ได้ (' + Math.round(m.calm * 100) + '%) ') + '· ฉากตัวอย่าง ไม่เข้าสวนสัตว์ · กดเริ่มเล่นซ้ำได้'); $('dt-raidstart').hidden = false; return; }
+    if (m.calmed) { raidMsg('จับได้แล้ว! ' + (sp.name_th || m.species) + ' อยู่ในสวนสัตว์ของทุกคน + อำพัน ' + m.gems + ' 🔶'); refreshShop(true); refreshBag(true); }
+    else { raidMsg('ยังจับไม่ได้ (' + Math.round(m.calm * 100) + '%) ลองอีกรอบได้ก่อนรอยแยกปิด'); $('dt-raidstart').hidden = false; }
   }
   $('dt-raidstart').addEventListener('click', function () { if (rd.ws && rd.ws.readyState === 1) rd.ws.send(JSON.stringify({ type: 'start' })); });
   $('dt-raidtap').addEventListener('pointerdown', function (e) {
@@ -1724,7 +1737,7 @@
   $('dt-grip').addEventListener('click', function () { setSheet(!sheetMin); try { localStorage.setItem('dt_sheet_min', sheetMin ? '1' : '0'); } catch (e) {} });
   // แตะแผนที่ (ที่ว่าง ไม่ใช่หมุด/ปุ่ม) = ซ่อนรายการ (Kelvin 24 ต.ค. "แตะหน้าจอแผนที่ซ่อนรายการ") · ลากแผนที่ไม่นับ · ไม่จำค่า (กด ◀ รายการ เปิดคืน)
   // MapLibre ยิง click หลังลากแผนที่ได้บางครั้ง (เทสต์ 25 ต.ค. เจอ) → นับเป็นแตะเฉพาะตอนแผนที่ไม่ได้ขยับตั้งแต่กดลง
-  // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มสงบสัตว์ขึ้นมาเลย"): ตัว 3 มิติขนาดจริงยืนสูงเหนือหมุด → หาตัวที่นิ้วแตะจากกรอบรอบตัวบนจอ
+  // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มจับสัตว์ขึ้นมาเลย"): ตัว 3 มิติขนาดจริงยืนสูงเหนือหมุด → หาตัวที่นิ้วแตะจากกรอบรอบตัวบนจอ
   function pick3d(pt) {
     if (!map || !w3Ready()) return null;
     var z = map.getZoom(), best = null, bd = Infinity;
@@ -1768,7 +1781,7 @@
     tick: function () {
       if (!MU) return;
       if (!loggedIn || !consentOk) { MU.state('off'); return; }
-      if (mus.on) return; // กำลังสงบสัตว์ — calm3 คุมเพลงเอง
+      if (mus.on) return; // กำลังจับสัตว์ — calm3 คุมเพลงเอง
       if (rd.fight) { MU.state('encounter'); MU.level(0.3); return; }
       if (Date.now() < mus.hold) return; // เพลงเชื่อง/วลีไม่สำเร็จยังเล่นอยู่
       var p = gps.last || gps.server, best = Infinity, sel = rf.sel && byId(rf.sel);
@@ -1837,9 +1850,9 @@
   $('dt-dexclose').addEventListener('click', function () { $('dt-dex').close(); });
 
   // ── 3 มิติขนาดจริงบนแผนที่ (P7: DT-67/68 · Kelvin 24 ต.ค.) ──
-  // ตัวละคร (avatar.js) เดินตาม GPS · ไดโนเสาร์การ์ตูน (dino3d.js) ยืนที่รอยแยก ยาวเท่าของจริง (species.length_m) มีอารมณ์ ดุร้าย/อาละวาด/เริ่มสงบ/เชื่อง
+  // ตัวละคร (avatar.js) เดินตาม GPS · ไดโนเสาร์การ์ตูน (dino3d.js) ยืนที่รอยแยก ยาวเท่าของจริง (species.length_m) มีอารมณ์ ดุร้าย/อาละวาด/เริ่มจับ/เชื่อง
   // · ไอคอน 2 มิติยังอยู่จนตัว 3 มิติยาว ≥ 28 พิกเซลบนจอ แล้วสลับเป็นวงรอยแยก + ตัวจริง · คู่หู (buddy) = ตัวจากสวนสัตว์ของเราเดินข้าง ๆ
-  var MOOD_TXT = { fierce: '😠 ดุร้าย', rampage: '💢 อาละวาด', calming: '😌 เริ่มสงบ', tame: '🥰 เชื่อง' };
+  var MOOD_TXT = { fierce: '😠 ดุร้าย', rampage: '💢 อาละวาด', calming: '😌 เริ่มจับ', tame: '🥰 เชื่อง' };
   var w3 = { on: window.DinoWorld ? DinoWorld.enabled() : false, world: null, walker: null, buddy: null, id: '', avatar: null, dinos: {}, cam: false, stage: null, pet: null, preview: null, cfg: null, near: {} };
   var lenOf = function (id) { var sp = rf.species[id]; return (sp && sp.length_m) || 3; };
   var mpp = function (lat, z) { return 78271.517 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z); }; // เมตรต่อพิกเซล (ไทล์ 512)
@@ -1938,26 +1951,60 @@
     w3Buddy();
   }
   // คู่หู: เดินตามหลังตัวละครทางขวา ระยะตามขนาดตัว · เชื่องเสมอ
-  function w3Buddy() {
-    var id = w3.avatar && w3.avatar.buddy;
-    if (!w3Ready() || !w3.walker || !id || !rf.species[id]) { if (w3.world) w3.world.remove('buddy'); w3.buddy = null; return; }
-    if (w3.buddy && w3.buddy.id === id) return;
-    var obj = Dino3D.build(id, lenOf(id), { show: true, face: 'buddy' }), U = obj.userData, st = { cur: null, heading: 0 }; // ตัวโชว์ หน้าคู่หู (ART-STYLE.md §4.7)
+  // ขี่ (Kelvin 29 ต.ค. "มีให้เลือกเดินข้างและขี่ไดโนเสาร์"): ตัวเราซ่อน (ยังเดินตาม GPS) · คนขี่ = ตัวละครชุดเดียวกันนั่งบนหลัง (ลูกของสะโพก)
+  // · ไดโนเสาร์ย่อ/ขยายให้หลังสูง ≈ 0.95 ม. เทียบคนขี่ (ตัวเล็กขยายได้ ×3 ตัวใหญ่ย่อได้เหลือ 0.35) · ใช้กับคู่หูของเพื่อน/คนแถวนี้ด้วย (buddyEnt)
+  // ความผูกพัน (DT-173): เลเวลจากเซิร์ฟเวอร์ (/v1/me, /v1/me/bond) · เซิร์ฟเวอร์รุ่นก่อนไม่ส่ง bonds = ซ่อนส่วนนี้ ไม่มีออร่า
+  function bkkToday() { return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); }
+  function bondOf(id) { var b = w3.bonds && w3.bonds[id], fresh = w3.today === bkkToday(); return b ? { pts: b.pts, level: b.level, prev: b.prev || 0, next: b.next, pet: fresh && b.pet, play: fresh && b.play } : { pts: 0, level: 1, prev: 0, next: 3, pet: false, play: false }; }
+  function bondLv(id) { return bondOf(id).level; }
+  function rideOn() { var a = w3.avatar; if (a && a.ride != null) return a.ride === '1'; try { return localStorage.getItem('dino_ride') === '1'; } catch (e) { return false; } }
+  function buddyEnt(key, id, wk, owner, o) {
+    var obj = Dino3D.build(id, lenOf(id), { show: true, face: 'buddy', lite: o.lite }), U = obj.userData, st = { cur: null, heading: 0 }, rider = null, seat = null; // ตัวโชว์ หน้าคู่หู (ART-STYLE.md §4.7)
     Dino3D.setMood(obj, 'tame');
-    // ขยายตามซูมไปพร้อมตัวละคร (ตัวยาวเกิน 2.5 ม. ขยายน้อยลง ไม่ให้บังทั้งจอ) · ระยะเดินตามขยายตาม
-    w3.buddy = { id: id, st: st, ent: w3.world.add('buddy', { obj: obj, lng: 0, lat: 0, minZoom: DinoAvatar.ME_ZOOM, range: 3000, px: DinoAvatar.px, size: 1.75 / Math.min(1, Math.max(0.35, 2.5 / U.len)), tick: function (dt, t, e) {
-      var me = w3.walker && w3.walker.state(); if (!me || !me.cur) return;
-      var mk = (w3.world.get('me') || {}).k || 1, gap = U.len * 0.55 * (e.k || 1) + 1.4 * mk;
-      var h = (me.heading + 150) * Math.PI / 180, cosL = Math.cos(me.cur.lat * Math.PI / 180);
-      var goal = { lat: me.cur.lat + Math.cos(h) * gap / 111320, lng: me.cur.lng + Math.sin(h) * gap / (111320 * cosL) };
+    if (o.ride) {
+      seat = Dino3D.seat(obj);
+      rider = DinoAvatar.build(o.cfg, o.seed, { lite: o.lite }); rider.userData.ride = 1; if (rider.userData.ring) rider.userData.ring.visible = false;
+      U.parts.hips.add(rider);
+    }
+    var fit = seat ? Math.min(3, Math.max(0.35, 0.95 / Math.max(0.1, seat.h))) : 1;
+    // เดินข้าง: ขยายตามซูมไปพร้อมตัวละคร (ตัวยาวเกิน 2.5 ม. ขยายน้อยลง ไม่ให้บังทั้งจอ) · ระยะเดินตามขยายตาม
+    var ent = w3.world.add(key, { obj: obj, lng: 0, lat: 0, minZoom: DinoAvatar.ME_ZOOM, range: 3000, px: o.ride ? null : DinoAvatar.px, size: 1.75 / Math.min(1, Math.max(0.35, 2.5 / U.len)), tick: function (dt, t, e) {
+      var me = wk() && wk().state(); if (!me || !me.cur) return;
+      var oe = w3.world.get(owner), mk = (oe && oe.k) || 1, cosL = Math.cos(me.cur.lat * Math.PI / 180);
+      if (rider) {
+        if (oe) oe.hide = true;
+        var S = U.k * mk * fit, off = seat.z * S, h = me.heading * Math.PI / 180, rs = mk / S;
+        obj.scale.setScalar(S); e.k = mk * fit;
+        e.lat = me.cur.lat - Math.cos(h) * off / 111320; e.lng = me.cur.lng - Math.sin(h) * off / (111320 * cosL); e.heading = me.heading;
+        rider.scale.setScalar(rs); rider.position.set(seat.at.x, seat.at.y - 0.8 * rs, seat.at.z);
+        var em = oe && oe.obj.userData.emote; if (em && rider.userData.emote !== em) DinoAvatar.emote(rider, em); // ท่าดีใจ/โบกมือของตัวเรา → คนขี่
+        rider.userData.rideSp = me.speed; DinoAvatar.animate(rider, dt, 0, t);
+        Dino3D.animate(obj, dt, t, me.speed);
+        return;
+      }
+      var gap = U.len * 0.55 * (e.k || 1) + 1.4 * mk;
+      var hh = (me.heading + 150) * Math.PI / 180;
+      var goal = { lat: me.cur.lat + Math.cos(hh) * gap / 111320, lng: me.cur.lng + Math.sin(hh) * gap / (111320 * cosL) };
       if (!st.cur) st.cur = goal;
       var dy = (goal.lat - st.cur.lat) * 111320, dx = (goal.lng - st.cur.lng) * 111320 * cosL, d = Math.sqrt(dx * dx + dy * dy), sp = 0;
       if (d > 80) st.cur = goal; else if (d > 0.4) { sp = Math.min(4.5, d * 1.2); var mv = Math.min(d, sp * dt); st.cur = { lat: st.cur.lat + dy / d * mv / 111320, lng: st.cur.lng + dx / d * mv / (111320 * cosL) }; st.heading = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; }
       else st.heading = me.heading;
       e.lat = st.cur.lat; e.lng = st.cur.lng; e.heading = st.heading;
       Dino3D.animate(e.obj, dt, t, sp);
-    } }) };
-    var p = gps.last || gps.server; if (p) { w3.buddy.ent.lat = p.lat; w3.buddy.ent.lng = p.lng; }
+    } });
+    var w = wk(), p = w && w.state().cur; if (p) { ent.lat = p.lat; ent.lng = p.lng; }
+    var oe0 = rider && w3.world.get(owner); if (oe0) oe0.hide = true; // ซ่อนตัวเราทันที (tick ของคู่หูทำงานเฉพาะตอนซูมใกล้)
+    return { id: id, ride: !!o.ride, rcfg: o.ride ? JSON.stringify(o.cfg) : '', ent: ent, obj: obj, rider: rider,
+      drop: function () { if (!w3.world) return; w3.world.remove(key); var oe = w3.world.get(owner); if (oe) oe.hide = false; if (rider && DinoAvatar.drop) DinoAvatar.drop(rider); } };
+  }
+  function w3Buddy() {
+    var id = w3.avatar && w3.avatar.buddy;
+    if (!w3Ready() || !w3.walker || !id || !rf.species[id]) { if (w3.buddy) w3.buddy.drop(); else if (w3.world) w3.world.remove('buddy'); w3.buddy = null; return; }
+    var ride = rideOn(), cfg = w3.walker.state().cfg;
+    if (w3.buddy && w3.buddy.id === id && w3.buddy.ride === ride && (!ride || w3.buddy.rcfg === JSON.stringify(cfg))) return;
+    if (w3.buddy) w3.buddy.drop();
+    w3.buddy = buddyEnt('buddy', id, function () { return w3.walker; }, 'me', { ride: ride, cfg: cfg, seed: w3.id });
+    Dino3D.aura(w3.buddy.obj, bondLv(id));
   }
   // ไดโนเสาร์ที่รอยแยก (ไม่รวมรอยเท้า/ฟอสซิล) · ใกล้สุด 8 ตัว
   function w3Rifts(live) {
@@ -1989,7 +2036,7 @@
       if (r.mode === 'dig' && r.calmed) { var id3 = 'relic:' + k; props[id3] = 1; if (!w3.world.get(id3)) { var rl = Props3D.build('relic', { species: r.species }); rl.scale.setScalar(1.6); w3.world.add(id3, { obj: rl, lng: r.lng, lat: r.lat, minZoom: 17.2, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } }
       else if (r.mode === 'dig') { var id2 = 'bone:' + k; props[id2] = 1; if (!w3.world.get(id2)) { var b = Props3D.build('bone'); b.scale.setScalar(3); w3.world.add(id2, { obj: b, lng: r.lng, lat: r.lat, minZoom: 18 }); } }
       var d = w3.dinos[k]; if (!d) return;
-      // สงบแล้ว = พรสายรุ้ง (วงแสงสายรุ้งหมุน ซุ้มรุ้ง หัวใจลอยขึ้น) แทนวงรอยแยก
+      // จับได้แล้ว = พรสายรุ้ง (วงแสงสายรุ้งหมุน ซุ้มรุ้ง หัวใจลอยขึ้น) แทนวงรอยแยก
       if (r.calmed) { var bid = 'bless:' + k; props[bid] = 1; if (!w3.world.get(bid)) { var bl = Props3D.build('blessing'); bl.scale.setScalar(Math.max(1.4, d.obj.userData.len * 0.5)); w3.world.add(bid, { obj: bl, lng: r.lng, lat: r.lat, minZoom: RIFT_Z, range: 3000, size: 2 * bl.scale.x, px: ringPx, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } return; }
       var pid = 'portal:' + k; props[pid] = 1;
       if (!w3.world.get(pid)) { var pr = Props3D.build('portal', { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' }[r.rarity] || '#35f2ff'); pr.scale.setScalar(Math.max(1.2, d.obj.userData.len * 0.45)); w3.world.add(pid, { obj: pr, lng: r.lng, lat: r.lat, minZoom: RIFT_Z, range: 3000, size: 2 * pr.scale.x, px: ringPx, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); }
@@ -2051,9 +2098,9 @@
     if (w3.cam && map) map.easeTo({ center: [f.lng, f.lat], bearing: w3.walker ? w3.walker.heading() : map.getBearing(), duration: 900 });
   }
 
-  // ท่าทางตัวละครบนแผนที่ (avatar.js emote): สงบสัตว์ได้ = ดีใจ · ลูบหัวไดโนเสาร์ = ส่งหัวใจ (เล่นต่อเมื่อปิดหน้าต่าง)
+  // ท่าทางตัวละครบนแผนที่ (avatar.js emote): จับสัตว์ได้ = ดีใจ · ลูบหัวไดโนเสาร์ = ส่งหัวใจ (เล่นต่อเมื่อปิดหน้าต่าง)
   function emote(name) { var me = name && w3.world && w3.world.get('me'); if (me && window.DinoAvatar && DinoAvatar.emote) try { DinoAvatar.emote(me.obj, name); } catch (e) {} }
-  // ── หน้าสงบสัตว์: เวที 3 มิติ อารมณ์ตามจังหวะที่แตะ (ตรง = ค่อย ๆ สงบ · พลาด = อาละวาด · สำเร็จ = เชื่อง · ไม่สำเร็จ = หนีไป) ──
+  // ── หน้าจับสัตว์: เวที 3 มิติ อารมณ์ตามจังหวะที่แตะ (ตรง = ค่อย ๆ จับ · พลาด = อาละวาด · สำเร็จ = เชื่อง · ไม่สำเร็จ = หนีไป) ──
   var calm3 = {
     // เตรียมเวทีตอนเปิดหน้าต่าง (ระหว่างรอเซิร์ฟเวอร์) — สร้าง 3 มิติตอนจังหวะเริ่มแล้วเครื่องจะสะดุดจนพลาดจังหวะแรก
     prepare: function (r) {
@@ -2084,6 +2131,8 @@
   function openPet(sp) {
     var dlg = $('dt-pet'); $('dt-pettitle').textContent = sp.name_th; $('dt-petmsg').textContent = '';
     $('dt-petinfo').textContent = (sp.length_m ? 'ยาว ≈ ' + sp.length_m + ' ม. · ' : '') + 'บนแผนที่จะเห็นตัวขนาดเท่าของจริง';
+    rideUi(sp.id);
+    bondUi(sp.id); $('dt-playbtn').setAttribute('data-sp', sp.id);
     var isBuddy = w3.avatar && w3.avatar.buddy === sp.id; $('dt-buddybtn').textContent = isBuddy ? '✓ เดินข้างฉันอยู่ (แตะเพื่อเลิก)' : '🐾 ให้เดินข้างฉันบนแผนที่'; $('dt-buddybtn').setAttribute('data-sp', sp.id);
     var mm = $('dt-petmoods'); mm.textContent = '';
     Object.keys(MOOD_TXT).forEach(function (m) { var b = mm.appendChild(el('button', 'dt-chipbtn' + (m === 'tame' ? ' on' : ''), MOOD_TXT[m])); b.type = 'button'; b.setAttribute('data-mood', m);
@@ -2092,19 +2141,62 @@
     if (w3.pet) { w3.pet.stop(); w3.pet = null; }
     DinoWorld.three().then(function () {
       if (!dlg.open) return;
-      w3.pet = Dino3D.viewer($('dt-pet3d'), sp.id, { mood: 'tame', petable: true, face: w3.avatar && w3.avatar.buddy === sp.id ? 'buddy' : undefined, onPet: function () { FX.sfx('gift'); FX.vib(15); emote('love'); if (MU) MU.stinger('sparkle'); $('dt-petmood').textContent = MOOD_TXT.tame; Array.prototype.forEach.call(mm.children, function (x) { x.classList.toggle('on', x.getAttribute('data-mood') === 'tame'); }); } });
-      $('dt-petmood').textContent = MOOD_TXT.tame;
+      w3.pet = Dino3D.viewer($('dt-pet3d'), sp.id, { mood: 'tame', petable: true, face: w3.avatar && w3.avatar.buddy === sp.id ? 'buddy' : undefined, onPet: function () { bondAct(sp.id, 'pet'); FX.sfx('gift'); FX.vib(15); emote('love'); if (MU) MU.stinger('sparkle'); $('dt-petmood').textContent = MOOD_TXT.tame; Array.prototype.forEach.call(mm.children, function (x) { x.classList.toggle('on', x.getAttribute('data-mood') === 'tame'); }); } });
+      $('dt-petmood').textContent = MOOD_TXT.tame; if (w3.bonds) w3.pet.aura(bondLv(sp.id));
       if (TEST) window.__dtPet = w3.pet;
     }).catch(function () { $('dt-petmsg').textContent = 'โหลดภาพ 3 มิติไม่ได้ ลองใหม่เมื่อมีอินเทอร์เน็ต'; });
   }
+  function bondUi(id) {
+    var box = $('dt-bond'); box.hidden = !w3.bonds; if (!w3.bonds) return;
+    var b = bondOf(id), span = b.next ? b.next - b.prev : 1;
+    $('dt-bondlv').textContent = '💞 ความผูกพัน เลเวล ' + b.level;
+    $('dt-bondpts').textContent = b.next ? b.pts + '/' + b.next : 'สูงสุดแล้ว';
+    $('dt-bondfill').style.width = Math.round((b.next ? (b.pts - b.prev) / span : 1) * 100) + '%';
+    $('dt-bondpet').textContent = b.pet ? '✅ ลูบหัวแล้ววันนี้' : '🤚 ยังไม่ได้ลูบหัววันนี้';
+    $('dt-bondplay').textContent = b.play ? '✅ เล่นด้วยแล้ววันนี้' : '🎾 ยังไม่ได้เล่นด้วยวันนี้';
+    $('dt-bondpet').classList.toggle('ok', !!b.pet); $('dt-bondplay').classList.toggle('ok', !!b.play);
+  }
+  // ลูบหัว/เล่นด้วย: วันละครั้งต่อสายพันธุ์ (เซิร์ฟเวอร์ตัดสิน) · ได้แต้ม = ลอยข้อความ · เลเวลขึ้น = ป้ายฉลอง + ออร่าใหม่ทั้งเวทีและบนแผนที่
+  var bondBusy = {};
+  function bondAct(id, act) {
+    if (!w3.bonds || bondOf(id)[act] || bondBusy[id + act]) return;
+    bondBusy[id + act] = 1;
+    token().then(function (t) { return api('/v1/me/bond', t, { species: id, act: act }); }).then(function (j) {
+      w3.bonds[id] = j.bond; w3.today = bkkToday(); bondUi(id);
+      if (j.gained) FX.float($(act === 'pet' ? 'dt-bondpet' : 'dt-bondplay'), '💞 +1');
+      if (j.up) { FX.banner('💞 ความผูกพัน เลเวล ' + j.bond.level + '!', 'ออร่ารอบตัวใหญ่ขึ้นแล้ว', '#ff8ad0', 2200); FX.confetti(60); FX.sfx('victory'); }
+      if (w3.pet) w3.pet.aura(j.bond.level);
+      if (w3.buddy && w3.buddy.id === id) Dino3D.aura(w3.buddy.obj, j.bond.level);
+    }).catch(function () {}).then(function () { delete bondBusy[id + act]; });
+  }
+  $('dt-playbtn').addEventListener('click', function () {
+    var id = $('dt-playbtn').getAttribute('data-sp'); if (w3.pet) w3.pet.play(); FX.sfx('gift'); FX.vib(20); emote('cheer'); if (MU) MU.stinger('sparkle');
+    $('dt-petmood').textContent = MOOD_TXT.tame; bondAct(id, 'play');
+  });
   function closePet() { if (w3.pet) { w3.pet.stop(); w3.pet = null; } if ($('dt-pet').open) $('dt-pet').close(); }
   $('dt-petclose').addEventListener('click', closePet);
   $('dt-pet').addEventListener('close', function () { if (w3.pet) { w3.pet.stop(); w3.pet = null; } });
   $('dt-buddybtn').addEventListener('click', function () {
     var id = $('dt-buddybtn').getAttribute('data-sp'), cur = DinoAvatar.clean(w3.avatar || {}, w3.id), was = w3.avatar && w3.avatar.buddy;
-    cur.buddy = was === id ? null : id;
-    saveAvatar(cur).then(function () { $('dt-petmsg').textContent = cur.buddy ? 'คู่หูจะเดินข้างคุณบนแผนที่ ซูมเข้าใกล้ ๆ เพื่อดู (กด 🧍)' : 'เลิกเดินข้างแล้ว'; $('dt-buddybtn').textContent = cur.buddy ? '✓ เดินข้างฉันอยู่ (แตะเพื่อเลิก)' : '🐾 ให้เดินข้างฉันบนแผนที่'; if (cur.buddy) FX.celebrate($('dt-buddybtn'), '🐾'); })
+    withRide(cur); cur.buddy = was === id ? null : id;
+    saveAvatar(cur).then(function () { $('dt-petmsg').textContent = cur.buddy ? 'คู่หูจะเดินข้างคุณบนแผนที่ ซูมเข้าใกล้ ๆ เพื่อดู (กด 🧍)' : 'เลิกเดินข้างแล้ว'; $('dt-buddybtn').textContent = cur.buddy ? '✓ เดินข้างฉันอยู่ (แตะเพื่อเลิก)' : '🐾 ให้เดินข้างฉันบนแผนที่'; if (cur.buddy) FX.celebrate($('dt-buddybtn'), '🐾'); rideUi(id); })
       .catch(function (e) { $('dt-petmsg').textContent = e.code === 'buddy_not_caught' ? 'ต้องมีตัวนี้ในสวนสัตว์ก่อน' : 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'; });
+  });
+  // เดินข้าง / ขี่: เลือกได้เมื่อตัวนี้เป็นคู่หู · จำในเครื่อง (dino_ride) + ส่งไปกับตัวละคร (ride) ให้เพื่อน/คนแถวนี้เห็นท่าขี่
+  function rideUi(id) {
+    var on = !!(w3.avatar && w3.avatar.buddy === id), r = rideOn(), box = $('dt-ridepick'); box.hidden = !on;
+    Array.prototype.forEach.call(box.children, function (b) { var is = (b.getAttribute('data-ride') === '1') === r; b.classList.toggle('on', is); b.setAttribute('aria-pressed', String(is)); });
+  }
+  // เซิร์ฟเวอร์ส่ง ride มากับตัวละคร (null ได้) = รุ่นที่รู้จักท่าขี่ → ส่งกลับไปด้วย · รุ่นก่อน = จำในเครื่องอย่างเดียว (ส่งไปจะได้ 400)
+  function withRide(cur) { if (w3.avatar && 'ride' in w3.avatar) cur.ride = w3.avatar.ride || null; return cur; }
+  Array.prototype.forEach.call($('dt-ridepick').children, function (b) {
+    b.addEventListener('click', function () {
+      var r = b.getAttribute('data-ride') === '1', id = w3.avatar && w3.avatar.buddy, srv = !!(w3.avatar && 'ride' in w3.avatar);
+      try { localStorage.setItem('dino_ride', r ? '1' : '0'); } catch (e) {}
+      if (srv) w3.avatar.ride = r ? '1' : null;
+      w3Buddy(); rideUi(id); $('dt-petmsg').textContent = r ? 'ขึ้นขี่แล้ว! ซูมเข้าใกล้ ๆ เพื่อดู (กด 🧍)' : 'คู่หูเดินข้างคุณแล้ว'; if (r) FX.celebrate(b, '🏇');
+      if (srv) { var cur = withRide(DinoAvatar.clean(w3.avatar, w3.id)); cur.buddy = id || null; saveAvatar(cur).catch(function () {}); }
+    });
   });
   function saveAvatar(cfg) {
     return token().then(function (t) { return api('/v1/me/avatar', t, cfg); }).then(function (j) { w3.avatar = j.avatar; w3Avatar(); return j; });
@@ -2142,7 +2234,7 @@
   $('dt-avatar').addEventListener('close', function () { if (w3.preview) { w3.preview.stop(); w3.preview = null; } });
   $('dt-avatarrand').addEventListener('click', function () { w3.cfg = DinoAvatar.defaults(String(Math.random())); avatarUI(); if (w3.preview) w3.preview.set(w3.cfg); });
   $('dt-avatarsave').addEventListener('click', function () {
-    var cfg = Object.assign({}, w3.cfg, { buddy: (w3.avatar && w3.avatar.buddy) || null });
+    var cfg = withRide(Object.assign({}, w3.cfg, { buddy: (w3.avatar && w3.avatar.buddy) || null }));
     $('dt-avatarmsg').textContent = 'กำลังบันทึก…';
     saveAvatar(cfg).then(function () { $('dt-avatarmsg').textContent = 'บันทึกแล้ว ตัวละครเดินบนแผนที่ (ซูมเข้าใกล้ ๆ หรือกด 🧍)'; FX.celebrate($('dt-avatarsave'), '✨'); })
       .catch(function (e) { $('dt-avatarmsg').textContent = ERR[e.code] || 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'; });
@@ -2263,7 +2355,7 @@
     return sendPos(f, true, { dev: true, dev_walk: !!walk });
   }
   function devNear(list, ok) { var p = gps.last, best = null, bd = 1e12; (list || []).forEach(function (x) { if (!ok(x)) return; var d = p ? dist(p, x) : 0; if (d < bd) { bd = d; best = x; } }); return best; }
-  // ไปยืนห่างของ 4 ม. (อยู่ในระยะสงบ/สแกน/ประจำการ)
+  // ไปยืนห่างของ 4 ม. (อยู่ในระยะจับ/สแกน/ประจำการ)
   function devBeside(x) { return devGo(x.lat - 4 / 111320, x.lng, false); }
   var DEV_GO = {
     rift: function () { return devNear(rf.list, function (r) { return r.kind !== 'tracks' && r.mode !== 'dig' && !r.calmed && left(r) > 0 && !(dv.last && keyOf(r) === dv.last); }); },
@@ -2382,7 +2474,7 @@
     $('dt-lvlfill').style.width = Math.round((p.next ? (p.xp - p.prev) / (p.next - p.prev) : 1) * 100) + '%';
     $('dt-lvlxp').textContent = p.next ? 'อีก ' + (p.next - p.xp) + ' XP ถึงเลเวล ' + (p.level + 1) : 'เลเวลสูงสุดแล้ว';
   }
-  // เซิร์ฟเวอร์แนบ progress มากับการสงบ ขุด สแกน เดิน ภารกิจ ประจำการ → อัปเดตแถบ + ฉลองเลเวลอัป
+  // เซิร์ฟเวอร์แนบ progress มากับการจับ ขุด สแกน เดิน ภารกิจ ประจำการ → อัปเดตแถบ + ฉลองเลเวลอัป
   // เลเวลอัป = ลำแสงพุ่งจากตัวผู้เล่นบนแผนที่ขึ้นฟ้า (Kelvin 26 ต.ค.) + ป้ายเลเวลกลางจอ
   function levelBeam(u) {
     var p = null;
@@ -2499,11 +2591,11 @@
   $('dt-sharecard').addEventListener('click', shareCard);
   // DT-85 สอนเล่น 5 ขั้น (เซิร์ฟเวอร์จำ เดินหน้าอย่างเดียว) · ไฮไลต์ปุ่มที่ต้องกด
   // แผนด่วน 25 ต.ค. "การสอนจบได้ใน 1 นาที": 4 ขั้น (เซิร์ฟเวอร์ยังนับถึง 5 — ขั้นสุดท้ายส่ง 5 เลย) · ตัวแรกเกิดข้างตัว (เซิร์ฟเวอร์ tutRift)
-  // ไม่ต้องเดิน สงบ 15 วิ · สแกนร่องรอยไม่อยู่ในการสอนแล้ว (บางที่ไม่มีร่องรอยใกล้ ๆ = จบไม่ได้) · ยังไม่เปิด GPS = ปุ่มเปิด GPS + เล่นตัวอย่าง
+  // ไม่ต้องเดิน จับ 15 วิ · สแกนร่องรอยไม่อยู่ในการสอนแล้ว (บางที่ไม่มีร่องรอยใกล้ ๆ = จบไม่ได้) · ยังไม่เปิด GPS = ปุ่มเปิด GPS + เล่นตัวอย่าง
   var TUT = [null,
     ['เปิด GPS ให้เกมรู้ตำแหน่ง แล้วไดโนเสาร์ตัวแรกจะโผล่ข้างตัวคุณ', '#dt-coachgps'],
     ['ไดโนเสาร์ตัวแรกโผล่ข้างตัวคุณแล้ว! แตะมันในรายการ "ไดโนเสาร์ใกล้คุณ"', '#dt-riftlist button'],
-    ['กด "สงบสัตว์" แล้วแตะหัวใจตามจังหวะ 15 วิ (ตัวแรกง่าย ไม่ต้องเดิน)', '#dt-calmbtn'],
+    ['กด "จับสัตว์" แล้วแตะหัวใจตามจังหวะ 15 วิ (ตัวแรกง่าย ไม่ต้องเดิน)', '#dt-calmbtn'],
     ['เปิดสวนสัตว์ 🦕 ดูตัวที่อยู่ในสวน แล้วรับของขวัญจบการสอน', '#dt-dexbtn']];
   function coach() {
     var on = loggedIn && consentOk && pg.tut < 4, c = $('dt-coach');
@@ -2533,13 +2625,13 @@
   $('dt-coachgps').addEventListener('click', function () { gpsAsk(); });
   $('dt-coachdemo').addEventListener('click', function () { demo(); });
   $('dt-demo').addEventListener('click', function () { demo(); });
-  // #dino-first60 (Kelvin 27 ต.ค.): "เล่นเลย" / แตะไดโนเสาร์บนแผนที่ = สงบตัวอย่างทันที ไม่ต้องล็อกอิน ไม่ใช้ GPS (ตำแหน่งตัวอย่างห้าแยกลาดพร้าว)
+  // #dino-first60 (Kelvin 27 ต.ค.): "เล่นเลย" / แตะไดโนเสาร์บนแผนที่ = จับตัวอย่างทันที ไม่ต้องล็อกอิน ไม่ใช้ GPS (ตำแหน่งตัวอย่างห้าแยกลาดพร้าว)
   // ชนะ = "เก็บเข้าสวนสัตว์ → เข้าสู่ระบบ" · หลังยินยอม เซิร์ฟเวอร์ให้ตัวนี้เข้าสวนสัตว์ (POST /v1/tutorial/demo) · ก่อนยินยอมไม่ส่งอะไรนอกจากตัวนับผู้เข้าชม
   var DEMO = { sp: 'minimocursor', at: { lng: HOME.lng + 0.0004, lat: HOME.lat + 0.0003 }, m: null, want: false, mounted: false };
   function demoMarker() {
     if (!map || !DEMO.want || DEMO.m || !window.maplibregl) return;
-    var b = document.createElement('button'); b.className = 'dt-demom'; b.type = 'button'; b.setAttribute('aria-label', 'ไดโนเสาร์ตัวอย่าง แตะเพื่อสงบ');
-    b.innerHTML = ART.sprite(DEMO.sp, 'alive'); var t = document.createElement('span'); t.textContent = 'แตะเพื่อสงบ!'; b.appendChild(t);
+    var b = document.createElement('button'); b.className = 'dt-demom'; b.type = 'button'; b.setAttribute('aria-label', 'ไดโนเสาร์ตัวอย่าง แตะเพื่อจับ');
+    b.innerHTML = ART.sprite(DEMO.sp, 'alive'); var t = document.createElement('span'); t.textContent = 'แตะเพื่อจับ!'; b.appendChild(t);
     b.addEventListener('click', function (e) { e.stopPropagation(); demo(); });
     DEMO.m = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([DEMO.at.lng, DEMO.at.lat]).addTo(map);
     if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6, padding: { top: !$('dt-iabar').hidden ? 70 : 0, bottom: 0, left: 0, right: 0 } }); // DT-166: แถบในแอปอยู่บนสุด → ไดโนเสาร์ต่ำลงมาให้เห็นป้าย // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
@@ -2572,7 +2664,7 @@
   }
   $('dt-keepgoogle').addEventListener('click', function () { if (!sb) return; DT_TRACK('gtap'); $('dt-keep').close(); msg('กำลังไปหน้า Google…'); sb.auth.signInWithOAuth().catch(function () { msg('ยังเข้าสู่ระบบด้วย Google ไม่ได้ ลองใหม่ภายหลัง', true); }); });
   $('dt-keepagain').addEventListener('click', function () { $('dt-keep').close(); demo(); });
-  // หลังยินยอม: ตัวที่สงบในโหมดตัวอย่างเข้าสวนสัตว์ (ครั้งเดียว ก่อนจับตัวแรก) → การสอนข้ามไปขั้น "เปิดสวนสัตว์"
+  // หลังยินยอม: ตัวที่จับในโหมดตัวอย่างเข้าสวนสัตว์ (ครั้งเดียว ก่อนจับตัวแรก) → การสอนข้ามไปขั้น "เปิดสวนสัตว์"
   function demoClaim() {
     if (!loggedIn || !consentOk || !keep.get('dino_demo')) return;
     token().then(function (t) { return api('/v1/tutorial/demo', t, {}); }).then(function (j) {
@@ -2620,11 +2712,11 @@
   if (TEST) window.__dtP8 = { pg: pg, coach: coach, check: checkVersion };
 
   setInterval(function () { tick(); tickTraces(); }, 1000);
-  // ทุก 20 วิ: อัปเดตรายการรอยแยก · ยืนนิ่งเกิน 45 วิ ส่งตำแหน่งซ้ำให้เซิร์ฟเวอร์รู้ว่ายังอยู่ (ตำแหน่งเก่าเกิน 2 นาทีสงบสัตว์ไม่ได้)
+  // ทุก 20 วิ: อัปเดตรายการรอยแยก · ยืนนิ่งเกิน 45 วิ ส่งตำแหน่งซ้ำให้เซิร์ฟเวอร์รู้ว่ายังอยู่ (ตำแหน่งเก่าเกิน 2 นาทีจับสัตว์ไม่ได้)
   setInterval(function () { if (!loggedIn || document.hidden) return; if (gps.last && Date.now() - gps.sentAt >= 45000) sendPos(gps.last, true); else if (rf.sel || !saverSkip('list')) { refreshRifts(); refreshTraces(); refreshStations(); } if (Date.now() - ms.at > 60000) { refreshMissions(); refreshSocial(); } }, 20000);
 
   // แตะนอกหน้าต่าง (ฉากหลังมืด) = ปิดหน้าต่าง (Kelvin 24 ต.ค. "แตะหน้าจอหลัก ปิด popup") · ต้องกดลงและปล่อยนอกกรอบทั้งคู่ (ลากจากในกรอบออกมาไม่ปิด)
-  // ยกเว้น: หน้าต่างยินยอม (ต้องตอบก่อนเล่น) และมินิเกมสงบสัตว์ / ขุดฟอสซิล / รอยแยกยักษ์ (แตะพลาดนอกกรอบแล้วเสียรอบ)
+  // ยกเว้น: หน้าต่างยินยอม (ต้องตอบก่อนเล่น) และมินิเกมจับสัตว์ / ขุดฟอสซิล / รอยแยกยักษ์ (แตะพลาดนอกกรอบแล้วเสียรอบ)
   var STAY = { 'dt-consent': 1, 'dt-calm': 1, 'dt-dig': 1, 'dt-raid': 1 };
   function outside(d, e) { var r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
   Array.prototype.forEach.call(document.querySelectorAll('dialog.dt-dialog'), function (d) {

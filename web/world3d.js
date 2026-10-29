@@ -47,7 +47,7 @@ window.DinoWorld = (function () {
         Object.keys(ents).forEach(function (k) {
           var e = ents[k], lat = e.lat + (e.north || 0) / M_PER_DEG, lng = e.lng + (e.east || 0) / (M_PER_DEG * Math.cos(e.lat * Math.PI / 180));
           var dx = (lng - c.lng) * M_PER_DEG * cos, dy = (lat - c.lat) * M_PER_DEG, far = e.range || 700, show = z >= (e.minZoom || 16) && dx * dx + dy * dy < far * far;
-          e.obj.visible = show; if (!show) return;
+          e.obj.visible = show && !e.hide; if (!show) return; // hide = ซ่อนแต่ยังเดิน (ตัวเราตอนขี่ไดโนเสาร์)
           any = true;
           // ขนาดตามซูม (Kelvin 24 ต.ค. "ปรับขนาดตัวละครตามการย่อขยายแผนที่"): ent.px(z) = ความสูงบนจอเป็นพิกเซลของตัวสูง ent.size เมตร
           // ซูมออก = ขยายตัวให้ยังเห็นชัด · ซูมเข้า = ใหญ่ขึ้นตาม · ไม่เล็กกว่าขนาดจริง (e.k = เท่าของขนาดจริง)

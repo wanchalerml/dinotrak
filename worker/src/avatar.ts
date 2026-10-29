@@ -18,11 +18,11 @@ export const OPTS: Record<string, readonly string[]> = {
 };
 export type Avatar = Record<string, string | null>;
 
-/** every key from the lists, nothing else; buddy = a species id or null */
+/** every key from the lists, nothing else; buddy = a species id or null; ride = '1' (riding the buddy, Kelvin 29 Oct) or null */
 export function cleanAvatar(b: unknown): Avatar {
   if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'bad_avatar');
   const o = b as Record<string, unknown>, out: Avatar = {};
-  for (const k of Object.keys(o)) if (!(k in OPTS) && k !== 'buddy') throw new HttpError(400, 'bad_avatar');
+  for (const k of Object.keys(o)) if (!(k in OPTS) && k !== 'buddy' && k !== 'ride') throw new HttpError(400, 'bad_avatar');
   for (const [k, list] of Object.entries(OPTS)) {
     const v = o[k];
     if (typeof v !== 'string' || !list.includes(v)) throw new HttpError(400, 'bad_avatar');
@@ -31,6 +31,8 @@ export function cleanAvatar(b: unknown): Avatar {
   const bd = o.buddy;
   if (bd != null && (typeof bd !== 'string' || !/^[a-z_]{2,40}$/.test(bd))) throw new HttpError(400, 'bad_buddy');
   out.buddy = (bd as string | undefined) ?? null;
+  if (o.ride != null && o.ride !== '1') throw new HttpError(400, 'bad_ride');
+  out.ride = o.ride === '1' && out.buddy ? '1' : null;
   return out;
 }
 

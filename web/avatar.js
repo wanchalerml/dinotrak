@@ -583,6 +583,17 @@ window.DinoAvatar = (function () {
     u.armL.userData.elbow.rotation.set(-(0.18 + 0.35 * w + run * 0.7), 0, 0); u.armR.userData.elbow.rotation.set(-(0.18 + 0.35 * w + run * 0.7), 0, 0);
     // หัว: โยกตามก้าว ตอนยืนหันมองรอบ ๆ ช้า ๆ
     u.head.rotation.set(-u.chest.rotation.x * 0.6 + Math.abs(s) * 0.03 * w, (Math.sin(t * 0.37) * 0.35 + Math.sin(t * 0.91) * 0.12) * idle, c * 0.035 * w + Math.sin(t * 0.43) * 0.04 * idle);
+    // ขี่ไดโนเสาร์ (Kelvin 29 ต.ค. "มีให้เลือกเดินข้างและขี่ไดโนเสาร์"): นั่งคร่อม ขาแบะงอ มือจับไปข้างหน้า ตัวโยกตามก้าวของไดโนเสาร์ (u.rideSp)
+    if (u.ride) {
+      var rb = Math.sin(t * 6.5) * Math.min(1, (u.rideSp || 0) / 1.4);
+      u.legL.rotation.set(-1.2, 0, -0.5); u.legR.rotation.set(-1.2, 0, 0.5);
+      u.legL.userData.knee.rotation.x = u.legR.userData.knee.rotation.x = 1.25; u.legL.userData.foot.rotation.x = u.legR.userData.foot.rotation.x = -0.15;
+      u.hips.rotation.set(0, 0, 0); u.hips.position.x = 0; u.body.position.y = Math.abs(rb) * 0.03;
+      u.chest.rotation.set(0.2 + rb * 0.05, 0, 0);
+      u.armL.rotation.set(-0.9, 0, -0.22); u.armR.rotation.set(-0.9, 0, 0.22);
+      u.armL.userData.elbow.rotation.set(-0.55, 0, 0); u.armR.userData.elbow.rotation.set(-0.55, 0, 0);
+      u.head.rotation.x = -0.18;
+    }
     // กะพริบตา 2–5 วิ (บางครั้งกะพริบสองที)
     var cell = 0;
     u.nextBlink -= dt; if (u.nextBlink <= 0) { u.blink = 0.16; u.nextBlink = 2 + rand(u) * 3; if (rand(u) < 0.2) u.nextBlink = 0.3; }
@@ -713,5 +724,5 @@ window.DinoAvatar = (function () {
     };
   }
 
-  return { OPTS: OPTS, TH: TH, defaults: defaults, clean: clean, build: build, animate: animate, preview: preview, walker: walker, px: px, ME_ZOOM: ME_ZOOM, emote: emote };
+  return { OPTS: OPTS, TH: TH, defaults: defaults, clean: clean, build: build, animate: animate, preview: preview, walker: walker, px: px, ME_ZOOM: ME_ZOOM, emote: emote, drop: drop };
 })();

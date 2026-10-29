@@ -9,6 +9,7 @@
 // P9 closed beta, heatmap, friends' and nearby trackers' characters on the map (DT-90…99), English/Lao, open TH+LA (DT-100…102),
 // P10 from AaiixZ: species medals, real weather (DT-103/104).
 // The server decides everything in the game; the page only shows what this API returns.
+import { bondAct, bondsOf } from './bond';
 import { forgetLink, googleLogin, refresh, userOf } from './auth';
 import { emailStart, emailVerify, methods } from './emailLogin';
 import { betaAdmin, betaJoin, betaOk, betaStatus, betaWipe, forgetBeta } from './beta';
@@ -74,8 +75,8 @@ async function me(env: Env, req: Request) {
   const { pos } = await (await playerOf(env, u.id).fetch('https://player/pos')).json<{ pos: unknown }>();
   const avatar = readAvatar(p?.avatar); // P7: null until the tracker dresses their character (the page uses a default from the id)
   if (p) delete p.avatar;
-  const sh = await shareOf(env, u.id);
-  return { player: p, pos, avatar, share: { friends: sh.friends, near: sh.near }, consent: { needed: !p?.consent_at || p.consent_ver !== CONSENT_VER, version: CONSENT_VER }, admin: isAdmin(env, u.id), beta: await betaStatus(env, req, u.id) };
+  const sh = await shareOf(env, u.id), bd = await bondsOf(env, u.id);
+  return { player: p, pos, avatar, bonds: bd.bonds, today: bd.today, share: { friends: sh.friends, near: sh.near }, consent: { needed: !p?.consent_at || p.consent_ver !== CONSENT_VER, version: CONSENT_VER }, admin: isAdmin(env, u.id), beta: await betaStatus(env, req, u.id) };
 }
 
 // DT-121: how many pioneer medals are left (the first page shows it — no login, cached a minute)
@@ -126,6 +127,7 @@ async function wipe(env: Env, req: Request) {
   if (b.confirm !== 'ลบ') throw new HttpError(400, 'confirm_required');
   await env.DB.batch([
     env.DB.prepare('delete from captures where player_id = ?').bind(u.id),
+    env.DB.prepare('delete from bonds where player_id = ?').bind(u.id),
     env.DB.prepare('delete from reports where player_id = ?').bind(u.id),
     env.DB.prepare('delete from active_days where player_id = ?').bind(u.id),
     env.DB.prepare('update sessions set player_id = null where player_id = ?').bind(u.id),
@@ -371,6 +373,7 @@ export default {
         'POST /v1/friends/gift': (u) => sendGift(env, req, u),
         'POST /v1/me/name': (u) => rename(env, u),
         'POST /v1/me/avatar': (u) => saveAvatar(env, req, u), // P7 (DT-67/68)
+        'POST /v1/me/bond': (u) => bondAct(env, req, u), // DT-173 bond: pet + play once a day each
         'POST /v1/me/share': (u) => setShare(env, req, u), // P9 (DT-98/99): other trackers' characters on the map
         'GET /v1/nearby': (u) => nearby(env, u),
         'POST /v1/medals/claim': (u) => claimMedal(env, req, u), // P10 (DT-103)

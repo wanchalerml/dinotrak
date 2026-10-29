@@ -35,7 +35,7 @@ const EGG_KM: Record<Rarity, number> = { common: 2, uncommon: 5, rare: 10 };
 // P4 (DT-42): daily missions from the Phu Wiang observatory — the same three for everyone each Bangkok day
 type MissionId = 'walk' | 'calm' | 'dig' | 'scan';
 interface Day { walk: number; calm: number; dig: number; scan: number; claimed: string[] }
-const MISSION_TH: Record<MissionId, string> = { walk: 'เดินตามรอย', calm: 'สงบสัตว์', dig: 'ขุดฟอสซิล', scan: 'สแกนร่องรอยโบราณ' };
+const MISSION_TH: Record<MissionId, string> = { walk: 'เดินตามรอย', calm: 'จับสัตว์', dig: 'ขุดฟอสซิล', scan: 'สแกนร่องรอยโบราณ' };
 const bkkDay = (t: number) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10);
 export const HEAT_RES = 7;
 
@@ -555,7 +555,7 @@ export class Player extends DurableObject<Env> {
   }
 
   // ── DEV ฉากตัวอย่างด่าน (แอดมิน · Kelvin 26 ต.ค. "ทำโหมด dev เพื่อดูฉากตัวอย่างด่านต่างๆในเกม") ──
-  // สงบ/ขุด สายพันธุ์ไหนก็ได้ ที่ไหนก็ได้: จังหวะ/กระดูกจากตัวสร้างจริง ตัดสินผลจริง แต่ไม่บันทึกลงสมุด ไม่ได้ XP/ภารกิจ ไม่ใช้ครั้ง ไม่ใช้ไอเทม
+  // จับ/ขุด สายพันธุ์ไหนก็ได้ ที่ไหนก็ได้: จังหวะ/กระดูกจากตัวสร้างจริง ตัดสินผลจริง แต่ไม่บันทึกลงสมุด ไม่ได้ XP/ภารกิจ ไม่ใช้ครั้ง ไม่ใช้ไอเทม
   private async pvStart(b: { species?: unknown; mode?: unknown }): Promise<Response> {
     const sp = (await speciesAll(this.env)).find((x) => x.id === str(b.species)); if (!sp) return json({ error: 'bad_species' }, 400);
     const r = this.rules(), now = Date.now(), mode: Mode = b.mode === 'dig' ? 'dig' : 'calm', attempt = crypto.randomUUID();

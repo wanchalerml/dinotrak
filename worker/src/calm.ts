@@ -18,7 +18,7 @@ export function makeBeats(sp: Pick<Species, 'bpm' | 'wobble'>, durationMs: numbe
   return out;
 }
 
-// Kelvin 25 ต.ค. "ใช้เวลาสงบสัตว์ประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
+// Kelvin 25 ต.ค. "ใช้เวลาจับสัตว์ประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
 // fight of several phases of CALM_MS (50 s) each with a short breather; the heart speeds up phase by phase.
 // common 2 phases ≈ 1¾ min · uncommon 3–4 ≈ 2¾–3¾ min · rare 5–6 ≈ 4½–5½ min (the count is drawn per attempt)
 export const PHASES: Record<Rarity, [number, number]> = { common: [2, 2], uncommon: [3, 4], rare: [5, 6] };

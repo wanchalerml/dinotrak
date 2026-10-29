@@ -48,7 +48,7 @@ window.DinoMusic = (function () {
   ];
   // เข้าใกล้: ไกล = คอร์ดนิ่ง ใกล้ = คอร์ดตึง (B เมเจอร์ = เสียงนำกลับ E ไมเนอร์)
   var APP_A = ['Em', 'Em', 'C', 'D'], APP_B = ['Em', 'C', 'Am', 'B'];
-  // เจอตัว/สงบ: 3 ระดับ (ตึง · มีหวัง · อบอุ่น) เลือกทุกห้องตามความสงบ แต่ละระดับมีทำนองของตัวเอง
+  // เจอตัว/จับ: 3 ระดับ (ตึง · มีหวัง · อบอุ่น) เลือกทุกห้องตามความสงบ แต่ละระดับมีทำนองของตัวเอง
   var BAT = {
     tense: { ch: ['Em', 'C', 'D', 'B', 'Em', 'C', 'Am', 'B'], mel: [
       [[0, 64, 3], [3, 71, 3], [6, 76, 4], [10, 74, 2], [12, 71, 4]], [[0, 72, 6], [6, 71, 2], [8, 67, 4], [12, 69, 4]],
@@ -116,9 +116,9 @@ window.DinoMusic = (function () {
         var bar = s >> 4, i = s & 15, b = E.b.bind(E), k = L < 0.34 ? 'tense' : L < 0.67 ? 'hope' : 'warm', P = BAT[k], c = E.cur = CH[P.ch[bar]];
         var dr = Math.pow(1 - L, 1.5), ch = TAIKO[bar & 3].charAt(i);
         if (i === 0) E.pad(b('pad'), t, c.p, 16 * sp, 0.022 + 0.06 * L, 900 + 1500 * L);
-        // กลองไทโกะ: ดุร้ายเต็มที่ → ค่อย ๆ หายเมื่อสงบ
+        // กลองไทโกะ: ดุร้ายเต็มที่ → ค่อย ๆ หายเมื่อจับ
         if (dr > 0.03 && ch !== '.') E.taiko(b('drum'), t, dr * (ch === 'X' ? 0.72 : 0.4), ch === 'X');
-        // เครื่องสายสั้น ๆ ย้ำจังหวะ (1/16 → 1/8 เมื่อเริ่มสงบ)
+        // เครื่องสายสั้น ๆ ย้ำจังหวะ (1/16 → 1/8 เมื่อเริ่มจับ)
         if (L < 0.8 && (L < 0.5 || !(i & 1))) E.stac(b('stac'), t, [c.b + 12, c.b + 12, c.b + 19, c.b + 12, c.b + 24, c.b + 12, c.b + 19, c.b + 12][i & 7], sp, ((1 - L) * 0.5 + 0.05) * ((i & 3) ? 0.7 : 1), 1400 + 1400 * (1 - L));
         // แตรกระแทก
         var bv = Math.max(0, 1 - 1.8 * L);
@@ -131,7 +131,7 @@ window.DinoMusic = (function () {
           else if (k === 'hope') E.lead(b('lead'), t, n[1], n[2] * sp, 0.38, 1600);
           else { E.celesta(b('celesta'), t, n[1], n[2] * sp, 0.44); E.harp(b('harp'), t, n[1] - 12, n[2] * sp, 0.16); }
         });
-        // พิณไล่คอร์ด (เริ่มสงบ → ชัดขึ้น)
+        // พิณไล่คอร์ด (เริ่มจับ → ชัดขึ้น)
         var hv = clamp((L - 0.2) / 0.5, 0, 1) * 0.36;
         if (hv > 0.02 && (L > 0.6 || !(i & 1))) E.harp(b('harp'), t, arp(c)[[0, 1, 2, 3, 4, 5, 4, 3][i & 7]], 2 * sp, hv);
         // เบส
@@ -277,7 +277,7 @@ window.DinoMusic = (function () {
     if (!CUE_OF.hasOwnProperty(name) || name === this.state) return;
     var cue = CUE_OF[name], soft = (cue === 'explore' || cue === 'approach' || cue === null) && (this.cueName === 'explore' || this.cueName === 'approach' || this.cueName === null);
     this.state = name; this.hitN = 0;
-    if (cue === this.cueName) { this.pending = null; return; } // เจอตัว ↔ สงบ = เพลงเดียวกัน ต่อเนื่อง
+    if (cue === this.cueName) { this.pending = null; return; } // เจอตัว ↔ จับ = เพลงเดียวกัน ต่อเนื่อง
     this.pending = { cue: cue, unit: soft ? 'bar' : 'beat' };
     if (!this.cueName) this.next = Math.max(this.next, now + 0.05);
   };

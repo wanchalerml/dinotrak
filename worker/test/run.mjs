@@ -888,6 +888,7 @@ await t('DT-65 era event: this month\'s era, story chapter, its species · DT-50
 
 
 // P7 (DT-67/68): the tracker's 3D character + a buddy dinosaur — fixed choices only, buddy from the tracker's own log
+const D1 = (c) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', c], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
 const AVJS = (() => { const w = {}; new Function('window', readFileSync(join(root, '..', 'web', 'avatar.js'), 'utf8'))(w); return w.DinoAvatar; })();
 await t('DT-67 avatar: no login 401 · unknown key / value not on the list / missing key = 400 · every choice the page offers is accepted · /v1/me returns it', async () => {
   const tok = await adult('user-av-1'), cfg = AVJS.defaults('user-av-1');
@@ -910,6 +911,26 @@ await t('DT-68 buddy: a species not in my log = 403 · one I calmed = saved · b
   eq((await (await get('/v1/me', tok)).json()).avatar.buddy, 'tyrannosaurus');
   eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
   eq((await (await get('/v1/me', tok)).json()).avatar, null, 'gone with the game data');
+});
+await t('DT-172/173 ride + bond (Kelvin 29 Oct "มีให้เลือกเดินข้างและขี่ไดโนเสาร์" · "ลูบหัวและเล่นกับไดโนเสาร์ให้ความรักทุกวัน จะเพิ่ม level ความผูกพันธ์ ไดโนเสาร์จะมีออร่ามากขึ้น และผู้เล่นคนอื่นๆก็เห็นด้วย"): ride = "1" only with a buddy · pet + play once a day each = +1 · again the same day = nothing · not in my zoo = 403 · level 2 at 3 points · /v1/me lists bonds · deleting game data removes them', async () => {
+  const tok = await adult('user-bd-1'), cfg = AVJS.defaults('user-bd-1'), bond = async (b) => (await rawPost('/v1/me/bond', tok, b)).json();
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, ride: 'yes' })).json()).error, 'bad_ride');
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, ride: '1' })).json()).avatar.ride, null, 'no buddy = not riding');
+  D1("insert into captures (player_id, species_id, rift_id, caught_at, score) values ('user-bd-1', 'tyrannosaurus', 'test.bd', '2026-10-24T00:00:00Z', 1)");
+  eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, buddy: 'tyrannosaurus', ride: '1' })).json()).avatar.ride, '1');
+  eq((await (await get('/v1/me', tok)).json()).avatar.ride, '1');
+  eq((await rawPost('/v1/me/bond', null, { species: 'tyrannosaurus', act: 'pet' })).status, 401);
+  eq((await bond({ species: 'stegosaurus', act: 'pet' })).error, 'not_caught');
+  eq((await bond({ species: 'tyrannosaurus', act: 'hug' })).error, 'bad_act');
+  eq((await bond({ species: 'DROP TABLE', act: 'pet' })).error, 'bad_species');
+  let j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.level, j.bond.pet, j.bond.play, j.bond.next]), JSON.stringify([true, 1, 1, true, false, 3]));
+  j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts]), JSON.stringify([false, 1]), 'pet twice the same day = once');
+  j = await bond({ species: 'tyrannosaurus', act: 'play' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.play, j.up]), JSON.stringify([true, 2, true, false]));
+  D1("update bonds set pet_day = '2026-01-01', play_day = '2026-01-01' where player_id = 'user-bd-1'"); // the next day
+  j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.level, j.up, j.bond.prev, j.bond.next]), JSON.stringify([true, 3, 2, true, 3, 7]), 'level 2');
+  const me = await (await get('/v1/me', tok)).json(); eq(me.bonds.tyrannosaurus.level, 2); eq(me.bonds.tyrannosaurus.pet, true); eq(me.bonds.tyrannosaurus.play, false, 'not played yet today'); eq(/^\d{4}-\d\d-\d\d$/.test(me.today), true);
+  eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
+  eq(JSON.stringify((await (await get('/v1/me', tok)).json()).bonds), '{}', 'bonds gone with the game data');
 });
 
 
@@ -1248,17 +1269,17 @@ await t('DT-86 feedback: kind + text (≤ 500) + device context (only known keys
   const tok = await adult('user-fb-1'), adm = await adult('user-admin');
   eq((await (await rawPost('/v1/feedback', tok, { kind: 'bug', text: '  ' })).json()).error, 'empty');
   eq((await rawPost('/v1/feedback', tok, { kind: 'rant', text: 'x' })).status, 400);
-  eq((await rawPost('/v1/feedback', tok, { kind: 'bug', text: 'ปุ่มสงบสัตว์ค้าง', ctx: { w: 384, os: 'ios', gps: 'ดี (±5 ม.)', lat: 13.7, secret: 'x' } })).status, 200);
+  eq((await rawPost('/v1/feedback', tok, { kind: 'bug', text: 'ปุ่มจับสัตว์ค้าง', ctx: { w: 384, os: 'ios', gps: 'ดี (±5 ม.)', lat: 13.7, secret: 'x' } })).status, 200);
   for (let i = 0; i < 4; i++) await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'idea ' + i });
   eq((await (await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'one more' })).json()).error, 'too_many_feedback');
   eq((await rawPost('/v1/feedback', await adult('user-fb-kid', 'u10'), { kind: 'bug', text: 'x' })).status, 403);
   eq((await get('/v1/admin/feedback', tok)).status, 403, 'admins only');
-  const list = (await (await get('/v1/admin/feedback?status=new', adm)).json()).items, mine = list.find((x) => x.text === 'ปุ่มสงบสัตว์ค้าง');
+  const list = (await (await get('/v1/admin/feedback?status=new', adm)).json()).items, mine = list.find((x) => x.text === 'ปุ่มจับสัตว์ค้าง');
   eq(mine.ctx.os, 'ios'); eq('lat' in mine.ctx || 'secret' in mine.ctx, false, 'unknown keys dropped');
   eq((await rawPost('/v1/admin/feedback', adm, { id: mine.id, status: 'done', note: 'แก้แล้ว' })).status, 200);
   eq((await (await get('/v1/admin/feedback?status=done', adm)).json()).items.some((x) => x.id === mine.id && x.note === 'แก้แล้ว'), true);
   eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
-  eq((await (await get('/v1/admin/feedback', adm)).json()).items.some((x) => x.text === 'ปุ่มสงบสัตว์ค้าง'), false, 'gone with the game data');
+  eq((await (await get('/v1/admin/feedback', adm)).json()).items.some((x) => x.text === 'ปุ่มจับสัตว์ค้าง'), false, 'gone with the game data');
 });
 
 // UI: the real page web/ against this Worker. Login = a signed token in localStorage (no Google, no Supabase network).
@@ -1348,6 +1369,12 @@ await t('DT-98/99 other trackers on the map: off until turned on · friends see 
   eq(dc > 1 && dc < 260, true, 'blurred ' + Math.round(dc) + ' m');
   eq(JSON.stringify(a).includes('user-nb'), false, 'no account ids');
   eq((await nb(A)).others[0].k, o.k, 'same key within the hour');
+  // DT-173: the buddy's bond level comes with the character (friends and strangers) — no buddy = 1
+  eq(a.friends[0].bond, 1); eq(o.bond, 1);
+  D1("insert into captures (player_id, species_id, rift_id, caught_at, score) values ('user-nb-b', 'tyrannosaurus', 'test.nb', '2026-10-24T00:00:00Z', 1)");
+  eq((await rawPost('/v1/me/avatar', B.tok, { ...AVJS.defaults('user-nb-b'), buddy: 'tyrannosaurus', ride: '1' })).status, 200);
+  D1("insert into bonds (player_id, species_id, pts) values ('user-nb-b', 'tyrannosaurus', 7)");
+  const a2 = (await nb(A)).friends[0]; eq(a2.bond, 3, 'friend B: 7 points = level 3'); eq(a2.avatar.buddy, 'tyrannosaurus'); eq(a2.avatar.ride, '1', 'friends see B riding');
   const b = await nb(B); eq(b.friends[0].code, A.code); eq(b.others.length, 0, 'B does not show to strangers → sees none');
   const c = await nb(C); eq(c.friends.length, 0); eq(c.others.length, 1, 'C sees A (blurred), not B'); eq(c.others[0].name, undefined);
   eq((await nb(E)).reason, 'share_off');
@@ -1736,11 +1763,11 @@ else {
       c.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), b + 20 - (performance.now() - c.t0)));
     });
     await sleep(1000); await pg.screenshot({ path: `${OUT}/p2-calm.png` });
-    try { await pg.waitForFunction(() => /สงบได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 }); }
+    try { await pg.waitForFunction(() => /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 }); }
     catch (e) { throw new Error('result: ' + await pg.textContent('#dt-calmresult')); }
     await pg.screenshot({ path: `${OUT}/p2-calmed.png` });
     await pg.click('#dt-calmclose');
-    eq(/สงบแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
+    eq(/จับได้แล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
     // Kelvin 25 ต.ค.: a calmed rift = the dinosaur in a turning rainbow ring with hearts (not just ✓) · on the 3D map a rainbow blessing replaces the rift ring
     await pg.waitForSelector('.dt-rift-m.done.calm .dt-donebadge', { timeout: 5000 });
     eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m.calm'), '::before').animationName), 'dt-portal');
@@ -2131,9 +2158,9 @@ else {
     await pg.click('#dt-raidstart');
     await pg.waitForFunction(() => window.__dtRaid && window.__dtRaid.fight, null, { timeout: 10000 });
     await pg.evaluate(() => { const r = window.__dtRaid, h = document.getElementById('dt-raidtap'); r.fight.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), Math.max(0, r.t0 + b - performance.now()))); });
-    await pg.waitForFunction(() => /สงบได้แล้ว|ยังไม่สงบ/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
+    await pg.waitForFunction(() => /จับได้แล้ว|ยังไม่จับ/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
     await pg.screenshot({ path: `${OUT}/p6-raid-result.png` });
-    eq(/สงบได้แล้ว/.test(await pg.textContent('#dt-raidmsg')), true, await pg.textContent('#dt-raidmsg'));
+    eq(/จับได้แล้ว/.test(await pg.textContent('#dt-raidmsg')), true, await pg.textContent('#dt-raidmsg'));
     w.close(); eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('UI the lists do not cover the map (Kelvin 24 ต.ค.): phone = panel ≤ 42% of the screen, shrinks to one line · wide screen = panel beside the map, hides for a full-screen map', async () => {
@@ -2241,8 +2268,8 @@ else {
     eq(zo.vis && zo.ring && zo.life && zo.k > 1 && zo.art === 'hidden' && zo.flat === 'none', true, 'zoom 16: the 3D dinosaur (×' + JSON.stringify(zo) + ')');
     eq(/อาละวาด|ดุร้าย/.test(await pg.textContent('#dt-rmood')), true, 'mood shown: ' + await pg.textContent('#dt-rmood'));
     await sleep(1500); await pg.screenshot({ path: `${OUT}/p7-dino-map.png` });
-    // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มสงบสัตว์ขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button
-    eq(await pg.isVisible('#dt-calmfab'), true, 'floating calm button with the card'); eq(await pg.textContent('#dt-calmfab'), '💗 สงบสัตว์');
+    // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มจับสัตว์ขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button
+    eq(await pg.isVisible('#dt-calmfab'), true, 'floating calm button with the card'); eq(await pg.textContent('#dt-calmfab'), '💗 จับสัตว์');
     await pg.click('#dt-rclose'); eq(await pg.isVisible('#dt-calmfab'), false, 'gone with the card');
     const tap = await pg.evaluate((k) => { const m = window.__dtMap, rr = window.__dtRifts.at(k), p = m.project([rr.lng, rr.lat]), b = m.getCanvas().getBoundingClientRect(); return { x: b.left + p.x, y: b.top + p.y - 45 }; }, r.id);
     await pg.mouse.click(tap.x, tap.y);
@@ -2272,8 +2299,8 @@ else {
         tap(i >= 0 ? (c.beats[i] + c.beats[i + 1]) / 2 : c.beats[c.beats.length - 1] + c.tol + 200);
       }, miss);
       if (miss) { await pg.waitForFunction(() => (window.__dtMoods || []).includes('rampage'), null, { timeout: 15000 }); await pg.screenshot({ path: `${OUT}/p7-calm-rampage.png` }); }
-      await pg.waitForFunction(() => /สงบได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 });
-      return pg.evaluate(() => ({ ok: /สงบได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
+      await pg.waitForFunction(() => /จับได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 });
+      return pg.evaluate(() => ({ ok: /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
         late: window.__late, beats: window.__dtCalm.beats, tol: window.__dtCalm.tol, moods: window.__dtMoods.join(' ') }));
     };
     await pg.click('#dt-calmfab', { force: true }); // DT-165 the floating button starts it (it pulses, never "stable")
@@ -2331,6 +2358,40 @@ else {
     await pg.screenshot({ path: `${OUT}/p7-avatar-map.png` });
     await pg.click('#dt-3d'); eq(await pg.evaluate(() => !!window.__dtMap.getLayer('dt-world')), false, '3D off = layer gone'); await pg.click('#dt-3d');
     await pg.waitForFunction(() => !!window.__dtMap.getLayer('dt-world'), null, { timeout: 10000 });
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-172/173 UI ride + bond (Kelvin 29 Oct): pet + 🎾 เล่นด้วย = bond points (bar, ✅ today, once a day) · level 2 = aura in the viewer and on the map buddy · 🏇 ขี่ = my character sits on its back (walker hidden, rider on the hips) and stays after a reload · 🚶 = walks beside again', async () => {
+    const tok = es256(good('user-ui-ride')); await rawPost('/v1/me/consent', tok, { age_band: '20p', version: CONSENT_VER });
+    eq((await rawPost('/v1/test/captures', tok, { species: 'kinnareemimus', from: 0, to: 1 })).status, 200);
+    D1("insert into bonds (player_id, species_id, pts, pet_day, play_day) values ('user-ui-ride', 'kinnareemimus', 2, '2026-01-01', '2026-01-01')"); // 1 point to level 2
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-ride'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForFunction(() => window.__dt3d && window.__dt3d.walker() && window.__dt3d.walker().state().cur, null, { timeout: 30000 });
+    const openPet = async () => { await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dexlist .dt-see3d[data-sp="kinnareemimus"]', { timeout: 10000 }); await pg.click('#dt-dexlist .dt-see3d[data-sp="kinnareemimus"]'); await pg.waitForFunction(() => window.__dtPet, null, { timeout: 15000 }); };
+    await openPet();
+    eq(await pg.isHidden('#dt-bond'), false, 'bond panel'); eq(await pg.textContent('#dt-bondpts'), '2/3'); eq(await pg.textContent('#dt-bondlv'), '💞 ความผูกพัน เลเวล 1');
+    eq(await pg.isHidden('#dt-ridepick'), true, 'walk/ride only for my buddy');
+    const c = await pg.locator('#dt-pet3d').boundingBox(); await pg.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+    await pg.waitForFunction(() => document.getElementById('dt-bondpet').textContent === '✅ ลูบหัวแล้ววันนี้', null, { timeout: 10000 });
+    eq(await pg.textContent('#dt-bondlv'), '💞 ความผูกพัน เลเวล 2', 'level up'); eq(await pg.evaluate(() => window.__dtPet.obj.userData.auraLv), 2, 'aura in the viewer');
+    await pg.click('#dt-playbtn'); await pg.waitForFunction(() => document.getElementById('dt-bondplay').textContent === '✅ เล่นด้วยแล้ววันนี้', null, { timeout: 10000 });
+    eq(await pg.textContent('#dt-bondpts'), '4/7'); await pg.mouse.click(c.x + c.width / 2, c.y + c.height / 2); await pg.click('#dt-playbtn'); await sleep(800);
+    eq((await (await get('/v1/me', tok)).json()).bonds.kinnareemimus.pts, 4, 'once a day each');
+    await sleep(1500); await pg.screenshot({ path: `${OUT}/p17-bond.png` });
+    await pg.click('#dt-buddybtn'); await pg.waitForFunction(() => /เดินข้างคุณ/.test(document.getElementById('dt-petmsg').textContent), null, { timeout: 10000 });
+    eq(await pg.isHidden('#dt-ridepick'), false, 'walk / ride for the buddy');
+    await pg.click('#dt-ridepick button[data-ride="1"]'); await pg.waitForFunction(() => /ขึ้นขี่แล้ว/.test(document.getElementById('dt-petmsg').textContent), null, { timeout: 10000 });
+    await pg.click('#dt-petclose'); await pg.click('#dt-dexclose');
+    const rideState = () => pg.evaluate(() => { const b = window.__dt3d.buddy(), w = window.__dt3d.world; return b && { ride: b.ride, hide: !!w.get('me').hide, onHips: !!b.rider && b.rider.parent === b.obj.userData.parts.hips, aura: b.obj.userData.auraLv, sit: b.rider && b.rider.userData.ride }; });
+    await pg.waitForFunction(() => window.__dt3d.buddy() && window.__dt3d.buddy().ride, null, { timeout: 10000 });
+    let st = await rideState(); eq(JSON.stringify(st), JSON.stringify({ ride: true, hide: true, onHips: true, aura: 2, sit: 1 }), 'riding');
+    eq((await (await get('/v1/me', tok)).json()).avatar.ride, '1', 'saved on the server');
+    for (const z of [17, 19.5, 21.5]) { await pg.evaluate((z) => window.__dtMap.jumpTo({ zoom: z, pitch: z > 21 ? 68 : 55 }), z); await sleep(900); await pg.screenshot({ path: `${OUT}/p17-ride-z${z}.png` }); }
+    await pg.reload(); await pg.waitForFunction(() => window.__dt3d && window.__dt3d.buddy() && window.__dt3d.buddy().ride, null, { timeout: 30000 });
+    eq((await rideState()).hide, true, 'still riding after a reload');
+    await openPet(); await pg.click('#dt-ridepick button[data-ride="0"]'); await pg.click('#dt-petclose'); await pg.click('#dt-dexclose');
+    await pg.waitForFunction(() => window.__dt3d.buddy() && !window.__dt3d.buddy().ride, null, { timeout: 10000 });
+    st = await rideState(); eq(st.hide, false, 'my character back on the ground'); eq(st.aura, 2);
+    eq((await (await get('/v1/me', tok)).json()).avatar.ride, null);
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-103 UI medals: 10 of a species in the log → 🥉 รับเหรียญ in the log → claimed (🥉 shown, button gone)', async () => {

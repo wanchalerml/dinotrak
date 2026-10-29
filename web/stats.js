@@ -61,7 +61,7 @@
       inp.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; fetch(API + '/v1/admin/adspend', { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify({ source: x.source, baht: +inp.value || 0 }) }).then(function (r) { if (!r.ok) throw 0; inp.style.outline = '2px solid #7dffc4'; per(+inp.value || 0); }).catch(function () { inp.style.outline = '2px solid #f66'; }); });
       td.appendChild(inp); tr.appendChild(td); cell(tr, ''); var pc = tr.lastChild;
       var per = function (v) { pc.textContent = v && x.consented ? '฿' + (v / x.consented).toFixed(2) : v ? 'ยังไม่มีคนเข้าระบบ' : '—'; }; per(sp); sbody.appendChild(tr); });
-    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสวนสัตว์', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
+    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่จับสัตว์', 3: 'หยุดที่เปิดสวนสัตว์', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
     var tb = $('st-tut').tBodies[0]; tb.textContent = '';
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';
@@ -162,7 +162,7 @@
       r.appendChild(document.createTextNode(' · เข้าสู่ระบบได้ ')); r.appendChild(el('b', '', n(p.s))); };
     cols.onmouseover = cols.onclick = function (e) { var c = e.target.closest && e.target.closest('.c'); if (c) show(+c.dataset.i); };
     $('st-sread').textContent = 'ชี้หรือแตะที่แท่งเพื่อดูตัวเลข';
-    // กรวย (#dino-first60): เปิดหน้า → เล่นตัวอย่าง → สงบตัวแรก → แตะ Google → เข้าสู่ระบบ → ยินยอม → จบการสอน · แยกมือถือ/คอม (จากแถวตามเครื่อง)
+    // กรวย (#dino-first60): เปิดหน้า → เล่นตัวอย่าง → จับตัวแรก → แตะ Google → เข้าสู่ระบบ → ยินยอม → จบการสอน · แยกมือถือ/คอม (จากแถวตามเครื่อง)
     funnelJ = j; funnel();
     var src = (j.sources || []).slice().sort(function (a, b) { return b.visitors - a.visitors; });
     hbars('st-ssrc', src.map(function (x) { return [SRC[x.source] || x.source, x.visitors, '· เข้าระบบ ' + n(x.signed_in)]; }), Math.max.apply(null, [1].concat(src.map(function (x) { return x.visitors; }))));
@@ -176,7 +176,7 @@
     var j = funnelJ; if (!j) return;
     var rows = (j.devices || []).filter(function (x) { return !funnelK || x.device === funnelK; }), sum = function (k) { return rows.reduce(function (a, x) { return a + (+x[k] || 0); }, 0); };
     var V = sum('visitors'), sh = function (x) { return V ? '(' + pct(x / V, 0) + ')' : ''; };
-    hbars('st-sfun', [['เปิดหน้า', V, ''], ['▶ เล่นตัวอย่าง', sum('demo'), sh(sum('demo')), 'กด "เล่นเลย" หรือแตะไดโนเสาร์บนแผนที่ (นับตั้งแต่ 27 ต.ค.)'], ['สงบตัวแรก (ตัวอย่าง)', sum('demowin'), sh(sum('demowin'))],
+    hbars('st-sfun', [['เปิดหน้า', V, ''], ['▶ เล่นตัวอย่าง', sum('demo'), sh(sum('demo')), 'กด "เล่นเลย" หรือแตะไดโนเสาร์บนแผนที่ (นับตั้งแต่ 27 ต.ค.)'], ['จับตัวแรก (ตัวอย่าง)', sum('demowin'), sh(sum('demowin'))],
       ['แตะปุ่ม Google', sum('tapped'), sh(sum('tapped')), 'นับตั้งแต่ 26 ต.ค. ~23:00'], ['เข้าสู่ระบบได้', sum('signed_in'), sh(sum('signed_in'))], ['ยินยอม (เริ่มเล่น)', sum('agreed'), sh(sum('agreed'))], ['จบการสอนเล่น', sum('tutorial'), sh(sum('tutorial'))]], V);
     [].forEach.call($('st-sfundev').children, function (b) { b.classList.toggle('on', b.dataset.k === funnelK); });
   }
@@ -184,7 +184,7 @@
   $('st-schips').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; $('st-vdays').value = b.dataset.d; loadVisitors(); });
   $('st-vdays').addEventListener('change', loadVisitors); $('st-vhours').addEventListener('change', loadVisitors);
   // งบโฆษณา 26–28 ต.ค.: แข่งชวนเพื่อน (DT-150…152)
-  var WHY = { not_new: 'ไม่ใช่ผู้เล่นใหม่', no_first_dino: 'ยังไม่สงบตัวแรก', team: 'บัญชีทีม', banned: 'ถูกตัดสิทธิ์', same_phone_as_inviter: 'เครื่องเดียวกับคนชวน' };
+  var WHY = { not_new: 'ไม่ใช่ผู้เล่นใหม่', no_first_dino: 'ยังไม่จับตัวแรก', team: 'บัญชีทีม', banned: 'ถูกตัดสิทธิ์', same_phone_as_inviter: 'เครื่องเดียวกับคนชวน' };
   function why(w) { var m = /^phone_used_by_(\d+)$/.exec(w); return m ? 'เครื่องนี้ใช้ ' + m[1] + ' บัญชี (นับครั้งเดียว)' : WHY[w] || w; }
   function cadmin(body) { return fetch(API + '/v1/admin/contest', body ? { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + TOK } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; }); }); }
   function local(iso) { var d = new Date(Date.parse(iso) + 7 * 3600e3); return d.toISOString().slice(0, 16); }
