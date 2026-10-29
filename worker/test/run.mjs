@@ -1830,6 +1830,19 @@ else {
     }
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-175 UI 3D keeps going (Kelvin 30 Oct screenshot "ตัวละครหาย" — the button said 3D ปิด): unpkg down → three.js from jsdelivr, my character shows · both down → "กำลังลองใหม่" said, not switched off silently', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-3dcdn'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    let jsd = 0;
+    await ctx.route('https://unpkg.com/three@0.149.0/build/three.min.js', (r) => r.abort());
+    await ctx.route('https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js', (r) => { jsd++; r.fulfill({ body: THREEJS, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    await pg.reload();
+    await pg.waitForFunction(() => window.__dt3d && window.__dt3d.walker() && window.__dt3d.walker().state().cur, null, { timeout: 30000 });
+    eq(jsd, 1, 'loaded from the second source'); eq(await pg.textContent('#dt-3d'), '🧊 3D');
+    await ctx.route('https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js', (r) => r.abort());
+    await pg.reload(); await pg.waitForFunction(() => /กำลังลองโหลดใหม่/.test(document.getElementById('dt-3d').textContent), null, { timeout: 30000 });
+    eq(/กำลังลองใหม่/.test(await pg.textContent('#dt-msg')), true, 'says so');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {
     const r = await riftNear();
     const { pg, ctx, errors } = await page(sessionOf('user-ui-calm'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });

@@ -1969,15 +1969,24 @@
       document.body.classList.add('dt-3dart');
     }).catch(function () {});
   }
+  // Kelvin 30 ต.ค. (ภาพหน้าจอ "ตัวละครหาย" — ปุ่มขึ้น 3D ปิด): เดิมโหลด three.js ไม่ได้ หรือโค้ดตัวละคร/คู่หูพังจุดเดียว = ปิด 3D ทั้งรอบโดยไม่บอก
+  // → โหลดไม่ได้: บอกแล้วลองใหม่ 3 ครั้ง (15/45/120 วิ) ค่อยปิด · โค้ดส่วนไหนพัง = ส่งรายงาน แล้วทำส่วนที่เหลือต่อ (ตัวละครยังขึ้น)
+  var w3Try = 0;
+  function w3Safe(name, fn) { try { fn(); } catch (e) { report('3d ' + name + ': ' + (e && e.message || e), name); } }
   function w3Start() {
     if (!w3.on || !map || w3.world || !window.DinoWorld) return;
     DinoWorld.three().then(function () {
       if (!w3.on || w3.world || !map) return;
+      w3Try = 0; set3dBtn();
       w3.world = DinoWorld.layer(map, { paused: function () { return !!document.querySelector('dialog[open]'); } }); // หน้าต่างเปิด = หยุดวาด 3 มิติบนแผนที่
       if (gps.last) w3.world.player(gps.last);
-      w3Avatar(); drawRifts(rf.list.filter(function (r) { return left(r) > 0 || keyOf(r) === rf.sel; })); w3Zoom();
+      w3Safe('avatar', w3Avatar); w3Safe('rifts', function () { drawRifts(rf.list.filter(function (r) { return left(r) > 0 || keyOf(r) === rf.sel; })); }); w3Safe('zoom', w3Zoom);
       if (TEST) window.__dt3d = { world: w3.world, dinos: w3.dinos, walker: function () { return w3.walker; }, buddy: function () { return w3.buddy; } };
-    }).catch(function () { w3.on = false; set3dBtn(); });
+    }, function () {
+      if (!w3.on) return;
+      if (w3Try < 3) { var wait = [15, 45, 120][w3Try++]; $('dt-3d').textContent = '🧊 3D กำลังลองโหลดใหม่…'; msg('โหลดภาพ 3 มิติไม่ได้ (สัญญาณอ่อน?) กำลังลองใหม่ ตัวละครจะกลับมาเอง'); setTimeout(w3Start, wait * 1000); return; }
+      w3.on = false; set3dBtn(); msg('โหลดภาพ 3 มิติไม่ได้ ปิด 3D ไว้ก่อน กด 🧊 3D ในเมนูเพื่อลองใหม่'); report('3d three.js load failed', 'three');
+    });
   }
   function w3Stop() {
     if (w3.world) w3.world.drop(); w3.world = null; w3.walker = null; w3.buddy = null; w3.dinos = {};
@@ -2080,7 +2089,12 @@
     var ride = rideOn(), cfg = w3.walker.state().cfg;
     if (w3.buddy && w3.buddy.id === id && w3.buddy.ride === ride && (!ride || w3.buddy.rcfg === JSON.stringify(cfg))) return;
     if (w3.buddy) w3.buddy.drop();
-    w3.buddy = buddyEnt('buddy', id, function () { return w3.walker; }, 'me', { ride: ride, cfg: cfg, seed: w3.id });
+    try { w3.buddy = buddyEnt('buddy', id, function () { return w3.walker; }, 'me', { ride: ride, cfg: cfg, seed: w3.id }); }
+    catch (e) { // ขี่ไม่ได้ (เช่นหาจุดนั่งไม่เจอ) = เดินข้างแทน ตัวเรายังอยู่
+      report('3d buddy ' + id + (ride ? ' ride' : '') + ': ' + (e && e.message || e), 'buddy'); w3.world.remove('buddy'); var me0 = w3.world.get('me'); if (me0) me0.hide = false;
+      if (!ride) { w3.buddy = null; return; }
+      try { w3.buddy = buddyEnt('buddy', id, function () { return w3.walker; }, 'me', { ride: false, cfg: cfg, seed: w3.id }); w3.buddy.ride = true; } catch (e2) { w3.buddy = null; return; } // ride = true กันสร้างซ้ำทุกครั้ง
+    }
     Dino3D.aura(w3.buddy.obj, bondLv(id));
   }
   // ไดโนเสาร์ที่รอยแยก (ไม่รวมรอยเท้า/ฟอสซิล) · ใกล้สุด 8 ตัว

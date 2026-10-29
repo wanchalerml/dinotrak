@@ -8,15 +8,21 @@
            px(z) + size (ขนาดบนจอตามซูม → ent.k), tick(dt, t, ent, player) } */
 window.DinoWorld = (function () {
   'use strict';
-  var SRC = ['https://unpkg.com/three@0.149.0/build/three.min.js', 'sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R'];
+  // ไฟล์เดียวกัน (SRI เดียวกัน) 2 แหล่ง: unpkg หลุด/ช้า → jsdelivr (Kelvin 30 ต.ค. ภาพหน้าจอ "ตัวละครหาย" = 3D ปิดไปเอง)
+  var SRCS = ['https://unpkg.com/three@0.149.0/build/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js'], SRI = 'sha384-RRHfJ6w1mTlKUBMYT/hvnRiOzEB/vyRV3DrQOseb6oYfvaZSfdd0byS4bHps0k2R';
   var loading = null;
   function three() {
     if (window.THREE) return Promise.resolve(window.THREE);
     if (loading) return loading;
     loading = new Promise(function (ok, no) {
-      var s = document.createElement('script'); s.src = SRC[0]; s.integrity = SRC[1]; s.crossOrigin = 'anonymous';
-      s.onload = function () { window.THREE ? ok(window.THREE) : no(new Error('three')); }; s.onerror = function () { loading = null; no(new Error('three')); };
-      document.head.appendChild(s);
+      (function next(i) {
+        if (i >= SRCS.length) { loading = null; return no(new Error('three')); }
+        var s = document.createElement('script'), t = setTimeout(function () { s.onload = s.onerror = null; s.remove(); next(i + 1); }, 20000); // ค้างเกิน 20 วิ = ลองแหล่งถัดไป
+        s.src = SRCS[i]; s.integrity = SRI; s.crossOrigin = 'anonymous';
+        s.onload = function () { clearTimeout(t); if (window.THREE) ok(window.THREE); else next(i + 1); };
+        s.onerror = function () { clearTimeout(t); s.remove(); next(i + 1); };
+        document.head.appendChild(s);
+      })(0);
     });
     return loading;
   }
