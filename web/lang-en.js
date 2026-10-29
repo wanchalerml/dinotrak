@@ -4,6 +4,7 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "ยังหาพื้นจริงไม่เจอ · วงสีส้มคือพื้นโดยประมาณ แตะวางได้เลย (ส่องพื้นที่มีลาย/สว่าง วงจะเป็นสีฟ้า)": "No real floor found yet · the orange ring is a guessed floor, tap to place (point at a bright, patterned floor and the ring turns blue)",
  "อากาศจริงจาก MET Norway · กลางวัน/กลางคืนจากตำแหน่งดวงอาทิตย์ที่นี่": "Real weather from MET Norway · day/night from the sun's position here",
  "ฟ้าตอนนี้ที่ตำแหน่งของคุณ": "The sky where you are now",
  "☀️ กลางวันที่นี่": "☀️ Daytime here",

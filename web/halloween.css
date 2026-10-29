@@ -380,6 +380,7 @@
 :where(html.hw) .dt-dinoday.live { box-shadow: 0 0 16px rgba(196,140,255,.5); }
 :where(html.hw) .dt-arfloor { border-radius: 99px; border: 3px solid #24143a; background: #7dff9a; color: #24143a; box-shadow: 0 4px 0 #24143a, 0 6px 16px rgba(0,0,0,.4); }
 :where(html.hw) .dt-arxr { color: #fff; }
+:where(html.hw) .dt-arxr .dt-arhint { border-radius: 12px; background: rgba(29,10,40,.6); }
 :where(html.hw) .dt-dev { border-radius: 14px; background: rgba(40, 14, 48, .94); border: 2.5px dashed #ffb03a; color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
 :where(html.hw) body.dt-devon .dt-hud, :where(html.hw) body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 :where(html.hw) .dt-arcap .dt-chipbtn { background: rgba(29,10,40,.7); }

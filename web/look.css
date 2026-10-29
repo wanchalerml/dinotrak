@@ -539,6 +539,9 @@ img.dt-art.hop { animation: dt-hop .9s cubic-bezier(.3,.7,.4,1) infinite; }
 .dt-arxr { position: fixed; inset: 0; z-index: 60; color: #fff; pointer-events: none; }
 .dt-arxr[hidden] { display: none; }
 .dt-arxr button { pointer-events: auto; }
+/* 29 ต.ค. (ภาพหน้าจอ Kelvin): ใน WebXR แถบสถานะของ Android ทับคำแนะนำ (safe-area = 0) → เว้นบนเพิ่ม + พื้นหลังอ่านง่าย */
+.dt-arxr .dt-artop { padding-top: max(40px, env(safe-area-inset-top)); }
+.dt-arxr .dt-arhint { padding: 6px 10px; border-radius: 12px; background: rgba(10,14,40,.6); line-height: 1.4; }
 .dt-arxrshoot { position: absolute; left: 0; right: 0; bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 34px; padding-left: 64px; }
 .dt-arxr .dt-arresult { pointer-events: auto; }
 .dt-arxrbar { position: absolute; left: 0; right: 0; bottom: calc(34px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 12px; }

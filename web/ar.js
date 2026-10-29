@@ -445,11 +445,21 @@ window.DinoAR = (function () {
     var sc = new T.Scene(); if (window.Dino3D) Dino3D.lights(sc); else sc.add(new T.HemisphereLight('#ffffff', '#7a8f6a', 1));
     var ret = new T.Mesh(new T.RingGeometry(0.2, 0.28, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x35f2ff, transparent: true, opacity: 0.9 }));
     ret.matrixAutoUpdate = false; ret.visible = false; sc.add(ret);
-    xr = { s: s, sc: sc, cam: new T.PerspectiveCamera(70, 1, 0.05, 500), ret: ret, hit: null, picks: picks, i: 0, real: true, placed: [], found: false, last: performance.now() };
+    xr = { s: s, sc: sc, cam: new T.PerspectiveCamera(70, 1, 0.05, 500), ret: ret, hit: null, hit2: null, picks: picks, i: 0, real: true, placed: [], found: false, last: performance.now(), t0: performance.now(), seen: 0, est: false, floorY: null, eye: null };
     capUi(); $('dt-arxr').hidden = false; $('dt-arxrres').hidden = true; $('dt-arxrrec').hidden = !canRecord(); $('dt-arxrsize').setAttribute('aria-pressed', 'true'); xrPickBtn(); xrHint();
     R.xr.enabled = true; R.xr.setReferenceSpaceType('local');
     Promise.resolve(R.xr.setSession(s)).catch(function () {});
-    s.requestReferenceSpace('viewer').then(function (vs) { return s.requestHitTestSource({ space: vs }); }).then(function (src) { if (xr) xr.hit = src; })
+    // Kelvin 29 ต.ค. (มือถือจริงในร้าน: "ตำแหน่งวางพื้นไม่ขึ้น บางทีขึ้นยาก"): เดิมหาเฉพาะ "ระนาบ" ตามแนวกลางจอตรงไปข้างหน้า
+    // → ถือมือถือตั้งตรงแทบไม่เจอ · ตอนนี้: ระนาบ + จุดพื้นผิว (เจอเร็วกว่า) · 2 แนว: กลางจอ และเอียงลง 30° · วงค้างไว้ 1.2 วิเมื่อหลุดชั่วครู่
+    // · หาไม่เจอเกิน 3 วิ = ประมาณพื้นให้ (สูงจากพื้น ~1.35 ม. หรือความสูงที่เคยเจอ) วงสีส้ม แตะวางได้เลย
+    var hs = function (vs, ray) {
+      var o = { space: vs, entityTypes: ['plane', 'point'] }; if (ray) o.offsetRay = ray;
+      return s.requestHitTestSource(o).catch(function () { var p = { space: vs }; if (ray) p.offsetRay = ray; return s.requestHitTestSource(p); });
+    };
+    s.requestReferenceSpace('viewer').then(function (vs) {
+      var down = null; try { down = new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -0.5, z: -0.866, w: 0 }); } catch (e) {}
+      return Promise.all([hs(vs, null), down ? hs(vs, down).catch(function () { return null; }) : null]);
+    }).then(function (a) { if (xr) { xr.hit = a[0]; xr.hit2 = a[1]; } })
       .catch(function () { if (xr) xrHint('เครื่องนี้หาพื้นไม่ได้ ลองที่สว่างขึ้น'); });
     s.addEventListener('select', xrPlace);
     s.addEventListener('end', xrEnd);
@@ -457,13 +467,32 @@ window.DinoAR = (function () {
     if (window.__dtAR) window.__dtAR.xr++;
   }
   var XP = null, XQ = null, XS = null, XC = null;
+  var EYE = 1.35; // มือถือสูงจากพื้นโดยประมาณ (ม.) เมื่อยังไม่เคยเจอพื้นจริง
+  function xrFloor(frame, now) {
+    var ref = R.xr.getReferenceSpace(); if (!ref) return;
+    var pose = null, src = [xr.hit, xr.hit2], ret = xr.ret, vp = frame.getViewerPose(ref), vy = vp ? vp.transform.position.y : null;
+    // พื้น = ผิวหันขึ้น หรือจุดที่ต่ำกว่ามือถือชัดเจน (จุดพื้นผิวบางเครื่องไม่บอกทิศ) · ไม่เอาผนัง/เพดาน
+    for (var i = 0; i < 2 && !pose; i++) if (src[i]) { var res = frame.getHitTestResults(src[i]); for (var j = 0; j < res.length && !pose; j++) { var p = res[j].getPose(ref); if (p && (p.transform.matrix[5] > 0.7 || (vy != null && vy - p.transform.position.y > 0.4))) pose = p; } }
+    if (pose) {
+      var hp = pose.transform.position; ret.matrix.makeTranslation(hp.x, hp.y, hp.z); ret.visible = true; ret.material.color.set(0x35f2ff); ret.material.opacity = 0.9; // วงนอนราบเสมอ
+      xr.est = false; xr.seen = now; if (vp) xr.floorY = pose.transform.position.y; xr.eye = vp ? vp.transform.position.y - pose.transform.position.y : xr.eye;
+      if (!xr.found) { xr.found = true; xrHint(); vib(30); }
+      return;
+    }
+    if (xr.seen && now - xr.seen < 1200) return; // หลุดชั่วครู่: วงเดิมค้างไว้ แตะวางได้
+    if (!vp || now - xr.t0 < 3000) { ret.visible = false; return; }
+    // ประมาณพื้น: ระดับพื้นที่เคยเจอ หรือต่ำกว่ามือถือ ~1.35 ม. · ตามแนวสายตา ถ้ามองแทบขนานพื้น = วางข้างหน้า 2 ม.
+    XQ = XQ || new T.Quaternion(); XP = XP || new T.Vector3(); XC = XC || new T.Vector3(); XS = XS || new T.Vector3();
+    var o = vp.transform.orientation, q = vp.transform.position; XQ.set(o.x, o.y, o.z, o.w); XC.set(0, 0, -1).applyQuaternion(XQ);
+    var fy = xr.floorY != null ? xr.floorY : q.y - (xr.eye || EYE), dist = XC.y < -0.18 ? Math.min(6, (fy - q.y) / XC.y) : 2;
+    var flat = Math.hypot(XC.x, XC.z) || 1; XP.set(q.x + XC.x / flat * (XC.y < -0.18 ? dist * flat : dist), fy, q.z + XC.z / flat * (XC.y < -0.18 ? dist * flat : dist));
+    ret.matrix.makeTranslation(XP.x, XP.y, XP.z); ret.visible = true; ret.material.color.set(0xffa04a); ret.material.opacity = 0.75 + Math.sin(now / 250) * 0.15;
+    if (!xr.est) { xr.est = true; xrHint('ยังหาพื้นจริงไม่เจอ · วงสีส้มคือพื้นโดยประมาณ แตะวางได้เลย (ส่องพื้นที่มีลาย/สว่าง วงจะเป็นสีฟ้า)'); }
+  }
   function xrFrame(time, frame) {
     if (!xr) return;
     var now = performance.now(), dt = Math.min(0.1, (now - xr.last) / 1000), t = now / 1000; xr.last = now;
-    if (frame && xr.hit) {
-      var ref = R.xr.getReferenceSpace(), res = frame.getHitTestResults(xr.hit), pose = res.length && res[0].getPose(ref);
-      if (pose) { xr.ret.visible = true; xr.ret.matrix.fromArray(pose.transform.matrix); if (!xr.found) { xr.found = true; xrHint(); vib(30); } } else xr.ret.visible = false;
-    }
+    if (frame) xrFloor(frame, now);
     xr.placed.forEach(function (p) {
       if (window.Dino3D) Dino3D.animate(p.obj, dt, t, p.rage > 0 ? p.len * 0.6 : 0);
       if (p.rage > 0) { p.rage -= dt; if (p.rage <= 0 && window.Dino3D) Dino3D.setMood(p.obj, p.mood); }
@@ -621,7 +650,13 @@ window.DinoAR = (function () {
   var api = { supported: supported, canRecord: canRecord, open: open, close: close, isOpen: function () { return !!st; } };
   // เทสต์อ่าน/หมุนมอง (หน้าเทสต์มี ?api= เท่านั้น)
   if (/[?&]api=/.test(location.search)) window.__dtAR = {
-    opened: 0, shots: 0, cap: function () { return { frame: CAP.frame, ratio: CAP.ratio }; }, xr: 0, xrReq: null, xrErr: null, xrOn: function () { return !!xr; }, xrPlaceAt: function (x, z) { if (!xr) return false; xr.ret.matrix.makeTranslation(x, -1.4, z); xr.ret.visible = true; xrPlace(); return xr.placed.length; }, xrGrabTest: function () { // ภาพกล้องปลอม (สีเขียว 64×128) แทน getCameraImage → ทางวาด/อ่าน/กลับหัว/ป้าย/บันทึก ทำงานจริง
+    opened: 0, shots: 0, cap: function () { return { frame: CAP.frame, ratio: CAP.ratio }; }, xr: 0, xrReq: null, xrErr: null, xrOn: function () { return !!xr; }, xrFloorTest: function (hitY, ms) { // เทสต์: เฟรมปลอม · hitY = มีพื้นจริงที่ความสูงนั้น (null = ไม่เจอ) · ms = เวลาหลังเริ่ม
+      if (!xr) return null; var now = xr.t0 + ms, q = { x: 0, y: 0, z: 0 }, rot = { x: -0.3827, y: 0, z: 0, w: 0.9239 }; // มือถือก้มลง 45°
+      var vp = { transform: { position: q, orientation: rot } }, res = hitY == null ? [] : [{ getPose: function () { return { transform: { position: { x: 0, y: hitY, z: -1.2 }, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, hitY, -1.2, 1] } }; } }];
+      var fr = { getViewerPose: function () { return vp; }, getHitTestResults: function () { return res; } }, gr = R.xr.getReferenceSpace; R.xr.getReferenceSpace = function () { return {}; };
+      if (!xr.hit) xr.hit = {}; try { xrFloor(fr, now); } finally { R.xr.getReferenceSpace = gr; }
+      var e = xr.ret.matrix.elements; return { vis: xr.ret.visible, est: xr.est, color: xr.ret.material.color.getHexString(), x: +e[12].toFixed(2), y: +e[13].toFixed(2), z: +e[14].toFixed(2), hint: $('dt-arxrhint').textContent }; },
+    xrPlaceAt: function (x, z) { if (!xr) return false; xr.ret.matrix.makeTranslation(x, -1.4, z); xr.ret.visible = true; xrPlace(); return xr.placed.length; }, xrGrabTest: function () { // ภาพกล้องปลอม (สีเขียว 64×128) แทน getCameraImage → ทางวาด/อ่าน/กลับหัว/ป้าย/บันทึก ทำงานจริง
       if (!xr) return null; var gl = R.getContext(), t = gl.createTexture(), px = new Uint8Array(64 * 128 * 4);
       for (var i = 0; i < px.length; i += 4) { px[i] = 20; px[i + 1] = 200; px[i + 2] = 60; px[i + 3] = 255; }
       gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);

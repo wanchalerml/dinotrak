@@ -2486,6 +2486,13 @@ else {
     await x.pg.waitForFunction(() => window.__dtAR.xrOn(), null, { timeout: 10000 });
     eq(await x.pg.evaluate(() => [document.getElementById('dt-ar').open, !!document.getElementById('dt-arvideo').srcObject]).then(JSON.stringify), '[false,false]', 'compass AR and its camera closed (WebXR has the camera)');
     eq(await x.pg.isVisible('#dt-arxr'), true, 'overlay with the buttons'); eq(/วงกลม/.test(await x.pg.textContent('#dt-arxrhint')), true, 'hint "' + await x.pg.textContent('#dt-arxrhint') + '" ' + x.errors.join(' | '));
+    // Kelvin 29 Oct (real phone in a shop: "ตำแหน่งวางพื้นไม่ขึ้น บางทีขึ้นยาก"): floor found = blue ring there · lost for a moment = kept 1.2 s · nothing for 3 s = a guessed floor (orange) you can tap · learned height used next time
+    eq(await x.pg.evaluate(() => window.__dtAR.xr) >= 1, true);
+    const f1 = await x.pg.evaluate(() => window.__dtAR.xrFloorTest(null, 1000)); eq(f1.vis, false, 'nothing yet ' + JSON.stringify(f1));
+    const f2 = await x.pg.evaluate(() => window.__dtAR.xrFloorTest(null, 3500)); eq(f2.vis && f2.est && f2.color === 'ffa04a', true, 'guessed floor ' + JSON.stringify(f2)); eq(f2.y, -1.35, 'about 1.35 m below the phone'); eq(f2.z < -1 && f2.z > -1.5, true, 'ahead where the phone looks (45° down) ' + f2.z); eq(/โดยประมาณ/.test(f2.hint), true, f2.hint);
+    const f3 = await x.pg.evaluate(() => window.__dtAR.xrFloorTest(-1.1, 3600)); eq(f3.vis && !f3.est && f3.color === '35f2ff' && f3.y === -1.1, true, 'the real floor ' + JSON.stringify(f3));
+    const f4 = await x.pg.evaluate(() => window.__dtAR.xrFloorTest(null, 4200)); eq(f4.vis && f4.color === '35f2ff', true, 'kept a moment ' + JSON.stringify(f4));
+    const f5 = await x.pg.evaluate(() => window.__dtAR.xrFloorTest(null, 6000)); eq(f5.est && f5.y === -1.1, true, 'guess uses the floor it found ' + JSON.stringify(f5));
     eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(0.5, -2)), 1); eq(await x.pg.evaluate(() => window.__dtAR.xrPlaceAt(-1, -3)), 2);
     const pl = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl[0].y, -1.4, 'stands on the found ground ' + JSON.stringify(pl)); eq(pl[0].s, 1, 'life size');
     await x.pg.click('#dt-arxrsize'); const pl2 = await x.pg.evaluate(() => window.__dtAR.xrPlaced()); eq(pl2.every((q) => q.s <= 1 && q.s * q.len <= 1.61), true, 'room size ' + JSON.stringify(pl2));
