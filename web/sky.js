@@ -2,7 +2,7 @@
    · กลางวัน/กลางคืน = มุมดวงอาทิตย์จริงที่ตำแหน่งผู้เล่น (คำนวณในเครื่อง ไม่ส่งตำแหน่งไปไหน) · กลางคืนแผนที่มืดลง · เช้าตรู่ชมพู · ใกล้ค่ำส้ม
    · อากาศ = อากาศจริงที่เซิร์ฟเวอร์ส่งมากับ /v1/rifts (MET Norway, ช่องละ ~50 กม. ต่อชั่วโมง) · ฝน = เม็ดฝนตกบนแผนที่ · เมฆมาก = ฟ้าหม่น · แดด = แสงจ้ามุมจอ
    · สีทาทับเฉพาะภาพแผนที่ + ตัว 3 มิติ (ชั้นอยู่ใต้หมุดและปุ่ม) · ฝนอยู่เหนือหมุด ใต้แผงและปุ่ม · ประหยัดแบต/ลดการเคลื่อนไหว = ฝนไม่ขยับ
-   window.DinoSky = { attach(map), set({ lat, lng, wx }), sunAlt(lat, lng, ms), phase(lat, lng, ms), state() } */
+   window.DinoSky = { attach(map), set({ lat, lng, wx }), glowAt(() => [{ x, y, r, c }]), sunAlt(lat, lng, ms), phase(lat, lng, ms), state() } */
 window.DinoSky = (function () {
   'use strict';
   var R = Math.PI / 180, J2000 = 946728000000;
@@ -39,10 +39,24 @@ window.DinoSky = (function () {
     if (w) { t.hidden = false; $('dt-skywxk').textContent = WX[w]; $('dt-skytemp').textContent = st.wx.temp != null ? ' ' + Math.round(st.wx.temp) + '°C' : ''; } else t.hidden = true; // อุณหภูมิแยกช่อง: ข้อความแปลต้องตรงทั้งก้อน
     var n = $('dt-skynote'); if (n) n.textContent = st.wx && st.wx.note ? st.wx.note : '';
   }
+  // Kelvin 29 ต.ค. (ภาพหน้าจอตอนกลางคืน "โหมดกลางคืนให้ไดโนเสาร์เรืองแสง"): กลางคืน/ใกล้ค่ำ ชั้นสีมืดเว้นวงรอบตัวไดโนเสาร์ (mask)
+  // → ตัวสว่างกว่าแผนที่รอบข้าง + แสงเรืองสีตามความหายาก (ชั้น .dt-glow ผสมแบบ screen) เต้นช้า ๆ · ตำแหน่งจาก glowAt(fn) ของ dino.js
+  var spotsFn = null, glowT = 0;
+  function glow() {
+    var sky = st.map && st.map.getCanvasContainer().querySelector('.dt-sky'), gl = sky && sky.nextSibling;
+    if (!sky || !gl || !gl.classList.contains('dt-glow')) return;
+    var dark = st.ph === 'night' || st.ph === 'dusk', s = dark && spotsFn ? spotsFn() : [];
+    if (!s.length) { if (sky.style.maskImage || sky.style.webkitMaskImage) { sky.style.maskImage = sky.style.webkitMaskImage = ''; gl.style.background = ''; } return; }
+    var holes = s.map(function (p) { return 'radial-gradient(circle ' + Math.round(p.r) + 'px at ' + Math.round(p.x) + 'px ' + Math.round(p.y) + 'px, transparent 45%, #000 100%)'; }).join(', ');
+    sky.style.webkitMaskImage = sky.style.maskImage = holes; sky.style.webkitMaskComposite = 'source-in'; sky.style.maskComposite = 'intersect';
+    gl.style.background = s.map(function (p) { return 'radial-gradient(circle ' + Math.round(p.r * 1.15) + 'px at ' + Math.round(p.x) + 'px ' + Math.round(p.y) + 'px, ' + p.c + ', transparent 70%)'; }).join(', ');
+  }
+  function glowAt(fn) { spotsFn = fn; glow(); }
   function attach(map) {
     st.map = map;
     var cc = map.getCanvasContainer && map.getCanvasContainer(), cv = map.getCanvas && map.getCanvas();
-    if (cc && cv && !cc.querySelector('.dt-sky')) cc.insertBefore(el('div', 'dt-sky'), cv.nextSibling); // ใต้หมุด: ทาสีเฉพาะแผนที่ + 3 มิติ
+    if (cc && cv && !cc.querySelector('.dt-sky')) { var sk = el('div', 'dt-sky'); cc.insertBefore(sk, cv.nextSibling); cc.insertBefore(el('div', 'dt-glow'), sk.nextSibling); } // ใต้หมุด: ทาสีเฉพาะแผนที่ + 3 มิติ
+    map.on('render', function () { var n = performance.now(); if (n - glowT > 90) { glowT = n; glow(); } }); // ตามตัวที่เดินเตร่ ~10 ครั้ง/วิ
     var box = $('dt-map'); if (box && !box.querySelector('.dt-rain')) box.appendChild(el('div', 'dt-rain'));
     apply();
   }
@@ -53,5 +67,5 @@ window.DinoSky = (function () {
     if (!timer) timer = setInterval(apply, 60000); // พระอาทิตย์ขึ้น/ตกระหว่างเล่น
   }
   document.addEventListener('click', function (e) { var h = e.target && e.target.closest && e.target.closest('#dt-skyhud'); if (h) h.classList.toggle('open'); });
-  return { attach: attach, set: set, sunAlt: sunAlt, phase: phase, state: function () { return { ph: st.ph, wx: st.wx && st.wx.kind, lat: st.lat, lng: st.lng }; } };
+  return { attach: attach, set: set, glowAt: glowAt, sunAlt: sunAlt, phase: phase, state: function () { return { ph: st.ph, wx: st.wx && st.wx.kind, lat: st.lat, lng: st.lng }; } };
 })();

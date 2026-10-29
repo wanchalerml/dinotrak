@@ -461,7 +461,7 @@
     (window.maplibregl ? Promise.resolve() : addFile(LIB.js)).then(function () { return tryStyle(0); }).then(function (r) {
       if (!r) { stat('dt-mapstate', 'โหลดไม่ได้', 'err'); $('dt-mapmsg').textContent = 'โหลดแผนที่ไม่ได้ ลองใหม่เมื่อมีสัญญาณอินเทอร์เน็ต'; $('dt-mapmsg').hidden = false; return; }
       map = r.map; window.__dtMap = map; saverMap(); mapTapHides(map);
-      if (window.DinoSky) { DinoSky.attach(map); var sp = gps.last || gps.server || HOME; DinoSky.set({ lat: sp.lat, lng: sp.lng }); } // ฟ้าจริง (sky.js): กลางวัน/กลางคืนที่นี่ + อากาศ
+      if (window.DinoSky) { DinoSky.attach(map); var sp = gps.last || gps.server || HOME; DinoSky.set({ lat: sp.lat, lng: sp.lng }); DinoSky.glowAt(nightGlow); } // ฟ้าจริง (sky.js): กลางวัน/กลางคืนที่นี่ + อากาศ + ไดโนเสาร์เรืองแสงตอนกลางคืน
       stat('dt-mapstate', 'พร้อม' + (r.which === 'rrevx' ? '' : r.which === 'openfreemap' ? ' (สำรอง OpenFreeMap)' : ' (สำรอง OSM)'), r.which === 'rrevx' ? 'ok' : 'warn');
       map.addSource('dt-acc', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'dt-acc', type: 'circle', source: 'dt-acc', paint: { 'circle-color': 'rgba(47,179,168,.18)', 'circle-stroke-color': 'rgba(47,179,168,.6)', 'circle-stroke-width': 1, 'circle-radius': 0 } });
@@ -1846,6 +1846,22 @@
   var z3d = function (len, lat) { return Math.log(78271.517 * Math.cos(lat * Math.PI / 180) * 28 / len) / Math.LN2; }; // ซูมที่ตัวยาว 28 พิกเซล
   // Kelvin 29 ต.ค. "ไดโนเสาร์ภาพนิ่งตอนซูม out ให้ใช้รูปไดโนเสาร์เคลื่อนไหวเหมือนตอนซูม in": ตัว 3 มิติขยับได้ตั้งแต่ซูม 15 (เดิมเห็นเฉพาะตอนตัวจริงยาว ≥ 28 px
   // ต่ำกว่านั้นเป็นภาพการ์ตูนนิ่ง) · ซูมออก = ขยายให้ยาวบนจอเท่าภาพเดิม (RIFT_PX) · ซูมเข้าจนตัวจริงใหญ่กว่านั้น = ขนาดจริงเหมือนเดิม
+  // กลางคืน: ตำแหน่งบนจอของไดโนเสาร์ 3 มิติทุกตัว (รวมที่เดินเตร่) → sky.js เว้นความมืดรอบตัว + แสงเรืองตามความหายาก
+  var GLOW = { common: 'rgba(120,255,240,.55)', uncommon: 'rgba(255,214,107,.6)', rare: 'rgba(214,150,255,.65)' };
+  function nightGlow() {
+    if (!map || !w3Ready() || !w3.world) return [];
+    var z = map.getZoom(), out = [], cv = map.getCanvas(), W = cv.clientWidth, H = cv.clientHeight;
+    if (z < RIFT_Z) return out;
+    var mpp = 78271.517 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, z);
+    Object.keys(w3.dinos).forEach(function (k) {
+      var e = w3.world.get('rift:' + k), r = byId(k); if (!e || !e.obj.visible || !r) return;
+      var lat = e.lat + (e.north || 0) / 111320, lng = e.lng + (e.east || 0) / (111320 * Math.cos(e.lat * Math.PI / 180)), p = map.project([lng, lat]);
+      var len = Math.max(RIFT_PX, (e.obj.userData.len || 3) * (e.k || 1) / mpp); // ความยาวตัวบนจอ (px)
+      if (p.x < -len || p.y < -len || p.x > W + len || p.y > H + len) return;
+      out.push({ x: p.x, y: p.y - len * 0.3, r: Math.max(34, len * 0.85), c: GLOW[r.rarity] || GLOW.common });
+    });
+    return out;
+  }
   var RIFT_Z = 15, RIFT_PX = 46, ringPx = function () { return RIFT_PX * 1.3; }; // วงรอยแยก 3 มิติใต้ตัว (รัศมี 1 ในโมเดล) ขยายตามแบบเดียวกัน
   function w3Ready() { return !!(w3.on && w3.world && window.Dino3D && window.THREE); }
   // ทุกอย่างเป็น 3 มิติ (Kelvin 24 ต.ค.): โหลด three.js แล้วภาพทุกชิ้นเปลี่ยนเป็นภาพเรนเดอร์ 3 มิติ (props3d.js) แม้ปิดชั้น 3 มิติบนแผนที่

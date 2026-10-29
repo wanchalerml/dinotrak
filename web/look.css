@@ -669,3 +669,8 @@ body.dt-iabaron .dt-calmfab { display: none; }
 .dt-skyhud.open small, .dt-skyhud.open #dt-skynote:not(:empty) { display: block; }
 .dt-skyhud #dt-skywx[hidden] { display: none; }
 .sky-night .dt-skyhud { border-color: #8a9cff; }
+.dt-glow { position: absolute; inset: 0; z-index: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0; transition: opacity 1.5s ease; }
+.sky-night .dt-glow, .sky-dusk .dt-glow { opacity: .9; animation: dt-glowpulse 2.6s ease-in-out infinite; }
+@keyframes dt-glowpulse { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+.dt-saver .dt-glow { animation: none; }
+@media (prefers-reduced-motion: reduce) { .dt-glow { animation: none !important; } }

@@ -1623,7 +1623,14 @@ else {
     eq(night.r.st.ph, 'night'); eq(night.r.ph, '🌙 กลางคืนที่นี่'); eq(night.r.st.wx, 'rain', 'the real weather of this hour'); eq(/ฝนตก/.test(night.r.wx) && /27°C/.test(night.r.wx), true, night.r.wx);
     await night.pg.waitForFunction(() => +getComputedStyle(document.querySelector('.dt-rain')).opacity === 1, null, { timeout: 5000 }); // rain falls on the map (fades in) eq(/sky-night/.test(night.r.cls) && /wx-rain/.test(night.r.cls), true, night.r.cls);
     await night.pg.click('#dt-skyhud'); eq(await night.pg.isVisible('.dt-skycred'), true, 'tap = credit + what it does');
+    // Kelvin 29 Oct "โหมดกลางคืนให้ไดโนเสาร์เรืองแสง": at night the dark layer leaves a hole round each 3D dinosaur + a glow in its rarity colour
+    await night.pg.waitForFunction(() => window.__dt3d && Object.keys(window.__dt3d.dinos).length > 0, null, { timeout: 30000 });
+    await night.pg.evaluate(() => window.__dtMap.jumpTo({ zoom: 17.5, pitch: 45 })); await sleep(1500);
+    const gl = await night.pg.evaluate(() => { const sk = document.querySelector('.dt-sky'), g = document.querySelector('.dt-glow'); return { mask: (sk.style.maskImage || sk.style.webkitMaskImage || '').split('radial-gradient').length - 1, glow: /radial-gradient/.test(g.style.background), op: +getComputedStyle(g).opacity }; });
+    eq(gl.mask >= 1 && gl.glow && gl.op > 0.5, true, 'glowing dinosaurs at night ' + JSON.stringify(gl));
+    await night.pg.screenshot({ path: `${OUT}/p20-sky-night-glow.png` });
     eq(night.errors.length, 0, night.errors.join(' | ')); await sleep(600); await night.pg.screenshot({ path: `${OUT}/p20-sky-night-rain.png` }); await night.ctx.close();
+    const dd = await shot('2026-10-29T12:00:00+07:00', s); await sleep(1500); eq(await dd.pg.evaluate(() => { const sk = document.querySelector('.dt-sky'); return !(sk.style.maskImage || sk.style.webkitMaskImage) && !document.querySelector('.dt-glow').style.background; }), true, 'no glow by day'); await dd.ctx.close();
     const d2 = await shot('2026-10-29T17:40:00+07:00', s); await sleep(600); await d2.pg.screenshot({ path: `${OUT}/p20-sky-dusk-rain.png` }); await d2.ctx.close();
   });
   await t('UI logged in: page asks dino-api who it is', async () => {
