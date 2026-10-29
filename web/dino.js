@@ -822,6 +822,7 @@
     st.games = calmGames(c, phases); clearTargets(); setGame(st, st.games[0], st.games[0] !== 'heart'); // ด่านแรกเป็นหัวใจ = คงคำแนะนำ (ใกล้มาก/อาหาร) ไว้
     calm3.start(r);
     if (TEST) window.__dtCalm = { beats: c.beats, t0: st.t0, tol: c.tol_ms, games: st.games, phases: phases, dir: st.dir }; // ทดสอบในเครื่องเท่านั้น (ข้อมูลเดียวกับที่ API ส่งมา)
+    if (TEST) window.__dtCalmPose = { freeze: function () { st.timers.forEach(clearTimeout); clearInterval(st.clock); st.done = true; clearTargets(); }, game: function (g) { setGame(st, g); } }; // ภาพตัวอย่างในคู่มือ: หยุดเวลาแล้วจัดท่าทีละเฟรม
     // HUD บอส
     $('dt-boss').hidden = false; $('dt-bossname').textContent = '⚔️ ' + (sp.name_th || 'ไดโนเสาร์') + ' · ' + (RARITY[r.rarity] || '');
     $('dt-bosshp').style.width = '100%'; $('dt-bossghost').style.width = '100%'; dlg.classList.add('boss');

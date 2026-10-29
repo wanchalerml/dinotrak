@@ -1793,6 +1793,43 @@ else {
       eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
     }
   });
+  await t('DT-174 guide: example frames of the 4 catch games for the how-to-play page (Kelvin 29 Oct "ทำคู่มือการเล่นพร้อมตัวอย่าง") — the real catch screen, time frozen, posed frame by frame', async () => {
+    const r = await riftNear();
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-games-c'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 }, query: '&theme=off' }); // pictures in the usual theme (they outlive Halloween)
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+    await pg.click('#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalmPose, null, { timeout: 10000 });
+    await sleep(2200); await pg.evaluate(() => { window.__dtCalmPose.freeze(); document.querySelectorAll('.fx-banner, .fx-float').forEach((x) => x.remove());
+      const st = document.createElement('style'); st.textContent = '.gxhand{position:absolute;font-size:46px;line-height:1;transform:translate(-50%,0);filter:drop-shadow(0 3px 0 #1d1530);z-index:5;pointer-events:none}'
+        + '.gxlab{position:absolute;left:50%;top:2px;transform:translateX(-50%);background:rgba(29,21,48,.86);color:#fff;padding:5px 14px;border-radius:999px;font:700 15px/1.2 Sarabun,sans-serif;z-index:6;white-space:nowrap}'
+        + '.gxhit{transform:scale(1.22)!important;box-shadow:0 0 0 8px rgba(255,230,128,.7),0 0 34px #ffe680!important}'
+        + '.gxtrail{position:absolute;height:10px;border-radius:6px;background:linear-gradient(90deg,rgba(255,79,184,0),#ff4fb8);box-shadow:0 0 10px #ff4fb8;z-index:6;pointer-events:none}'; document.head.appendChild(st); });
+    const LAB = { heart: ['รอให้วงแหวนหดลงมา…', 'รอ…', 'ใกล้แล้ว…', 'พอดี!', 'แตะ! = PERFECT'], target: ['เป้าโผล่ขึ้นมา', 'รอวงแหวนหดบนเป้า…', 'ใกล้แล้ว…', 'พอดี!', 'แตะเป้า! = PERFECT'],
+      hold: ['กดหัวใจค้างไว้', 'ค้างไว้… รอวงแหวน', 'ค้างไว้…', 'พอดี!', 'ปล่อยนิ้ว! = PERFECT'], swipe: ['ดูลูกศร ➡', 'แตะค้างบนหัวใจ…', 'ใกล้แล้ว…', 'พอดี!', 'ปัดไปทางลูกศร! = PERFECT'] };
+    for (const g of ['heart', 'target', 'hold', 'swipe']) for (let i = 0; i < 5; i++) {
+      const clip = await pg.evaluate(([g, i, lab]) => {
+        const P = window.__dtCalmPose, cp = document.getElementById('dt-cplay'), h = document.getElementById('dt-heart'), fb = document.getElementById('dt-feedback');
+        document.querySelectorAll('.gx').forEach((x) => x.remove()); h.classList.remove('holding', 'beat'); P.game(g); fb.textContent = ''; fb.className = 'dt-feedback';
+        const F = [0, 0.45, 0.8, 1, 1][i], hit = i === 4, add = (par, el) => { el.classList.add('gx'); par.appendChild(el); return el; };
+        const ring = (par) => { const q = document.createElement('span'); q.className = 'dt-ring'; q.style.animation = 'none'; q.style.transform = `scale(${2.1 - 1.1 * F})`; q.style.opacity = String(0.25 + 0.75 * F); add(par, q); };
+        const hx = cp.clientWidth / 2, hy = h.offsetTop + h.offsetHeight / 2;
+        let x = hx + 34, y = hy + 34, e = '👆';
+        if (g === 'target') { const tg = add(cp, document.createElement('span')); tg.className += ' dt-target'; tg.style.left = '76%'; tg.style.top = '70%'; tg.style.animation = 'none'; tg.innerHTML = '<span class="dt-tgcore">🐾</span>'; if (hit) tg.classList.add('gxhit'); else ring(tg); x = cp.clientWidth * 0.76 + 12; y = cp.clientHeight * 0.70 + (hit ? 8 : 30); }
+        else if (!hit) ring(h);
+        if (g === 'heart') y = hy + (hit ? 10 : 34);
+        if (g === 'swipe') { const a = add(h, document.createElement('span')); a.className += ' dt-arrow'; a.style.animation = 'none'; a.textContent = '➡'; if (i >= 1) y = hy + 10; if (hit) { x = hx + 96; const tr = add(cp, document.createElement('div')); tr.className += ' gxtrail'; tr.style.left = (hx + 4) + 'px'; tr.style.top = (hy + 30) + 'px'; tr.style.width = '92px'; } }
+        if (g === 'hold') { e = i >= 1 && !hit ? '✊' : '🖐️'; y = hy + (i >= 1 && !hit ? 6 : 34); if (i >= 1 && !hit) h.classList.add('holding'); }
+        if (hit) { h.classList.add('beat'); fb.textContent = 'PERFECT!'; fb.className = 'dt-feedback hit perfect'; }
+        const hand = add(cp, document.createElement('div')); hand.className += ' gxhand'; hand.textContent = e; hand.style.left = x + 'px'; hand.style.top = y + 'px';
+        const lb = add(cp, document.createElement('div')); lb.className += ' gxlab'; lb.textContent = lab;
+        const d = document.getElementById('dt-calm').getBoundingClientRect(), t = document.getElementById('dt-bossgame').getBoundingClientRect(), b = fb.getBoundingClientRect();
+        return { x: Math.max(0, d.left + 4), y: Math.max(0, t.top - 6), width: Math.min(d.width - 8, innerWidth), height: b.top + 44 - (t.top - 6) }; // same size every frame (the PERFECT line included)
+      }, [g, i, LAB[g][i]]);
+      await sleep(120); await pg.screenshot({ path: `${OUT}/ex-${g}-${i}.png`, clip });
+    }
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {
     const r = await riftNear();
     const { pg, ctx, errors } = await page(sessionOf('user-ui-calm'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });

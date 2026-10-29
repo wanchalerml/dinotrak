@@ -24,6 +24,23 @@ def shot(name, box=None, alt=''):
     out = os.path.splitext(name)[0] + '.webp'; im.save(os.path.join(IMG, out), 'WEBP', quality=82, method=6)
     return f'<figure><img src="img/{out}" width="{im.width}" height="{im.height}" alt="{html.escape(alt)}" loading="lazy"><figcaption>{html.escape(alt)}</figcaption></figure>'
 
+# Kelvin 29 ต.ค. "ทำคู่มือการเล่นพร้อมตัวอย่าง": a short animated WebP from posed frames of the real catch screen (test DT-174 guide: ex-<game>-0…4.png)
+DUR = [700, 550, 450, 450, 1500]
+def anim(prefix, alt=''):
+    frames = [os.path.join(SRC, f'{prefix}-{i}.png') for i in range(len(DUR))]
+    out = prefix + '.webp'
+    if not all(os.path.exists(f) for f in frames):
+        q = os.path.join(IMG, out)
+        if not os.path.exists(q): print('missing', prefix); return ''
+        w, h = Image.open(q).size
+    else:
+        ims = [Image.open(f).convert('RGB') for f in frames]
+        W, H = ims[0].size; ims = [im.crop((0, 0, W, H)) if im.size != (W, H) else im for im in ims]
+        if W > 720: ims = [im.resize((720, round(H * 720 / W)), Image.LANCZOS) for im in ims]
+        ims[0].save(os.path.join(IMG, out), 'WEBP', save_all=True, append_images=ims[1:], duration=DUR, loop=0, quality=80, method=6)
+        w, h = ims[0].size
+    return f'<figure><img src="img/{out}" width="{w}" height="{h}" alt="{html.escape(alt)}" loading="lazy"><figcaption>{html.escape(alt)}</figcaption></figure>'
+
 def row(*figs): return '<div class="shots">' + ''.join(f for f in figs if f) + '</div>'
 
 STEPS = [
@@ -42,9 +59,17 @@ STEPS = [
     'เดินเข้าไปให้ใกล้ <b>ไม่เกิน 40 เมตร</b> แล้วกด <b>จับสัตว์</b>',
     'แตะ <b>หัวใจ</b> ตอนที่วงแหวนหดลงมาพอดี ตามจังหวะหัวใจของมัน — PERFECT / GREAT / MISS ขึ้นให้เห็นทุกครั้ง แถบความดุร้ายลดลงเรื่อย ๆ',
     'ตัวหายากมีหลายด่าน (สบตา → คลื่นคำราม → พายุอารมณ์ …) · จับได้ = เข้าสวนสัตว์ + XP · พลาดลองใหม่ได้ 3 ครั้งต่อรอยแยก',
-    'ด่านที่ 2 เป็นต้นไป <b>สุ่มเกม</b>ทุกด่าน: 💓 แตะหัวใจ · 🎯 แตะเป้าที่โผล่ขึ้นมา · ✊ กดหัวใจค้างไว้แล้วปล่อยตอนวงแหวนหดพอดี · 👆 ปัดนิ้วตามลูกศร — ทุกเกมต้องทำให้ตรงจังหวะเหมือนกัน',
+    'ด่านที่ 2 เป็นต้นไป <b>สุ่มเกม</b>ทุกด่าน (4 แบบ) — ดูตัวอย่างแต่ละเกมในหัวข้อ <a href="#games">เกมตอนจับสัตว์ 4 แบบ</a> ถัดไป',
     'อาหารจากกระเป๋า (พืช/เนื้อ) ที่ตรงกับมัน ทำให้จังหวะง่ายขึ้น'],
-   [('p7-calm-rampage.png', None, 'กำลังดุร้าย: แตะหัวใจตามจังหวะ'), ('p7-calm-tame.png', None, 'จับได้แล้ว: มันกลายเป็นเพื่อนคุณ'), ('p18-game-target.png', None, 'สุ่มเกม: 🎯 แตะเป้า'), ('p18-game-swipe.png', None, 'สุ่มเกม: 👆 ปัดตามลูกศร')]),
+   [('p7-calm-rampage.png', None, 'กำลังดุร้าย: แตะหัวใจตามจังหวะ'), ('p7-calm-tame.png', None, 'จับได้แล้ว: มันกลายเป็นเพื่อนคุณ')]),
+  ('เกมตอนจับสัตว์ 4 แบบ (สุ่มทุกด่าน)', 'games', [
+    'ด่านแรกเป็น <b>💓 แตะหัวใจ</b> เสมอ · ตั้งแต่ด่านที่ 2 <b>สุ่มเกม</b>ทุกด่าน ไม่ซ้ำกับด่านก่อนหน้า · ป้ายสีใต้แถบความดุร้ายบอกว่าด่านนี้เป็นเกมอะไร และตอนพักหายใจจะบอกเกมของด่านถัดไป',
+    '<b>💓 แตะหัวใจ</b> — วงแหวนค่อย ๆ หดเข้าหาหัวใจ แตะหัวใจตอนวงแหวนหดลงมาพอดี',
+    '<b>🎯 แตะเป้า</b> — เป้ารูปอุ้งเท้า 🐾 โผล่ตรงไหนก็ได้ แตะ<b>ที่ตัวเป้า</b>ตอนวงแหวนหดลงบนเป้าพอดี (แตะหัวใจไม่นับ)',
+    '<b>✊ กดค้างแล้วปล่อย</b> — กดหัวใจค้างไว้ก่อน (ขอบหัวใจเรืองแสง) แล้ว<b>ปล่อยนิ้ว</b>ตอนวงแหวนหดลงพอดี — จังหวะที่นับคือตอนปล่อย ไม่ใช่ตอนกด',
+    '<b>👆 ปัดตามลูกศร</b> — ลูกศร ⬆ ➡ ⬇ ⬅ ขึ้นบนหัวใจ วางนิ้วบนหัวใจแล้วปัดไปทางลูกศรตอนวงแหวนหดลงพอดี · ปัดผิดทาง = ขึ้นว่า "ผิดทาง" ไม่ได้จังหวะนั้น',
+    'ทุกเกมคิดคะแนนแบบเดียวกัน: ยิ่งตรงจังหวะ ความดุร้ายยิ่งลด (PERFECT / GREAT / MISS) · เล่นบนคอมพิวเตอร์: Space = แตะ / กดค้าง · ปุ่มลูกศร = ปัด'],
+   [('ex-heart*', None, '💓 แตะหัวใจ: แตะตอนวงแหวนพอดี'), ('ex-target*', None, '🎯 แตะเป้า: แตะที่เป้าตอนวงแหวนพอดี'), ('ex-hold*', None, '✊ กดค้าง แล้วปล่อยตอนวงแหวนพอดี'), ('ex-swipe*', None, '👆 ปัดไปทางลูกศรตอนวงแหวนพอดี')]),
   ('ขุดฟอสซิล', 'dig', [
     'บางรอยแยกเป็นแหล่งฟอสซิล ⛏️ — แตะหรือลากนิ้วขุดดินทีละชั้น ช่องที่ดูแปลก ๆ (แข็ง ๆ) มีกระดูกอยู่',
     'ขุดกระดูกให้ครบทุกชิ้นก่อนหมดเวลา · กระดูกโผล่แล้วอย่าขุดซ้ำ ไม่งั้นร้าว · ครบ = ปลุกชีพสำเร็จ เข้าสวนสัตว์',
@@ -104,7 +129,7 @@ def page():
     body, toc = [], []
     for i, (title, sid, items, shots) in enumerate(STEPS, 1):
         toc.append(f'<li><a href="#{sid}">{i}. {html.escape(title)}</a></li>')
-        figs = [shot(f, b, a) for f, b, a in shots]
+        figs = [anim(f[:-1], a) if f.endswith('*') else shot(f, b, a) for f, b, a in shots]
         body.append(f'<section id="{sid}"><h2>{i}. {html.escape(title)}</h2><ol class="steps">' + ''.join(f'<li>{t}</li>' for t in items) + '</ol>' + row(*figs) + '</section>')
     body.append('<section id="safe"><h2>เล่นอย่างปลอดภัย</h2><ul class="steps">' + ''.join(f'<li>{t}</li>' for t in SAFE) + '</ul></section>')
     ld = {"@context": "https://schema.org", "@type": "HowTo", "name": "วิธีเล่น AaiixZ : DinoTrak", "inLanguage": "th",
