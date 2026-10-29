@@ -156,7 +156,17 @@ let pass = 0, fail = 0;
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // ONLY='DT-67' = run just those (quick checks while working)
 const t = async (name, fn) => {
   if (ONLY && !ONLY.test(name)) return;
-  try { await fn(); pass++; console.log('ok  ', name); } catch (e) { fail++; console.log('FAIL', name, '—', e.message, process.env.STACK ? e.stack : ''); }
+  try { await fn(); pass++; console.log('ok  ', name); } catch (e) {
+    // GitHub's 2-core runner (CI): a page test that only ran out of time gets one more go — logged as RETRY, a second failure fails
+    // (30 Oct: 3 runs, a different 3–5 page tests timing out each time, all passing on a normal machine)
+    let again = null;
+    if (process.env.CI && /\bUI\b/.test(name)) {
+      console.log('RETRY', name, '—', e.message);
+      if (globalThis.__browser) for (const c of globalThis.__browser.contexts()) await c.close().catch(() => {});
+      try { await fn(); } catch (e2) { again = e2; }
+    } else again = e;
+    if (again) { fail++; console.log('FAIL', name, '—', again.message, process.env.STACK ? again.stack : ''); } else { pass++; console.log('ok  ', name, '(on the retry)'); }
+  }
   // a test that fails half-way leaves its pages open (3D at 30 fps + music) and slows every later test on a 2-core CI machine
   if (globalThis.__browser) for (const c of globalThis.__browser.contexts()) await c.close().catch(() => {});
 };
@@ -1678,7 +1688,9 @@ else {
     await night.pg.click('#dt-skyhud'); eq(await night.pg.isVisible('.dt-skycred'), true, 'tap = credit + what it does');
     // Kelvin 29 Oct "โหมดกลางคืนให้ไดโนเสาร์เรืองแสง": at night the dark layer leaves a hole round each 3D dinosaur + a glow in its rarity colour
     await night.pg.waitForFunction(() => window.__dt3d && Object.keys(window.__dt3d.dinos).length > 0, null, { timeout: 30000 });
-    await night.pg.evaluate(() => window.__dtMap.jumpTo({ zoom: 17.5, pitch: 45 })); await sleep(1500);
+    await night.pg.evaluate(() => window.__dtMap.jumpTo({ zoom: 17.5, pitch: 45 }));
+    await night.pg.waitForFunction(() => { const sk = document.querySelector('.dt-sky'); return /radial-gradient/.test(sk.style.maskImage || sk.style.webkitMaskImage || ''); }, null, { timeout: 15000 }).catch(() => {}); // the glow follows the 3D dinosaurs on the screen (slow on CI)
+    await sleep(600);
     const gl = await night.pg.evaluate(() => { const sk = document.querySelector('.dt-sky'), g = document.querySelector('.dt-glow'); return { mask: (sk.style.maskImage || sk.style.webkitMaskImage || '').split('radial-gradient').length - 1, glow: /radial-gradient/.test(g.style.background), op: +getComputedStyle(g).opacity }; });
     eq(gl.mask >= 1 && gl.glow && gl.op > 0.5, true, 'glowing dinosaurs at night ' + JSON.stringify(gl));
     await night.pg.screenshot({ path: `${OUT}/p20-sky-night-glow.png` });
@@ -2265,16 +2277,16 @@ else {
     await pg.waitForSelector(sel, { timeout: BOOT });
     const raidId = await pg.getAttribute(sel, 'data-raid');
     await pg.click(sel);
-    await pg.waitForFunction(() => /1\//.test(document.getElementById('dt-raidsub').textContent), null, { timeout: 10000 });
+    await pg.waitForFunction(() => /1\//.test(document.getElementById('dt-raidsub').textContent), null, { timeout: 25000 });
     const bot = await ME('user-ui-raid-bot'); eq((await post('/v1/pos', bot.tok, at(KK))).status, 200);
     const j = await (await rawPost('/v1/raids/join', bot.tok, { raid: raidId })).json(); eq(typeof j.ticket, 'string', JSON.stringify(j));
     const w = new WebSocket(`ws://127.0.0.1:${DEV}/v1/raids/ws?raid=${encodeURIComponent(raidId)}&ticket=${j.ticket}`);
     w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'fight') { const t0 = performance.now() + m.start_in_ms; m.beats.forEach((b) => setTimeout(() => w.send(JSON.stringify({ type: 'tap', t: Math.round(performance.now() - t0) })), m.start_in_ms + b)); } };
     await new Promise((res) => { w.onopen = res; });
-    await pg.waitForSelector('#dt-raidstart:not([disabled])', { timeout: 10000 });
+    await pg.waitForSelector('#dt-raidstart:not([disabled])', { timeout: 25000 });
     await pg.screenshot({ path: `${OUT}/p6-raid-lobby.png` });
     await pg.click('#dt-raidstart');
-    await pg.waitForFunction(() => window.__dtRaid && window.__dtRaid.fight, null, { timeout: 10000 });
+    await pg.waitForFunction(() => window.__dtRaid && window.__dtRaid.fight, null, { timeout: 25000 });
     await pg.evaluate(() => { const r = window.__dtRaid, h = document.getElementById('dt-raidtap'); r.fight.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), Math.max(0, r.t0 + b - performance.now()))); });
     await pg.waitForFunction(() => /จับได้แล้ว|ยังไม่จับ/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
     await pg.screenshot({ path: `${OUT}/p6-raid-result.png` });
@@ -2780,7 +2792,7 @@ else {
     await ctx.setOffline(true); await pg.waitForSelector('#dt-offline', { state: 'visible', timeout: 5000 });
     let asked = 0; pg.on('request', (q) => { if (/\/v1\/(rifts|pos|traces)/.test(q.url())) asked++; });
     await ctx.setOffline(false); await pg.waitForSelector('#dt-offline', { state: 'hidden', timeout: 5000 });
-    await pg.waitForFunction(() => true, null, { timeout: 100 }); await sleep(1500);
+    for (let i = 0; i < 40 && !asked; i++) await sleep(250); // up to 10 s
     eq(asked > 0, true, 'asked the server again after coming back');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
