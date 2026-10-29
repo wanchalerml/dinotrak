@@ -17,7 +17,7 @@ window.DT_LANG.en = {
  "☀️ ฟ้าโปร่ง": "☀️ Clear sky",
  "⛅ เมฆมาก": "⛅ Cloudy",
  "เกมยังโหลดไม่ครบ ลองแตะอีกครั้ง หรือรีเฟรชหน้า": "The game has not finished loading. Tap again or refresh the page",
- "🎃 ฮาโลวีน · ถึง 2 พ.ย.": "🎃 Halloween · until 2 Nov",
+ "🎃 ฮาโลวีน · ถึง 9 พ.ย.": "🎃 Halloween · until 9 Nov",
  "ซื้อในร้าน LINE (ไม่ได้ขายในเกม ไม่ใช้อำพัน) · แตะแล้วเปิดแอป LINE": "Buy them in the LINE shop (not sold in the game, no amber) · tap to open LINE",
  "ดูสติกเกอร์ทั้งหมดของ DinoTrak ใน LINE ›": "See all DinoTrak stickers in LINE ›",
  "ตัวอย่าง ยังไม่เปิดปุ่มให้ผู้เล่น": "preview, not shown to players yet",
