@@ -8,7 +8,7 @@
    · อารมณ์ (MOODS): fierce ดุร้าย (ย่อตัว ตาดุ หางฟาด คำราม ดมกลิ่น มองซ้ายขวา) · rampage อาละวาด (กระทืบเท้า สะบัดหัว ฝุ่นฟุ้ง ไอโมโห)
      calming เริ่มสงบ (หายใจช้า ตาปรือ หาว พยักหน้าง่วง ๆ) · tame เชื่อง (กระโดดดุ๊กดิ๊ก หมุนตัว ส่ายก้น เกาหัว เอาหัวมาซบ หัวใจฟรุ้งฟริ้ง)
    · animate(obj, dt, t, speed) ทุกเฟรม (ไม่สร้างของใหม่ระหว่างเฟรม) · setMood(obj, m) · on(obj, fn) รับเหตุการณ์ roar/stomp/heart/sparkle ไปเล่นเสียง (fx.js)
-   · viewer(canvas, id, opts) = เวทีเล็กในหน้าสงบสัตว์/สมุด (หมุนดูได้ แตะ = ลูบหัว · แตะสองครั้ง/ถ่างนิ้ว = ซูมดูหน้า · หันหน้ามามองกล้อง) */
+   · viewer(canvas, id, opts) = เวทีเล็กในหน้าสงบสัตว์/สวนสัตว์ (หมุนดูได้ แตะ = ลูบหัว · แตะสองครั้ง/ถ่างนิ้ว = ซูมดูหน้า · หันหน้ามามองกล้อง) */
 window.Dino3D = (function () {
   'use strict';
   var MOODS = { fierce: 'ดุร้าย', rampage: 'อาละวาด', calming: 'เริ่มสงบ', tame: 'เชื่อง' };
@@ -267,7 +267,7 @@ window.Dino3D = (function () {
 
   // หน้าแบบ ref-02 (ART-STYLE.md §4.7): ตาดำล้วน ประกายใหญ่บนซ้าย + จุดเล็ก · ปาก ω · แก้มชมพูใหญ่ชัด · ไม่มีฟัน — เปลี่ยนเฉพาะหน้า ตัว/สี/เงา/เส้นขอบยังเป็น v2
   var BUDDY_INK = '#1d1b22', BUDDY_CHEEK = '#f6a3b6';
-  // opts: { show: ตัวโชว์ (เวที/สมุด/คู่หู/ไอคอน) หัวโตขึ้นในแบบ v2 · face: 'buddy' = หน้า ref-02 (คู่หู + ไอคอน) — ละเอียด HQ เว้นแต่ hq: false · style: 'v1' | 'v2' (ไม่ใส่ = ตาม Dino3D.style()) }
+  // opts: { show: ตัวโชว์ (เวที/สวนสัตว์/คู่หู/ไอคอน) หัวโตขึ้นในแบบ v2 · face: 'buddy' = หน้า ref-02 (คู่หู + ไอคอน) — ละเอียด HQ เว้นแต่ hq: false · style: 'v1' | 'v2' (ไม่ใส่ = ตาม Dino3D.style()) }
   function build(id, lengthM, opts) {
     init(); opts = opts || {};
     var c = (window.DinoArt && window.DinoArt.cfg) ? window.DinoArt.cfg(id) : { t: 'theropod', main: '#9aa6a3', belly: '#dfe5e3', accent: '#6c7875' };
@@ -781,7 +781,7 @@ window.Dino3D = (function () {
   // แสงชุดเดียวกันทุกฉาก (สีสดแบบการ์ตูน ไม่ซีด)
   function lights(scene) { scene.add(new T.HemisphereLight('#ffffff', '#7a8f6a', 0.55)); var d = new T.DirectionalLight('#ffffff', 0.62); d.position.set(3, 6, 4); scene.add(d); }
 
-  // ── เวทีเล็ก (หน้าสงบสัตว์ / สมุดแทร็กเกอร์): หมุนดูรอบตัว · แตะตัว = ลูบหัว · ไดโนเสาร์หันมามองกล้อง · opts.face = 'buddy' หน้าคู่หู ──
+  // ── เวทีเล็ก (หน้าสงบสัตว์ / สวนสัตว์): หมุนดูรอบตัว · แตะตัว = ลูบหัว · ไดโนเสาร์หันมามองกล้อง · opts.face = 'buddy' หน้าคู่หู ──
   function viewer(canvas, id, opts) {
     init(); opts = opts || {};
     var r = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });

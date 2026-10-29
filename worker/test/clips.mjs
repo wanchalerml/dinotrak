@@ -266,7 +266,7 @@ export async function clips(h) {
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(2200);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
       await calmCut(pg, rec, 0.9);
-      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 สงบได้แล้ว! มันเชื่อง และถูกบันทึกลงสมุดแทร็กเกอร์');
+      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 สงบได้แล้ว! มันเชื่อง และพาเข้าสวนสัตว์แล้ว');
       await sleep(5000);
     });
   }
@@ -378,7 +378,7 @@ export async function clips(h) {
       if (s === 'calm') await playCalm(pg, 0.95); if (s === 'done') break; await sleep(s === 'tap' || s === 'next' ? 2200 : 600);
     }
     await sleep(3500); await tap(pg, '#dt-calmclose'); await sleep(1200);
-    await note(pg, '📖 เปิดสมุดแทร็กเกอร์ จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
+    await note(pg, '🦕 เปิดสวนสัตว์ จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await panel(pg, false); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
   });
   // 9) AR: the camera is a test picture in Chromium → AR is filmed on a real phone (docs/HANDOVER.md 0k #dino-ar-test), not here

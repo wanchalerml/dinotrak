@@ -61,7 +61,7 @@
       inp.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; fetch(API + '/v1/admin/adspend', { method: 'POST', headers: { Authorization: 'Bearer ' + TOK, 'Content-Type': 'application/json' }, body: JSON.stringify({ source: x.source, baht: +inp.value || 0 }) }).then(function (r) { if (!r.ok) throw 0; inp.style.outline = '2px solid #7dffc4'; per(+inp.value || 0); }).catch(function () { inp.style.outline = '2px solid #f66'; }); });
       td.appendChild(inp); tr.appendChild(td); cell(tr, ''); var pc = tr.lastChild;
       var per = function (v) { pc.textContent = v && x.consented ? '฿' + (v / x.consented).toFixed(2) : v ? 'ยังไม่มีคนเข้าระบบ' : '—'; }; per(sp); sbody.appendChild(tr); });
-    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสมุด', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
+    var STEP = { 0: 'ยังไม่เริ่ม (เปิด GPS)', 1: 'หยุดที่แตะไดโนเสาร์ตัวแรก', 2: 'หยุดที่สงบสัตว์', 3: 'หยุดที่เปิดสวนสัตว์', 4: 'หยุดที่สแกนร่องรอย (แบบเก่า)', 5: 'จบการสอน', 9: 'ข้าม' };
     var tb = $('st-tut').tBodies[0]; tb.textContent = '';
     (j.tutorial || []).forEach(function (x) { var tr = document.createElement('tr'); cell(tr, STEP[x.step] || x.step); cell(tr, n(x.n)); tb.appendChild(tr); });
     $('st-fbcount').textContent = j.feedback ? 'ใหม่ ' + n(j.feedback.new) + ' จาก ' + n(j.feedback.total) : '';

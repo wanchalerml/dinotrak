@@ -1,5 +1,5 @@
 /* AaiixZ : DinoTrak — P13 Arena (docs/AR-PVP-PLAN.md ข้อ 2 · DT-160…165) · ปิดด้วย config จนกว่าแก้ privacy + ยินยอมใหม่ + Kelvin ลอง 2 เครื่อง
-   ท้าเพื่อน (ที่ไหนก็ได้) · คนแปลกหน้าที่ศูนย์เดียวกัน (ยืนใกล้ศูนย์) · เลือก 3 ตัวจากสมุด · ผลัดกันเลือกท่าพร้อมกันใน 15 วิ เซิร์ฟเวอร์ตัดสิน
+   ท้าเพื่อน (ที่ไหนก็ได้) · คนแปลกหน้าที่ศูนย์เดียวกัน (ยืนใกล้ศูนย์) · เลือก 3 ตัวจากสวนสัตว์ · ผลัดกันเลือกท่าพร้อมกันใน 15 วิ เซิร์ฟเวอร์ตัดสิน
    ไม่เลือก = ท่าธรรมดา · หลุดกลับมาได้ใน 60 วิ · ชนะ = XP + เหรียญอารีน่า (ไม่ใช่อำพัน · อำพันซื้อพลังไม่ได้) · ไม่มีแชท
    window.DinoArena.init({ api(path, body?) → Promise, wsBase, nameOf(id), sprite(id), station() → id|null, friends() → Promise<[{name, code}]>, log() → Promise<[species ids]>, msg(text, err) }) */
 window.DinoArena = (function () {
@@ -9,7 +9,7 @@ window.DinoArena = (function () {
   var DIET = { meat: 'กัดฉีก', fish: 'งับริมน้ำ', omni: 'ตะปบ', plant: 'ฟาดหาง' }, SPECIAL = { meat: 'ขย้ำพิฆาต', fish: 'คลื่นกรงเล็บ', omni: 'ตะลุยไม่ยั้ง', plant: 'หางค้อนยักษ์' };
   var ELEM = { w: '💧 ริมน้ำ', o: '🌾 ทุ่งโล่ง', f: '🌳 ป่าทึบ', n: '⛰️ เป็นกลาง' };
   var ERR = { arena_closed: 'อารีน่ายังไม่เปิด', arena_closed_for_them: 'เพื่อนคนนี้ยังเข้าอารีน่าไม่ได้', not_friends: 'ต้องเป็นเพื่อนกันก่อน', already_fighting: 'มีการต่อสู้ค้างอยู่',
-    friends_only: 'ผู้เล่นอายุต่ำกว่า 10 ปีสู้ได้กับเพื่อนเท่านั้น', too_far: 'ต้องยืนใกล้ศูนย์ติดตามปรากฏการณ์', stale_position: 'รอสัญญาณ GPS สักครู่', not_in_log: 'เลือกได้เฉพาะตัวที่อยู่ในสมุด',
+    friends_only: 'ผู้เล่นอายุต่ำกว่า 10 ปีสู้ได้กับเพื่อนเท่านั้น', too_far: 'ต้องยืนใกล้ศูนย์ติดตามปรากฏการณ์', stale_position: 'รอสัญญาณ GPS สักครู่', not_in_log: 'เลือกได้เฉพาะตัวที่อยู่ในสวนสัตว์',
     pick_three: 'เลือก 3 ตัวไม่ซ้ำกัน', no_invite: 'คำท้านี้หมดอายุแล้ว', no_such_code: 'ไม่พบเพื่อนคนนี้' };
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function err(e) { o.msg(ERR[e && (e.code || e.message)] || 'ลองใหม่อีกครั้ง', true); }
@@ -42,12 +42,12 @@ window.DinoArena = (function () {
     }).catch(err);
   }
   function waitAccept(id) { stopPoll(); st.poll = setInterval(function () { o.api('/v1/arena').then(function (x) { if (x.active && x.active.id === id) { stopPoll(); pick(); } }).catch(function () {}); }, 2500); }
-  // ── เลือก 3 ตัวจากสมุด ──
+  // ── เลือก 3 ตัวจากสวนสัตว์ ──
   function pick() {
     show('dt-arpick'); o.msg(''); st.pick = []; $('dt-arpicked').textContent = '0/3';
     var box = $('dt-arlog'); box.textContent = ''; $('dt-arpickgo').disabled = true;
     o.log().then(function (ids) {
-      if (ids.length < 3) { box.appendChild(el('p', 'dt-dim', 'ต้องมีไดโนเสาร์ในสมุดอย่างน้อย 3 ชนิด')); return; }
+      if (ids.length < 3) { box.appendChild(el('p', 'dt-dim', 'ต้องมีไดโนเสาร์ในสวนสัตว์อย่างน้อย 3 ชนิด')); return; }
       ids.forEach(function (id) {
         var b = el('button', 'dt-arcard'); b.type = 'button'; b.innerHTML = o.sprite(id); b.appendChild(el('span', '', o.nameOf(id)));
         b.onclick = function () { var i = st.pick.indexOf(id); if (i >= 0) st.pick.splice(i, 1); else if (st.pick.length < 3) st.pick.push(id); b.setAttribute('aria-pressed', String(st.pick.indexOf(id) >= 0)); $('dt-arpickgo').disabled = st.pick.length !== 3; $('dt-arpicked').textContent = st.pick.length + '/3'; };

@@ -1738,7 +1738,7 @@ else {
     await pg.waitForSelector('.dt-rift-m.done.calm .dt-donebadge', { timeout: 5000 });
     eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m.calm'), '::before').animationName), 'dt-portal');
     await pg.click('#dt-dexbtn');
-    await pg.waitForFunction(() => /บันทึกแล้ว 1 จาก 35/.test(document.getElementById('dt-dexcount').textContent), null, { timeout: 10000 });
+    await pg.waitForFunction(() => /ในสวนแล้ว 1 จาก 35/.test(document.getElementById('dt-dexcount').textContent), null, { timeout: 10000 });
     eq(await pg.locator('#dt-dexlist li.unseen').count(), 34, '34 still unseen');
     eq(await pg.isVisible('#dt-dexdraft'), false, 'no draft notice: every species checked');
     await pg.screenshot({ path: `${OUT}/p2-dex.png` });
