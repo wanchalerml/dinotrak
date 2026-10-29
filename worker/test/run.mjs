@@ -2203,7 +2203,13 @@ else {
     await pg.click(`#dt-riftlist button[data-id="${r.id}"]`);
     await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
     await pg.waitForFunction((k) => document.querySelector('.dt-rift-m.sel') && document.querySelector('.dt-rift-m.sel').classList.contains('life'), r.id, { timeout: 10000 });
-    eq(await pg.evaluate(() => window.__dtMap.getZoom() >= 18), true, 'zoomed in to see it life-size');
+    await pg.waitForFunction(() => window.__dtMap.getZoom() >= 18 && !window.__dtMap.isMoving(), null, { timeout: 10000 }); // zoomed in to see it life-size (the 3D one shows from zoom 15 now, so wait for the zoom itself)
+    // Kelvin 29 Oct "ไดโนเสาร์ภาพนิ่งตอนซูม out ให้ใช้รูปไดโนเสาร์เคลื่อนไหวเหมือนตอนซูม in": zoomed out it is still the moving 3D one (bigger than life so it shows), not the flat picture
+    const zo = await pg.evaluate(async (k) => { const m = window.__dtMap, z0 = m.getZoom(); m.jumpTo({ zoom: 16 }); await new Promise((ok) => setTimeout(ok, 900));
+      const e = window.__dt3d.world.get('rift:' + k), p = window.__dt3d.world.get('portal:' + k), mk = document.querySelector('.dt-rift-m.sel');
+      const o = { vis: e.obj.visible, k: e.k, ring: !!p && p.obj.visible, life: mk.classList.contains('life'), art: getComputedStyle(mk.querySelector('.dt-art')).visibility, flat: getComputedStyle(mk, '::before').display };
+      m.jumpTo({ zoom: z0 }); await new Promise((ok) => setTimeout(ok, 600)); return o; }, r.id);
+    eq(zo.vis && zo.ring && zo.life && zo.k > 1 && zo.art === 'hidden' && zo.flat === 'none', true, 'zoom 16: the 3D dinosaur (×' + JSON.stringify(zo) + ')');
     eq(/อาละวาด|ดุร้าย/.test(await pg.textContent('#dt-rmood')), true, 'mood shown: ' + await pg.textContent('#dt-rmood'));
     await sleep(1500); await pg.screenshot({ path: `${OUT}/p7-dino-map.png` });
     // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มสงบสัตว์ขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button

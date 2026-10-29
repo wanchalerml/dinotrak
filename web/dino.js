@@ -1725,8 +1725,8 @@
     if (!map || !w3Ready()) return null;
     var z = map.getZoom(), best = null, bd = Infinity;
     rf.list.forEach(function (r) {
-      var k = keyOf(r), d = w3.dinos[k]; if (!d || z < d.z || r.kind === 'tracks' || left(r) <= 0) return;
-      var p = map.project([r.lng, r.lat]), px = lenOf(r.species) / (78271.517 * Math.cos(r.lat * Math.PI / 180) / Math.pow(2, z)); // ความยาวตัวเป็นพิกเซล
+      var k = keyOf(r), d = w3.dinos[k]; if (!d || z < RIFT_Z || r.kind === 'tracks' || left(r) <= 0) return;
+      var p = map.project([r.lng, r.lat]), px = Math.max(RIFT_PX, lenOf(r.species) / (78271.517 * Math.cos(r.lat * Math.PI / 180) / Math.pow(2, z))); // ความยาวตัวเป็นพิกเซล (ซูมออก = ขยายแล้ว)
       var half = Math.max(48, px * 0.6), up = Math.max(110, px * 0.9), dx = pt.x - p.x, dy = pt.y - p.y;
       if (Math.abs(dx) > half || dy > 36 || dy < -up) return;
       var sc = dx * dx + (dy + up / 3) * (dy + up / 3); if (sc < bd) { bd = sc; best = k; }
@@ -1840,6 +1840,9 @@
   var lenOf = function (id) { var sp = rf.species[id]; return (sp && sp.length_m) || 3; };
   var mpp = function (lat, z) { return 78271.517 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z); }; // เมตรต่อพิกเซล (ไทล์ 512)
   var z3d = function (len, lat) { return Math.log(78271.517 * Math.cos(lat * Math.PI / 180) * 28 / len) / Math.LN2; }; // ซูมที่ตัวยาว 28 พิกเซล
+  // Kelvin 29 ต.ค. "ไดโนเสาร์ภาพนิ่งตอนซูม out ให้ใช้รูปไดโนเสาร์เคลื่อนไหวเหมือนตอนซูม in": ตัว 3 มิติขยับได้ตั้งแต่ซูม 15 (เดิมเห็นเฉพาะตอนตัวจริงยาว ≥ 28 px
+  // ต่ำกว่านั้นเป็นภาพการ์ตูนนิ่ง) · ซูมออก = ขยายให้ยาวบนจอเท่าภาพเดิม (RIFT_PX) · ซูมเข้าจนตัวจริงใหญ่กว่านั้น = ขนาดจริงเหมือนเดิม
+  var RIFT_Z = 15, RIFT_PX = 46, ringPx = function () { return RIFT_PX * 1.3; }; // วงรอยแยก 3 มิติใต้ตัว (รัศมี 1 ในโมเดล) ขยายตามแบบเดียวกัน
   function w3Ready() { return !!(w3.on && w3.world && window.Dino3D && window.THREE); }
   // ทุกอย่างเป็น 3 มิติ (Kelvin 24 ต.ค.): โหลด three.js แล้วภาพทุกชิ้นเปลี่ยนเป็นภาพเรนเดอร์ 3 มิติ (props3d.js) แม้ปิดชั้น 3 มิติบนแผนที่
   function look3d() {
@@ -1946,7 +1949,7 @@
       if (!d || d.sp !== r.species) {
         var obj = Dino3D.build(r.species, lenOf(r.species), { hq: 1.5 }), U = obj.userData; // ละเอียดขึ้น ×1.5 (Kelvin 24 ต.ค. — ไม่เกิน 8 ตัวพร้อมกัน)
         d = w3.dinos[k] = { sp: r.species, obj: obj, z: z3d(U.len, r.lat), timer: 0 };
-        w3.world.add('rift:' + k, { obj: obj, lng: r.lng, lat: r.lat, minZoom: d.z, tick: Dino3D.wander(obj) });
+        w3.world.add('rift:' + k, { obj: obj, lng: r.lng, lat: r.lat, minZoom: RIFT_Z, range: 3000, size: U.len, px: function () { return RIFT_PX; }, tick: Dino3D.wander(obj) });
         Dino3D.setMood(obj, r.calmed ? 'tame' : 'fierce');
       }
       var calming = rf.calm && rf.calm.r === r;
@@ -1967,9 +1970,9 @@
       else if (r.mode === 'dig') { var id2 = 'bone:' + k; props[id2] = 1; if (!w3.world.get(id2)) { var b = Props3D.build('bone'); b.scale.setScalar(3); w3.world.add(id2, { obj: b, lng: r.lng, lat: r.lat, minZoom: 18 }); } }
       var d = w3.dinos[k]; if (!d) return;
       // สงบแล้ว = พรสายรุ้ง (วงแสงสายรุ้งหมุน ซุ้มรุ้ง หัวใจลอยขึ้น) แทนวงรอยแยก
-      if (r.calmed) { var bid = 'bless:' + k; props[bid] = 1; if (!w3.world.get(bid)) { var bl = Props3D.build('blessing'); bl.scale.setScalar(Math.max(1.4, d.obj.userData.len * 0.5)); w3.world.add(bid, { obj: bl, lng: r.lng, lat: r.lat, minZoom: d.z - 0.5, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } return; }
+      if (r.calmed) { var bid = 'bless:' + k; props[bid] = 1; if (!w3.world.get(bid)) { var bl = Props3D.build('blessing'); bl.scale.setScalar(Math.max(1.4, d.obj.userData.len * 0.5)); w3.world.add(bid, { obj: bl, lng: r.lng, lat: r.lat, minZoom: RIFT_Z, range: 3000, size: 2 * bl.scale.x, px: ringPx, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); } return; }
       var pid = 'portal:' + k; props[pid] = 1;
-      if (!w3.world.get(pid)) { var pr = Props3D.build('portal', { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' }[r.rarity] || '#35f2ff'); pr.scale.setScalar(Math.max(1.2, d.obj.userData.len * 0.45)); w3.world.add(pid, { obj: pr, lng: r.lng, lat: r.lat, minZoom: d.z - 0.5, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); }
+      if (!w3.world.get(pid)) { var pr = Props3D.build('portal', { common: '#35f2ff', uncommon: '#ffc94d', rare: '#b07cff' }[r.rarity] || '#35f2ff'); pr.scale.setScalar(Math.max(1.2, d.obj.userData.len * 0.45)); w3.world.add(pid, { obj: pr, lng: r.lng, lat: r.lat, minZoom: RIFT_Z, range: 3000, size: 2 * pr.scale.x, px: ringPx, tick: function (dt, t, e) { e.obj.userData.spin(dt); } }); }
     });
     w3.world.each(function (id) { if (/^(print|bone|portal|relic|bless):/.test(id) && !props[id]) w3.world.remove(id); });
     w3Zoom();
@@ -2008,7 +2011,7 @@
     if (!map) return;
     var z = map.getZoom(), on = w3Ready();
     document.body.classList.toggle('dt-z3d', on && !!w3.walker && z >= DinoAvatar.ME_ZOOM); // ตัวละครขยายตามซูมแล้ว (เห็นตั้งแต่ซูม 16) จึงแทนจุดตำแหน่ง
-    Object.keys(rf.markers).forEach(function (k) { var d = w3.dinos[k]; rf.markers[k].getElement().classList.toggle('life', on && !!d && z >= d.z); });
+    Object.keys(rf.markers).forEach(function (k) { var d = w3.dinos[k]; rf.markers[k].getElement().classList.toggle('life', on && !!d && z >= RIFT_Z); });
     Object.keys(tr.markers).forEach(function (k) { var e = w3.world && (w3.world.get('trace:' + k) || w3.world.get('stn:' + k)); tr.markers[k].getElement().classList.toggle('life', on && !!e && z >= e.minZoom); }); // ศิลา/สถานี 3 มิติขนาดจริงแทนไอคอน
     if (typeof stnM === 'object') Object.keys(stnM).forEach(function (k) { var e = w3.world && w3.world.get('stn:' + k); stnM[k].getElement().classList.toggle('life', on && !!e && z >= e.minZoom); });
   }

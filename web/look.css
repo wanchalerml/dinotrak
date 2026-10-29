@@ -157,7 +157,7 @@ input, select, textarea { background: #10163a; color: var(--ink); border-color: 
 /* ── P7: 3 มิติบนแผนที่ — ตัวจริงใหญ่พอแล้ว ไอคอนหายเหลือแค่วงรอยแยกบนพื้น · ซูมใกล้มาก ตัวละครแทนจุดตำแหน่ง ── */
 .dt-rift-m.life { filter: none; }
 .dt-rift-m.life .dt-art { visibility: hidden; }
-.dt-rift-m.life::before { left: -10px; right: -10px; height: 30px; bottom: -6px; }
+.dt-rift-m.life::before { display: none; } /* 29 ต.ค.: ตัว 3 มิติขึ้นตั้งแต่ซูม 15 → วงรอยแยก 3 มิติอยู่ใต้ตัวแทน (วงบนหมุดทับตัวไดโนเสาร์) */
 .dt-z3d .dt-me { visibility: hidden !important; } /* MapLibre ตั้ง opacity ของหมุดเองแบบ inline */
 .dt-moods { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 #dt-rmood { display: block; margin: 8px 0 0; font: 700 14px/1.3 var(--f-display); color: #ffd9f1; }
