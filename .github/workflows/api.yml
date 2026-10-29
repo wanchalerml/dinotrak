@@ -23,7 +23,7 @@ concurrency:
 jobs:
   test-deploy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # 26 ต.ค.: the tests alone took 17 min
+    timeout-minutes: 80 # 26 ต.ค.: the tests alone took 17 min · 30 ต.ค.: ~45 min (143 tests) — a deploy was cut at 30
     defaults: { run: { working-directory: worker } }
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

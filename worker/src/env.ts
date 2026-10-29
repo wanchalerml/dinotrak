@@ -22,6 +22,7 @@ export interface Env {
   CALM_MS?: string;
   CALM_GAP_MS?: string;
   CALM_PHASES?: string;
+  BEGIN_NEAR_M?: string; BEGIN_NEAR_BOOST?: string; // DT-176: levels 1–10 — this many times the dinosaurs within this many metres (50 m, ×3)
   CALM_GAMES?: string; // tests: a fixed list of phase games (heart,target,hold,swipe) instead of drawing them
   CALM_ATTEMPTS?: string;
   POS_FRESH_MS?: string;

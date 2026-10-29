@@ -120,7 +120,7 @@ const SITE = { lat: 16.4376, lng: 102.8236 };
 const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
   '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
   // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
-  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAMES:heart', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
+  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAMES:heart', '--var', 'BEGIN_NEAR_BOOST:1', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
   // P2b: hotspots 2× (= every hot cell) · no night cut (tests run at any hour) · a dig lasts 6 s
   '--var', 'HOT_BOOST:2', '--var', 'NIGHT_FACTOR:1', '--var', 'DIG_MS:6000',
   // P3: every scan drops an egg · 1 km = 5 m of walking · scan again after 3 s
@@ -375,6 +375,25 @@ await t('DT-174 #สุ่มเกมด่าน (Kelvin 29 Oct): each phase d
   eq(C.pickGames(3, Math.random, ['swipe', 'target']).join(), 'swipe,target,swipe');
   const ph = C.makePhased({ bpm: 80, wobble: 0.1 }, 2500, 3, 500); eq(ph.phases.every((x) => C.GAMES.includes(x.game)), true); eq(ph.phases[0].game, 'heart');
   eq(C.scoreTaps(ph.beats, ph.beats.map((b) => b + 30), 110), 1, 'the same timing score whatever the game');
+});
+await t('DT-176 levels 1–10 (Kelvin 30 Oct "10 Level แรกให้ไดโนเสาร์มาเกิดในรัศมี 50m บ่อยขึ้น 3 เท่า"): rifts of their own within 50 m on top of the shared ones · nobody else sees them · past level 10 none · the owner can catch one, someone else cannot', async () => {
+  const P = { lat: KK.lat + 0.004, lng: KK.lng - 0.003, acc: 5 };
+  const a = es256(good('user-bn-a')), b = es256(good('user-bn-b')), pro = es256(good('user-bn-pro'));
+  const px = await (await rawPost('/v1/test/xp', pro, { n: 1e6 })).json(); eq(px.progress.level > 10, true, 'level ' + px.progress.level);
+  for (const x of [a, b, pro]) eq((await rawPost('/v1/test/boost', x, { n: 3 })).status, 200); // production: BEGIN_NEAR_BOOST defaults to 3
+  for (const x of [a, b, pro]) eq((await post('/v1/pos', x, P)).status, 200);
+  const list = async (tk) => (await (await get('/v1/rifts', tk)).json()).rifts, isOwn = (x) => String(x.id || '').startsWith('b~');
+  const ra = await list(a), rb = await list(b), rp = await list(pro), ownA = ra.filter(isOwn), ownB = rb.filter(isOwn);
+  eq(ownA.length > 0 && ownB.length > 0, true, 'beginners get their own (' + ownA.length + ', ' + ownB.length + ')'); eq(ownA.every((x) => x.dist_m <= 50), true, 'within 50 m');
+  eq(rp.some(isOwn), false, 'none past level 10');
+  const shared = (l) => l.filter((x) => x.kind === 'rift' && !isOwn(x) && !String(x.id).startsWith('tut~')).map((x) => x.id), sp = new Set(shared(rp));
+  eq(shared(ra).every((id) => sp.has(id)), true, 'the shared rifts are the same for everyone (the list keeps the nearest 40, so own ones push a few far ones off)');
+  eq(JSON.stringify(ownA.map((x) => [x.id, x.species, x.lat])) !== JSON.stringify(ownB.map((x) => [x.id, x.species, x.lat])), true, 'each beginner has different ones');
+  const mine = ownA.find((x) => x.dist_m <= 35) || ownA[0];
+  if (mine.dist_m > 35) { await sleep(9000); eq((await post('/v1/pos', a, { lat: mine.lat, lng: mine.lng, acc: 5 })).status, 200); } // walking pace (the 25 km/h lock)
+  const s = await startCalm(a, mine.id); eq(s.status, 200, 'the owner starts it'); eq((await s.json()).species, mine.species);
+  eq((await startCalm(pro, mine.id)).status, 404, 'past level 10 = not theirs');
+  eq((await startCalm(a, 'b~zz.1')).status, 400, 'bad id');
 });
 await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early = 400 → good taps = calmed → in the log, once', async () => {
   await refreshRIFTS();

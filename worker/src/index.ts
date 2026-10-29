@@ -36,7 +36,7 @@ export { Arena } from './arena';
 export { Raid } from './raid';
 export { Trade } from './trade';
 
-const VERSION = 'p17'; // p17 dino-tiktok-play: visit steps ready + stay · p16 LINE stickers button (dino-line-store) · p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
+const VERSION = 'p18'; // p18 bond levels + aura, ride, game per stage, levels 1–10 own rifts within 50 m (DT-172…176) · p17 dino-tiktok-play: visit steps ready + stay · p16 LINE stickers button (dino-line-store) · p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
 const CONSENT_VER = '2026-10-26'; // 2026-10-26: AR camera (stays on the phone), visitor counting without cookies, pioneer medal · // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
 
 function cors(env: Env, req: Request): Record<string, string> {
@@ -334,6 +334,10 @@ export default {
         const u = await userOf(env, req), b = await req.json<{ species: string; from: number; to: number }>();
         await env.DB.batch(Array.from({ length: Math.max(0, b.to - b.from) }, (_, i) => env.DB.prepare("insert or ignore into captures (player_id, species_id, rift_id, caught_at, score, how) values (?, ?, ?, ?, 1, 'calm')").bind(u.id, b.species, `test:${b.from + i}`, new Date().toISOString())));
         return out(env, req, { ok: true });
+      }
+      if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/boost') { // tests only: DT-176 beginner rifts for this tracker (the test world runs with BEGIN_NEAR_BOOST 1)
+        const u = await userOf(env, req), r = await env.PLAYER.get(env.PLAYER.idFromName(u.id)).fetch('https://player/test/boost', { method: 'POST', body: await req.text(), headers: { 'x-player': u.id } });
+        return out(env, req, await r.json(), r.status);
       }
       if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/bond') { // tests only: set a bond's points / last days (DT-173)
         const u = await userOf(env, req), b = await req.json<{ species: string; pts: number; day: string | null }>();

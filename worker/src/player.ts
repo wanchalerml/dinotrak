@@ -7,7 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { ARENA } from './arena';
 import { BONES, CRACKS_OK, DIG, type Game, GAMES, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
 import type { Env } from './env';
-import { type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
+import { beginNear, beginnerRiftById, beginnerRifts, type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
 import { asSite, partnerRange, partnersAll } from './partners';
 import { type RaidInfo, raidNow, RAID_GEMS } from './raid';
 import { FRESH_MS as LIVE_FRESH_MS, type Share, WRITE_MS as LIVE_WRITE_MS } from './nearby';
@@ -92,7 +92,8 @@ export class Player extends DurableObject<Env> {
     if (req.method === 'POST' && path === '/share') return this.share(await req.json<Share>(), player);
     if (req.method === 'GET' && path === '/rifts') return this.rifts(player);
     // the rift decides whether it is calming (live animal) or digging (fossil)
-    if (req.method === 'POST' && path === '/calm/start') return this.calmStart(await req.json<CalmIn>());
+    if (this.env.TEST_HOOKS === '1' && req.method === 'POST' && path === '/test/boost') { await this.ctx.storage.put('testBoost', +((await req.json<{ n?: number }>()).n ?? 3)); return json({ ok: true }); }
+    if (req.method === 'POST' && path === '/calm/start') return this.calmStart(await req.json<CalmIn>(), player);
     if (req.method === 'POST' && path === '/calm/finish') return this.calmFinish(await req.json<CalmIn>(), player);
     if (req.method === 'GET' && path === '/traces') return this.traces();
     if (req.method === 'POST' && path === '/traces/scan') return this.scan(await req.json<{ trace?: unknown }>());
@@ -128,6 +129,8 @@ export class Player extends DurableObject<Env> {
     return json({ error: 'not_found' }, 404);
   }
 
+  // DT-176: ×BEGIN_NEAR_BOOST (3) · tests run with 1 (the shared world alone) and turn it on per tracker (TEST_HOOKS only)
+  private async boost(): Promise<number> { const t = this.env.TEST_HOOKS === '1' ? await this.ctx.storage.get<number>('testBoost') : undefined; return t ?? beginNear(this.env).boost; }
   private async help(): Promise<number> { return beginner(levelOf((await this.ctx.storage.get<number>('xp')) ?? 0)); }
   private async rulesFor() { const r = this.rules(), f = await this.help(); return { ...r, attempts: r.attempts + Math.ceil(BEGIN.tries * f), help: f }; }
   private rules() {
@@ -412,8 +415,9 @@ export class Player extends DurableObject<Env> {
     if (!pos) return json({ pos: null, rifts: [], range_m: r.range, wide_range_m: r.wide, server_time: now });
     const first = await this.tutRift(pos, now, player);
     const marks = await this.ctx.storage.list<Mark>({ prefix: 'r:' }), hide = await this.hidden();
-    const rifts = (await riftsNear(this.env, pos.lat, pos.lng, now))
-      .filter((x) => x.wide || !hide.has(x.id.split('.')[0]))
+    const own = r.help > 0 ? await beginnerRifts(this.env, player, pos.lat, pos.lng, now, await this.boost()) : []; // DT-176: levels 1–10 — more dinosaurs within 50 m
+    const rifts = [...(await riftsNear(this.env, pos.lat, pos.lng, now)), ...own]
+      .filter((x) => x.wide || !hide.has(x.id.replace(/^b~/, '').split('.')[0]))
       .map((x) => {
         const d = metres(pos, x), m = marks.get('r:' + x.id);
         // DT-27: a rare one shows only its footprints until the tracker is within REVEAL_M — follow them to find it
@@ -463,10 +467,10 @@ export class Player extends DurableObject<Env> {
   // DT-22: start one calming attempt — the rift must be open, the tracker's fix fresh and within range; uses up an attempt
   // DT-33: `use` spends one item from the bag: food (calming; the right diet widens the timing window), brush (one more crack
   // allowed) or hammer (digging starts with the top layer gone)
-  private async calmStart(b: CalmIn): Promise<Response> {
+  private async calmStart(b: CalmIn, player = ''): Promise<Response> {
     const id = str(b.rift), now = Date.now(), r = await this.rulesFor();
     if (id.startsWith('tut~')) return this.tutStart(id, now);
-    const look = await riftById(this.env, id, now);
+    const look = id.startsWith('b~') ? (r.help > 0 ? await beginnerRiftById(this.env, player, id, now, await this.boost()) : { state: 'none' as const }) : await riftById(this.env, id, now); // DT-176: a beginner's own rift (gone past level 10)
     if (look.state !== 'open') {
       const [error, status] = look.state === 'bad' ? ['bad_rift', 400] : look.state === 'closed' ? ['rift_closed', 410] : ['no_rift', 404];
       return json({ error }, status as number);

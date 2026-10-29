@@ -111,14 +111,14 @@ type Sites = Map<string, Trace>;
 /** fossil sites + the partner shops running today (P14) */
 const allSites = async (env: Env): Promise<Trace[]> => [...(await sitesAll(env)), ...(await partnersAll(env)).map(asSite)];
 const siteCells = (sites: Trace[]): Sites => new Map(sites.map((s) => [latLngToCell(s.lat, s.lng, RES), s]));
-async function riftAt(k: CryptoKey, list: Species[], zones: Zones, sites: Sites, cell: string, w: number, c: ReturnType<typeof cfg>, wx: Wx | null = null, days: DinoDay[] = []): Promise<Rift | null> {
-  const id = `${cell}.${w}`, site = sites.get(cell), shop = site?.partner, fossil = site && !shop;
+async function riftAt(k: CryptoKey, list: Species[], zones: Zones, sites: Sites, cell: string, w: number, c: ReturnType<typeof cfg>, wx: Wx | null = null, days: DinoDay[] = [], own?: { salt: string; mult: number }): Promise<Rift | null> {
+  const id = (own ? 'b~' : '') + `${cell}.${w}`, site = own ? undefined : sites.get(cell), shop = site?.partner, fossil = site && !shop;
   if (!site && closed(zones, cell)) return null; // the rift point is always inside its cell (≤ 30 m from the centre, cell inradius 57 m)
-  const u = await rolls(k, id);
+  const u = await rolls(k, own ? id + own.salt : id); // DT-176: a beginner's own rifts roll with their id mixed in (nobody else gets the same ones)
   const hour = Math.floor((w * c.window) / 3600_000 + 7) % 24, isHot = hot(zones, cell);
   // P14 Dino Day: the admin's circle + time → rifts likelier (rift_mult) and rare species likelier (rare_mult) in it
   const [clat, clng] = cellToLatLng(cell), day = dinoDayAt(days, clat, clng, w * c.window);
-  const chance = site ? 1 : Math.min(1, c.chance * (isHot ? c.hot : hour >= 20 || hour < 6 ? c.night : 1) * (day?.rift_mult ?? 1));
+  const chance = site ? 1 : Math.min(1, c.chance * (isHot ? c.hot : hour >= 20 || hour < 6 ? c.night : 1) * (day?.rift_mult ?? 1) * (own ? own.mult : 1));
   if (u[0] >= chance) return null;
   const rareHour = !!shop && shop.tier !== 'dig' && rareNow(shop, w * c.window);
   const base = fossil || rareHour ? WEIGHT_WIDE : WEIGHT, weight = day ? { ...base, rare: base.rare * day.rare_mult } : base;
@@ -168,6 +168,32 @@ export async function riftById(env: Env, id: string, now: number): Promise<Looku
   if (w > Math.floor(now / c.window)) return { state: 'none' };
   const list = await speciesAll(env);
   const rift = await riftAt(await seedKey(env), list, await zonesFor(env, [cellToParent(m[1], 6)]), siteCells(await allSites(env)), m[1], w, c, await wxOf(env, m[1], w, c, now), await dinoDaysAll(env));
+  if (!rift || rift.opens_at > now) return { state: 'none' };
+  if (now >= rift.closes_at) return { state: 'closed' };
+  return { state: 'open', rift, species: list.find((s) => s.id === rift.species)! };
+}
+
+// DT-176 (Kelvin 30 Oct "10 Level แรกให้ไดโนเสาร์มาเกิดในรัศมี 50m บ่อยขึ้น 3 เท่า"): levels 1–10 get rifts of their own within BEGIN_NEAR_M
+// of where they stand, (BOOST − 1)× the usual chance of the cells there — with the shared rifts that is BOOST× as many dinosaurs close by.
+// Same rules as every rift (closed places, night, weather, era, Dino Day); made from the tracker's id, so only they see them, and
+// re-made from the id when they start one (the page is never trusted). Ids: "b~<cell>.<window>".
+export const beginNear = (env: Env) => ({ m: +(env.BEGIN_NEAR_M ?? 50), boost: +(env.BEGIN_NEAR_BOOST ?? 3) });
+export async function beginnerRifts(env: Env, player: string, lat: number, lng: number, now: number, boost = beginNear(env).boost): Promise<Rift[]> {
+  const b = beginNear(env); if (!player || boost <= 1) return [];
+  const c = cfg(env), k = await seedKey(env), list = await speciesAll(env), cur = Math.floor(now / c.window), days = await dinoDaysAll(env), own = { salt: '~' + player, mult: boost - 1 };
+  const cells = gridDisk(latLngToCell(lat, lng, RES), 1).filter((x) => { const [a, o] = cellToLatLng(x); return metres({ lat, lng }, { lat: a, lng: o }) <= b.m + OFFSET_M; });
+  const zones = await zonesFor(env, cells.map((x) => cellToParent(x, 6)));
+  const all = await Promise.all(cells.flatMap((cell) => [cur - 2, cur - 1, cur].map(async (w) => riftAt(k, list, zones, new Map(), cell, w, c, await wxOf(env, cell, w, c, now), days, own))));
+  return all.filter((r): r is Rift => !!r && r.opens_at <= now && now < r.closes_at && metres({ lat, lng }, r) <= b.m);
+}
+const BID = /^b~([0-9a-f]{15})\.(\d{1,13})$/;
+export async function beginnerRiftById(env: Env, player: string, id: string, now: number, boost = beginNear(env).boost): Promise<Lookup> {
+  const m = BID.exec(id);
+  if (!m || !player || !isValidCell(m[1]) || getResolution(m[1]) !== RES) return { state: 'bad' };
+  const c = cfg(env), w = +m[2];
+  if (w > Math.floor(now / c.window) || boost <= 1) return { state: 'none' };
+  const list = await speciesAll(env);
+  const rift = await riftAt(await seedKey(env), list, await zonesFor(env, [cellToParent(m[1], 6)]), new Map(), m[1], w, c, await wxOf(env, m[1], w, c, now), await dinoDaysAll(env), { salt: '~' + player, mult: boost - 1 });
   if (!rift || rift.opens_at > now) return { state: 'none' };
   if (now >= rift.closes_at) return { state: 'closed' };
   return { state: 'open', rift, species: list.find((s) => s.id === rift.species)! };
