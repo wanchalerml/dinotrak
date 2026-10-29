@@ -335,6 +335,12 @@ export default {
         await env.DB.batch(Array.from({ length: Math.max(0, b.to - b.from) }, (_, i) => env.DB.prepare("insert or ignore into captures (player_id, species_id, rift_id, caught_at, score, how) values (?, ?, ?, ?, 1, 'calm')").bind(u.id, b.species, `test:${b.from + i}`, new Date().toISOString())));
         return out(env, req, { ok: true });
       }
+      if (env.TEST_HOOKS === '1' && req.method === 'POST' && url.pathname === '/v1/test/bond') { // tests only: set a bond's points / last days (DT-173)
+        const u = await userOf(env, req), b = await req.json<{ species: string; pts: number; day: string | null }>();
+        await env.DB.prepare('insert into bonds (player_id, species_id, pts, pet_day, play_day) values (?, ?, ?, ?, ?) on conflict (player_id, species_id) do update set pts = excluded.pts, pet_day = excluded.pet_day, play_day = excluded.play_day')
+          .bind(u.id, b.species, b.pts, b.day, b.day).run();
+        return out(env, req, { ok: true });
+      }
       if (req.method === 'POST' && url.pathname === '/v1/daily') {
         const u = await gameUser(env, req); if (!(await hasConsent(env, u.id))) throw new HttpError(403, 'consent_required');
         const r = await env.PLAYER.get(env.PLAYER.idFromName(u.id)).fetch('https://player/daily', { method: 'POST', body: '{}', headers: { 'x-player': u.id } });

@@ -120,7 +120,7 @@ const SITE = { lat: 16.4376, lng: 102.8236 };
 const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK}`,
   '--var', `ALLOWED_ORIGINS:https://rrevx.com,${PAGE}`, '--var', 'POS_MIN_INTERVAL_MS:1500',
   // rifts: 1-minute windows, half the cells open one (prod 15 min / 8%) · calming 2.5 s · a fix counts for 10 s (prod 2 min)
-  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
+  '--var', 'WEATHER:0', '--var', 'WEEK_FLUSH_MS:0', '--var', 'RIFT_WINDOW_MS:60000', '--var', 'RIFT_CHANCE:0.5', '--var', 'CALM_MS:2500', '--var', 'CALM_PHASES:2', '--var', 'CALM_GAMES:heart', '--var', 'CALM_GAP_MS:500', '--var', 'TUT_CALM_MS:2500', '--var', 'POS_FRESH_MS:10000',
   // P2b: hotspots 2× (= every hot cell) · no night cut (tests run at any hour) · a dig lasts 6 s
   '--var', 'HOT_BOOST:2', '--var', 'NIGHT_FACTOR:1', '--var', 'DIG_MS:6000',
   // P3: every scan drops an egg · 1 km = 5 m of walking · scan again after 3 s
@@ -368,6 +368,14 @@ await t('DT-20 two trackers in the same place see the same rifts (same species, 
   eq(both.length >= Math.min(j.rifts.length, RIFTS.rifts.length) * 0.8, true, `overlap ${both.length}/${j.rifts.length}`);
   for (const r of both) { const x = a.get(r.id || r.track); eq(JSON.stringify([r.species, r.lat, r.lng, r.closes_at, r.tracks]), JSON.stringify([x.species, x.lat, x.lng, x.closes_at, x.tracks]), r.id || r.track); }
 });
+await t('DT-174 #สุ่มเกมด่าน (Kelvin 29 Oct): each phase draws one of 4 games (heart / target / hold / swipe) · phase 1 is always the heart · never the same game twice in a row · CALM_GAMES fixes the list (tests) · the start reply says each phase\'s game', async () => {
+  const C = await import('../src/calm.ts'), seen = {};
+  for (let i = 0; i < 500; i++) { const g = C.pickGames(6); eq(g[0], 'heart'); for (let k = 1; k < 6; k++) { eq(g[k] !== g[k - 1], true, 'no repeat ' + g); seen[g[k]] = 1; } }
+  eq(Object.keys(seen).sort().join(), 'heart,hold,swipe,target', 'all four come up');
+  eq(C.pickGames(3, Math.random, ['swipe', 'target']).join(), 'swipe,target,swipe');
+  const ph = C.makePhased({ bpm: 80, wobble: 0.1 }, 2500, 3, 500); eq(ph.phases.every((x) => C.GAMES.includes(x.game)), true); eq(ph.phases[0].game, 'heart');
+  eq(C.scoreTaps(ph.beats, ph.beats.map((b) => b + 30), 110), 1, 'the same timing score whatever the game');
+});
 await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early = 400 → good taps = calmed → in the log, once', async () => {
   await refreshRIFTS();
   const r = openRift(30000);
@@ -377,7 +385,7 @@ await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early
   const tok = es256(good('user-calm-1'));
   eq((await post('/v1/pos', tok, { lat: r.lat, lng: r.lng, acc: 5 })).status, 200);
   const s = await startCalm(tok, r.id); eq(s.status, 200); const c = await s.json();
-  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 4); eq(c.beginner, true, 'DT-131 level 1'); eq(c.duration_ms, 5500, '2 phases of 2.5 s + 0.5 s breather'); eq(c.phases.length, 2); eq(c.phases[1].start, 3000); eq(c.beats.some((b) => b > 3000), true, 'beats in phase 2'); eq(c.species, r.species);
+  eq(c.beats.length > 0, true, 'beats'); eq(c.near, true, 'standing on it = calmer'); eq(c.attempts_left, 4); eq(c.beginner, true, 'DT-131 level 1'); eq(c.duration_ms, 5500, '2 phases of 2.5 s + 0.5 s breather'); eq(c.phases.length, 2); eq(c.phases[1].start, 3000); eq(c.phases.map((x) => x.game).join(), 'heart,heart', 'game per phase (CALM_GAMES=heart in tests)'); eq(c.beats.some((b) => b > 3000), true, 'beats in phase 2'); eq(c.species, r.species);
   const early = await finishCalm(tok, r.id, c.attempt, c.beats); eq(early.status, 400); eq((await early.json()).error, 'too_early');
   eq((await finishCalm(tok, r.id, 'not-the-attempt', c.beats)).status, 404, 'unknown attempt');
   await sleep(c.duration_ms);
@@ -888,7 +896,6 @@ await t('DT-65 era event: this month\'s era, story chapter, its species · DT-50
 
 
 // P7 (DT-67/68): the tracker's 3D character + a buddy dinosaur — fixed choices only, buddy from the tracker's own log
-const D1 = (c) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', c], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
 const AVJS = (() => { const w = {}; new Function('window', readFileSync(join(root, '..', 'web', 'avatar.js'), 'utf8'))(w); return w.DinoAvatar; })();
 await t('DT-67 avatar: no login 401 · unknown key / value not on the list / missing key = 400 · every choice the page offers is accepted · /v1/me returns it', async () => {
   const tok = await adult('user-av-1'), cfg = AVJS.defaults('user-av-1');
@@ -916,7 +923,7 @@ await t('DT-172/173 ride + bond (Kelvin 29 Oct "มีให้เลือก�
   const tok = await adult('user-bd-1'), cfg = AVJS.defaults('user-bd-1'), bond = async (b) => (await rawPost('/v1/me/bond', tok, b)).json();
   eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, ride: 'yes' })).json()).error, 'bad_ride');
   eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, ride: '1' })).json()).avatar.ride, null, 'no buddy = not riding');
-  D1("insert into captures (player_id, species_id, rift_id, caught_at, score) values ('user-bd-1', 'tyrannosaurus', 'test.bd', '2026-10-24T00:00:00Z', 1)");
+  eq((await rawPost('/v1/test/captures', tok, { species: 'tyrannosaurus', from: 0, to: 1 })).status, 200);
   eq((await (await rawPost('/v1/me/avatar', tok, { ...cfg, buddy: 'tyrannosaurus', ride: '1' })).json()).avatar.ride, '1');
   eq((await (await get('/v1/me', tok)).json()).avatar.ride, '1');
   eq((await rawPost('/v1/me/bond', null, { species: 'tyrannosaurus', act: 'pet' })).status, 401);
@@ -926,7 +933,7 @@ await t('DT-172/173 ride + bond (Kelvin 29 Oct "มีให้เลือก�
   let j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.level, j.bond.pet, j.bond.play, j.bond.next]), JSON.stringify([true, 1, 1, true, false, 3]));
   j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts]), JSON.stringify([false, 1]), 'pet twice the same day = once');
   j = await bond({ species: 'tyrannosaurus', act: 'play' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.play, j.up]), JSON.stringify([true, 2, true, false]));
-  D1("update bonds set pet_day = '2026-01-01', play_day = '2026-01-01' where player_id = 'user-bd-1'"); // the next day
+  eq((await rawPost('/v1/test/bond', tok, { species: 'tyrannosaurus', pts: 2, day: '2026-01-01' })).status, 200); // the next day
   j = await bond({ species: 'tyrannosaurus', act: 'pet' }); eq(JSON.stringify([j.gained, j.bond.pts, j.bond.level, j.up, j.bond.prev, j.bond.next]), JSON.stringify([true, 3, 2, true, 3, 7]), 'level 2');
   const me = await (await get('/v1/me', tok)).json(); eq(me.bonds.tyrannosaurus.level, 2); eq(me.bonds.tyrannosaurus.pet, true); eq(me.bonds.tyrannosaurus.play, false, 'not played yet today'); eq(/^\d{4}-\d\d-\d\d$/.test(me.today), true);
   eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
@@ -1371,9 +1378,9 @@ await t('DT-98/99 other trackers on the map: off until turned on · friends see 
   eq((await nb(A)).others[0].k, o.k, 'same key within the hour');
   // DT-173: the buddy's bond level comes with the character (friends and strangers) — no buddy = 1
   eq(a.friends[0].bond, 1); eq(o.bond, 1);
-  D1("insert into captures (player_id, species_id, rift_id, caught_at, score) values ('user-nb-b', 'tyrannosaurus', 'test.nb', '2026-10-24T00:00:00Z', 1)");
+  eq((await rawPost('/v1/test/captures', B.tok, { species: 'tyrannosaurus', from: 0, to: 1 })).status, 200);
   eq((await rawPost('/v1/me/avatar', B.tok, { ...AVJS.defaults('user-nb-b'), buddy: 'tyrannosaurus', ride: '1' })).status, 200);
-  D1("insert into bonds (player_id, species_id, pts) values ('user-nb-b', 'tyrannosaurus', 7)");
+  eq((await rawPost('/v1/test/bond', B.tok, { species: 'tyrannosaurus', pts: 7, day: null })).status, 200);
   const a2 = (await nb(A)).friends[0]; eq(a2.bond, 3, 'friend B: 7 points = level 3'); eq(a2.avatar.buddy, 'tyrannosaurus'); eq(a2.avatar.ride, '1', 'friends see B riding');
   const b = await nb(B); eq(b.friends[0].code, A.code); eq(b.others.length, 0, 'B does not show to strangers → sees none');
   const c = await nb(C); eq(c.friends.length, 0); eq(c.others.length, 1, 'C sees A (blurred), not B'); eq(c.others[0].name, undefined);
@@ -1743,6 +1750,48 @@ else {
     } else console.log('     (no map here — list checked only)');
     eq(errors.length, 0, 'page errors ' + errors.join(' | '));
     await pg.screenshot({ path: `${OUT}/p2-rifts.png` }); await ctx.close();
+  });
+  await t('DT-174 UI #สุ่มเกมด่าน: every game plays and catches — 🎯 tap the target that pops up · ✊ hold the heart, let go on the beat · 👆 swipe the arrow\'s way (the wrong way = "ผิดทาง", no tap sent) · 💓 heart · the game name shows per phase', async () => {
+    const r = await riftNear();
+    const playAll = (pg) => pg.evaluate(() => {
+      const c = window.__dtCalm, h = document.getElementById('dt-heart'), rc = h.getBoundingClientRect(), cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
+      const gameAt = (b) => { let k = 0; c.phases.forEach((p, i) => { if (b >= p.start) k = i; }); return c.games[k]; };
+      const at = (ms, fn) => setTimeout(fn, ms - (performance.now() - c.t0));
+      const ev = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'touch' }));
+      const V = { up: [0, -60], down: [0, 60], left: [-60, 0], right: [60, 0] }, OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+      window.__lost = 0; window.__seen = [];
+      const sw = c.beats.filter((b) => gameAt(b) === 'swipe');
+      if (sw.length) at(Math.max(0, sw[0] - 330), () => { const d = V[OPP[c.dir[sw[0]]]]; ev(h, 'pointerdown', cx, cy); ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); window.__wrong = document.getElementById('dt-feedback').textContent; });
+      c.beats.forEach((b) => {
+        const g = gameAt(b);
+        at(b - 60, () => window.__seen.push(g + ':' + document.getElementById('dt-bossgame').textContent + ':' + (document.querySelectorAll('#dt-cplay .dt-target').length > 0 ? 'T' : '') + (document.querySelector('#dt-heart .dt-arrow') ? 'A' : '')));
+        if (g === 'heart') at(b + 20, () => ev(h, 'pointerdown', cx, cy));
+        if (g === 'hold') { at(b - 240, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => ev(h, 'pointerup', cx, cy)); }
+        if (g === 'swipe') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { const d = V[c.dir[b]]; ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); }); }
+        if (g === 'target') at(b + 20, () => { const t = document.querySelector(`#dt-cplay .dt-target[data-beat="${b}"]`); if (t) ev(t, 'pointerdown', 0, 0); else window.__lost++; });
+      });
+    });
+    for (const [who, games] of [['user-ui-games-a', 'target,hold'], ['user-ui-games-b', 'swipe,heart']]) {
+      const { pg, ctx, errors } = await page(sessionOf(who), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 }, query: '&calmgames=' + games });
+      const row = `#dt-riftlist button[data-id="${r.id}"]`;
+      await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+      await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+      await pg.click('#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 10000 });
+      eq((await pg.evaluate(() => window.__dtCalm.games)).join(), games);
+      await playAll(pg);
+      const g0 = games.split(',')[0]; if (g0 === 'target') { await pg.waitForSelector('#dt-cplay .dt-target:not(.got):not(.gone)', { timeout: 5000 }); await pg.evaluate(() => { const t = document.querySelector('#dt-cplay .dt-target'), k = t.cloneNode(true); k.removeAttribute('data-beat'); k.classList.add('shot'); k.style.animation = 'none'; k.querySelector('.dt-ring').style.animation = 'none'; k.querySelector('.dt-ring').style.transform = 'scale(1.4)'; t.parentNode.appendChild(k); }); } else await sleep(1000); await sleep(250); const tip0 = await pg.textContent('#dt-calmtip'); await pg.screenshot({ path: `${OUT}/p18-game-${g0}.png` }); await pg.evaluate(() => document.querySelectorAll('.dt-target.shot').forEach((x) => x.remove()));
+      if (g0 !== 'heart') eq(tip0, { target: 'แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี', swipe: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี', hold: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' }[g0], 'tip for the game');
+      await pg.waitForFunction(() => document.getElementById('dt-calm').getAttribute('data-game') !== window.__dtCalm.games[0], null, { timeout: 8000 });
+      await sleep(900); await pg.screenshot({ path: `${OUT}/p18-game-${games.split(',')[1]}.png` });
+      try { await pg.waitForFunction(() => /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 }); }
+      catch (e) { throw new Error(who + ' result: ' + await pg.textContent('#dt-calmresult') + ' ' + JSON.stringify(await pg.evaluate(() => [window.__seen, window.__lost]))); }
+      const seen = await pg.evaluate(() => window.__seen);
+      eq(seen.every((x) => { const [g, name, cue] = x.split(':'); return name === { heart: '💓 แตะหัวใจ', target: '🎯 แตะเป้า', hold: '✊ กดค้างแล้วปล่อย', swipe: '👆 ปัดตามลูกศร' }[g] && (g !== 'target' || cue.includes('T')) && (g !== 'swipe' || cue.includes('A')); }), true, 'the game name + its cue: ' + seen.join(' | '));
+      eq(await pg.evaluate(() => window.__lost), 0, 'every target showed up');
+      if (games.startsWith('swipe')) eq(/^ผิดทาง/.test(await pg.evaluate(() => window.__wrong || '')), true, 'wrong way = ผิดทาง');
+      eq(await pg.evaluate(() => document.querySelectorAll('#dt-cplay .dt-target').length), 0, 'targets cleared at the end');
+      eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    }
   });
   await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {
     const r = await riftNear();
@@ -2363,7 +2412,7 @@ else {
   await t('DT-172/173 UI ride + bond (Kelvin 29 Oct): pet + 🎾 เล่นด้วย = bond points (bar, ✅ today, once a day) · level 2 = aura in the viewer and on the map buddy · 🏇 ขี่ = my character sits on its back (walker hidden, rider on the hips) and stays after a reload · 🚶 = walks beside again', async () => {
     const tok = es256(good('user-ui-ride')); await rawPost('/v1/me/consent', tok, { age_band: '20p', version: CONSENT_VER });
     eq((await rawPost('/v1/test/captures', tok, { species: 'kinnareemimus', from: 0, to: 1 })).status, 200);
-    D1("insert into bonds (player_id, species_id, pts, pet_day, play_day) values ('user-ui-ride', 'kinnareemimus', 2, '2026-01-01', '2026-01-01')"); // 1 point to level 2
+    eq((await rawPost('/v1/test/bond', tok, { species: 'kinnareemimus', pts: 2, day: '2026-01-01' })).status, 200); // 1 point to level 2
     const { pg, ctx, errors } = await page(sessionOf('user-ui-ride'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
     await pg.waitForFunction(() => window.__dt3d && window.__dt3d.walker() && window.__dt3d.walker().state().cur, null, { timeout: 30000 });
     const openPet = async () => { await pg.click('#dt-dexbtn'); await pg.waitForSelector('#dt-dexlist .dt-see3d[data-sp="kinnareemimus"]', { timeout: 10000 }); await pg.click('#dt-dexlist .dt-see3d[data-sp="kinnareemimus"]'); await pg.waitForFunction(() => window.__dtPet, null, { timeout: 15000 }); };

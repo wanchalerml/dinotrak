@@ -685,3 +685,20 @@ body.dt-iabaron .dt-calmfab { display: none; }
 .dt-bondtoday { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 6px; font-size: 13px; color: var(--muted); }
 .dt-bondtoday .ok { color: #7dffc4; }
 #dt-ridepick { justify-content: center; margin-top: 6px; }
+/* #สุ่มเกมด่าน (Kelvin 29 ต.ค.): แตะเป้า · กดค้างแล้วปล่อย · ปัดตามลูกศร */
+.dt-cplay { position: relative; min-height: 216px; }
+.dt-bossgame { margin: 6px auto 0; padding: 4px 12px; width: max-content; max-width: 100%; border-radius: 999px; font-weight: 700; font-size: 14px; color: #fff; background: var(--bossc, #ff4fb8); box-shadow: 0 3px 0 var(--ol); }
+.dt-target { position: absolute; width: 66px; height: 66px; margin: -33px 0 0 -33px; padding: 0; border-radius: 50%; border: 3px solid var(--ol); background: radial-gradient(circle at 50% 40%, #fffbe8 0 50%, #ffd36e 51% 100%); box-shadow: 0 4px 0 var(--ol), 0 0 18px rgba(255, 211, 110, .7); display: grid; place-items: center; cursor: pointer; touch-action: manipulation; z-index: 2; animation: dt-tgpop .18s ease-out; -webkit-tap-highlight-color: transparent; }
+.dt-target .dt-tgcore { font-size: 30px; pointer-events: none; }
+.dt-target .dt-ring { inset: 2px; border-color: var(--bossc, #ff4fb8); }
+.dt-target.got { animation: dt-tggot .22s ease-out forwards; pointer-events: none; }
+.dt-target.gone { opacity: 0; transform: scale(.6); transition: .2s; pointer-events: none; }
+@keyframes dt-tgpop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes dt-tggot { to { transform: scale(1.5); opacity: 0; } }
+#dt-calm[data-game="target"] .dt-heart { opacity: .3; pointer-events: none; }
+#dt-calm[data-game="swipe"] .dt-heart, #dt-calm[data-game="hold"] .dt-heart { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+#dt-calm[data-game="swipe"] .dt-heartcore { opacity: .35; }
+.dt-arrow { position: absolute; inset: 0; display: grid; place-items: center; font-size: 76px; line-height: 1; color: #fff; text-shadow: 0 0 14px var(--bossc, #ff4fb8), 0 3px 0 var(--ol); pointer-events: none; animation: dt-tgpop .15s ease-out; }
+.dt-heart.holding { transform: scale(.92); box-shadow: 0 0 0 6px var(--bossc, #ff4fb8), 0 0 34px var(--bossc, #ff4fb8); }
+#dt-calm[data-game="hold"] .dt-heart::after { content: '✊'; position: absolute; right: 14px; bottom: 10px; font-size: 26px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .dt-target, .dt-arrow { animation: none; } }

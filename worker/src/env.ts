@@ -22,6 +22,7 @@ export interface Env {
   CALM_MS?: string;
   CALM_GAP_MS?: string;
   CALM_PHASES?: string;
+  CALM_GAMES?: string; // tests: a fixed list of phase games (heart,target,hold,swipe) instead of drawing them
   CALM_ATTEMPTS?: string;
   POS_FRESH_MS?: string;
   /** P2b (DT-27…29) */

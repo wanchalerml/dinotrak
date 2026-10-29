@@ -4,6 +4,20 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "💓 แตะหัวใจ": "💓 Tap the heart",
+ "แตะหัวใจตอนที่วงแหวนหดลงมาพอดี": "Tap the heart just as the ring closes in",
+ "🎯 แตะเป้า": "🎯 Tap the target",
+ "แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี": "Tap each target that pops up just as its ring closes in",
+ "✊ กดค้างแล้วปล่อย": "✊ Hold and let go",
+ "กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี": "Hold the heart down, then let go just as the ring closes in",
+ "👆 ปัดตามลูกศร": "👆 Swipe the arrow's way",
+ "ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี": "Swipe on the heart the way the arrow points, just as the ring closes in",
+ "{0} ด่าน · สุ่มเกมทุกด่าน": "{0} stages · a new game each stage",
+ "ด่าน · สุ่มเกมทุกด่าน": "stages · a new game each stage",
+ "ด่านถัดไป": "Next stage",
+ "เป้าที่ต้องแตะ": "Target to tap",
+ "ผิดทาง {0}": "Wrong way {0}",
+ "ผิดทาง": "Wrong way",
  "หน้าตาตัวละครที่คุณเลือก (เพศของตัวละคร ทรงผม สีผิว ชุด อุปกรณ์ สี — เลือกจากตัวเลือกที่มีให้เท่านั้น ไม่ใช้รูปถ่าย) และไดโนเสาร์คู่หู (เดินข้างหรือขี่)": "How your character looks (character gender, hair, skin tone, outfit, gear, colours — chosen from the options given only, no photos) and your buddy dinosaur (walking beside or ridden)",
  "แสดงตัวละคร 3 มิติของคุณบนแผนที่ในเครื่องของคุณ · ถ้าเปิด \"เห็นกันบนแผนที่\" คนที่เห็นคุณจะเห็นคู่หู ท่าขี่ และออร่าความผูกพันด้วย": "Shows your 3D character on the map on your device · with \"See each other on the map\" on, people who see you also see your buddy, whether you ride it, and its bond aura",
  "ความผูกพันกับไดโนเสาร์แต่ละตัวในสวนสัตว์ (แต้ม และวันที่ลูบหัว/เล่นด้วยครั้งล่าสุด)": "Your bond with each dinosaur in your zoo (points, and the last day you petted / played with it)",

@@ -5,7 +5,7 @@
 // believable: too soon → too_fast · implied speed over POS_MAX_KMH → teleport (the fix is dropped, the old one stays).
 import { DurableObject } from 'cloudflare:workers';
 import { ARENA } from './arena';
-import { BONES, CRACKS_OK, DIG, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
+import { BONES, CRACKS_OK, DIG, type Game, GAMES, makeBones, makePhased, NEAR_BONUS_MS, NEAR_M, NEED, phaseCount, scoreDig, scoreTaps, TOL_MS } from './calm';
 import type { Env } from './env';
 import { type Mode, type Rarity, type Rift, riftById, riftsNear, speciesAll } from './rifts';
 import { asSite, partnerRange, partnersAll } from './partners';
@@ -21,7 +21,7 @@ import { cellToParent, latLngToCell } from 'h3-js';
 export interface Fix { lat: number; lng: number; acc: number; t: number; dev?: boolean }
 interface PosIn { lat?: unknown; lng?: unknown; acc?: unknown; dev_walk?: unknown }
 /** per rift this tracker has tried (key "r:<rift id>"), dropped an hour after the rift closes */
-interface Pending { id: string; started: number; mode: Mode; species: string; beats?: number[]; phases?: { start: number; end: number }[]; dur?: number; tol?: number; need?: number; bones?: number[]; allowed?: number; layers?: number }
+interface Pending { id: string; started: number; mode: Mode; species: string; beats?: number[]; phases?: { start: number; end: number; game?: Game }[]; dur?: number; tol?: number; need?: number; bones?: number[]; allowed?: number; layers?: number }
 interface Mark { closes: number; used: number; calmed: boolean; pending?: Pending }
 interface CalmIn { rift?: unknown; attempt?: unknown; taps?: unknown; use?: unknown }
 // P3: the bag (items from scanned traces) and the eggs — per tracker, in this object's storage
@@ -133,6 +133,7 @@ export class Player extends DurableObject<Env> {
   private rules() {
     const e = this.env;
     return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 50_000), calmGap: +(e.CALM_GAP_MS ?? 4000), calmPhases: e.CALM_PHASES ? +e.CALM_PHASES : 0,
+      calmGames: String(e.CALM_GAMES ?? '').split(',').filter((g): g is Game => (GAMES as readonly string[]).includes(g)),
       attempts: +(e.CALM_ATTEMPTS ?? 3), digMs: +(e.DIG_MS ?? 30_000), reveal: +(e.REVEAL_M ?? 120), foodBonus: +(e.FOOD_BONUS_MS ?? 40),
       scanRange: +(e.SCAN_RANGE_M ?? 40), scanCd: +(e.SCAN_COOLDOWN_MS ?? 5 * 60_000), eggChance: +(e.EGG_CHANCE ?? 0.15), eggMax: +(e.EGG_MAX ?? 6),
       eggKmh: +(e.EGG_MAX_KMH ?? 15), eggGap: +(e.EGG_MAX_GAP_MS ?? 10 * 60_000), mPerKm: +(e.EGG_M_PER_KM ?? 1000), incubators: 1,
@@ -500,7 +501,7 @@ export class Player extends DurableObject<Env> {
       const likes = use === 'food_plant' ? ['plant', 'omni'].includes(species.diet) : use === 'food_meat' ? ['meat', 'fish', 'omni'].includes(species.diet) : false;
       const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0) + Math.round(BEGIN.tolMs * r.help);
       const np = r.calmPhases || phaseCount(species.rarity), need = r.help ? Math.max(BEGIN.needMin, +(NEED[species.rarity] - BEGIN.need * r.help).toFixed(2)) : NEED[species.rarity];
-      const { beats, phases, duration } = makePhased(species, r.calmMs, r.help >= 0.5 ? Math.min(np, BEGIN.phases) : np, r.calmGap);
+      const { beats, phases, duration } = makePhased(species, r.calmMs, r.help >= 0.5 ? Math.min(np, BEGIN.phases) : np, r.calmGap, Math.random, r.calmGames);
       m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need };
       out = { ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null, beginner: r.help > 0 };
     }
@@ -565,7 +566,7 @@ export class Player extends DurableObject<Env> {
       await this.ctx.storage.put('pv', { id: attempt, started: now, mode: 'dig', species: sp.id, bones, allowed: CRACKS_OK[sp.rarity], layers: DIG.layers } as Pending);
       return json({ ...base, grid: { cols: DIG.cols, rows: DIG.rows, layers: DIG.layers }, bones, cracks_ok: CRACKS_OK[sp.rarity], duration_ms: r.digMs });
     }
-    const tol = TOL_MS[sp.rarity] + NEAR_BONUS_MS, { beats, phases, duration } = makePhased(sp, r.calmMs, r.calmPhases || phaseCount(sp.rarity), r.calmGap);
+    const tol = TOL_MS[sp.rarity] + NEAR_BONUS_MS, { beats, phases, duration } = makePhased(sp, r.calmMs, r.calmPhases || phaseCount(sp.rarity), r.calmGap, Math.random, r.calmGames);
     await this.ctx.storage.put('pv', { id: attempt, started: now, mode: 'calm', species: sp.id, beats, phases, dur: duration, tol, need: NEED[sp.rarity] } as Pending);
     return json({ ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: NEED[sp.rarity], near: true, food: null });
   }

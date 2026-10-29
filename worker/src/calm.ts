@@ -23,15 +23,32 @@ export function makeBeats(sp: Pick<Species, 'bpm' | 'wobble'>, durationMs: numbe
 // common 2 phases ≈ 1¾ min · uncommon 3–4 ≈ 2¾–3¾ min · rare 5–6 ≈ 4½–5½ min (the count is drawn per attempt)
 export const PHASES: Record<Rarity, [number, number]> = { common: [2, 2], uncommon: [3, 4], rare: [5, 6] };
 export const phaseCount = (r: Rarity, rand: () => number = Math.random) => PHASES[r][0] + Math.floor(rand() * (PHASES[r][1] - PHASES[r][0] + 1));
-export interface Phase { start: number; end: number }
+// #สุ่มเกมด่าน (Kelvin 29 Oct "ตอนนี้ minigame จับสัตว์ทั้ง 6 ด่าน เป็นเกมส์เดียวกันหมดหรือหลากหลายเกมส์สุ่มด่านกัน"): every phase shows one of
+// four games, but all of them are the same thing to the server — one action at each beat, judged by its time (scoreTaps):
+// heart = tap the heart · target = tap the target that pops up · hold = hold the heart, let go on the beat · swipe = swipe the arrow's way.
+// Phase 1 is always the heart (the one the tutorial teaches); later phases are drawn, never the same game twice in a row.
+export const GAMES = ['heart', 'target', 'hold', 'swipe'] as const;
+export type Game = (typeof GAMES)[number];
+export interface Phase { start: number; end: number; game: Game }
+/** The game of each phase · `forced` (CALM_GAMES, tests) cycles a fixed list instead. */
+export function pickGames(n: number, rand: () => number = Math.random, forced: Game[] = []): Game[] {
+  const out: Game[] = [];
+  for (let k = 0; k < n; k++) {
+    if (forced.length) { out.push(forced[k % forced.length]); continue; }
+    if (k === 0) { out.push('heart'); continue; }
+    const pool = GAMES.filter((g) => g !== out[k - 1]);
+    out.push(pool[Math.floor(rand() * pool.length)]);
+  }
+  return out;
+}
 /** All beats of a phased attempt (ms from the start) + where each phase starts and ends. */
-export function makePhased(sp: Pick<Species, 'bpm' | 'wobble'>, phaseMs: number, n: number, gapMs: number, rand: () => number = Math.random): { beats: number[]; phases: Phase[]; duration: number } {
-  const beats: number[] = [], phases: Phase[] = [];
+export function makePhased(sp: Pick<Species, 'bpm' | 'wobble'>, phaseMs: number, n: number, gapMs: number, rand: () => number = Math.random, forced: Game[] = []): { beats: number[]; phases: Phase[]; duration: number } {
+  const beats: number[] = [], phases: Phase[] = [], games = pickGames(Math.max(1, n), rand, forced);
   let t0 = 0;
   for (let k = 0; k < Math.max(1, n); k++) {
     const own = makeBeats({ bpm: sp.bpm * (1 + 0.12 * k), wobble: Math.min(0.5, sp.wobble * (1 + 0.15 * k)) }, phaseMs, rand);
     for (const b of own) beats.push(t0 + b);
-    phases.push({ start: t0, end: t0 + phaseMs });
+    phases.push({ start: t0, end: t0 + phaseMs, game: games[k] });
     t0 += phaseMs + gapMs;
   }
   return { beats, phases, duration: t0 - gapMs };
