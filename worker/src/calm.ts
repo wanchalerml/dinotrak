@@ -41,12 +41,16 @@ export function pickGames(n: number, rand: () => number = Math.random, forced: G
   }
   return out;
 }
+// DT-178 (Kelvin 30 ต.ค. "ปรับความยากของแต่ละด่านลดลง สำหรับ 10 Level แรก"): `ease` 0…1 (the beginner help) makes every phase gentler —
+// a slower heart (up to −25 %), a steadier one (wobble up to −50 %) and no speeding up from phase to phase at full help.
+export const EASE = { bpm: 0.25, wobble: 0.5 };
 /** All beats of a phased attempt (ms from the start) + where each phase starts and ends. */
-export function makePhased(sp: Pick<Species, 'bpm' | 'wobble'>, phaseMs: number, n: number, gapMs: number, rand: () => number = Math.random, forced: Game[] = []): { beats: number[]; phases: Phase[]; duration: number } {
+export function makePhased(sp: Pick<Species, 'bpm' | 'wobble'>, phaseMs: number, n: number, gapMs: number, rand: () => number = Math.random, forced: Game[] = [], ease = 0): { beats: number[]; phases: Phase[]; duration: number } {
   const beats: number[] = [], phases: Phase[] = [], games = pickGames(Math.max(1, n), rand, forced);
+  const e = Math.max(0, Math.min(1, ease)), bpm = sp.bpm * (1 - EASE.bpm * e), wobble = sp.wobble * (1 - EASE.wobble * e);
   let t0 = 0;
   for (let k = 0; k < Math.max(1, n); k++) {
-    const own = makeBeats({ bpm: sp.bpm * (1 + 0.12 * k), wobble: Math.min(0.5, sp.wobble * (1 + 0.15 * k)) }, phaseMs, rand);
+    const own = makeBeats({ bpm: bpm * (1 + 0.12 * (1 - e) * k), wobble: Math.min(0.5, wobble * (1 + 0.15 * (1 - e) * k)) }, phaseMs, rand);
     for (const b of own) beats.push(t0 + b);
     phases.push({ start: t0, end: t0 + phaseMs, game: games[k] });
     t0 += phaseMs + gapMs;

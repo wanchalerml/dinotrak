@@ -386,6 +386,13 @@ await t('DT-174 #สุ่มเกมด่าน (Kelvin 29 Oct): each phase d
   const ph = C.makePhased({ bpm: 80, wobble: 0.1 }, 2500, 3, 500); eq(ph.phases.every((x) => C.GAMES.includes(x.game)), true); eq(ph.phases[0].game, 'heart');
   eq(C.scoreTaps(ph.beats, ph.beats.map((b) => b + 30), 110), 1, 'the same timing score whatever the game');
 });
+await t('DT-178 levels 1–10: every phase easier — slower, steadier heart, no speed-up between phases (Kelvin 30 Oct)', async () => {
+  const C = await import('../src/calm.ts'), fixed = () => 0.5;
+  const hard = C.makePhased({ bpm: 90, wobble: 0 }, 10_000, 3, 0, fixed), easy = C.makePhased({ bpm: 90, wobble: 0 }, 10_000, 3, 0, fixed, [], 1);
+  const per = (x) => x.phases.map((p) => x.beats.filter((b) => b >= p.start && b < p.end).length);
+  eq(per(easy).every((n) => n === per(easy)[0]), true, 'eased phases keep the same pace ' + per(easy)); eq(per(hard)[2] > per(hard)[0], true, 'normal phases speed up ' + per(hard));
+  eq(easy.beats.length < hard.beats.length, true, 'eased = fewer beats ' + easy.beats.length + ' < ' + hard.beats.length);
+});
 await t('DT-176 levels 1–10 (Kelvin 30 Oct "10 Level แรกให้ไดโนเสาร์มาเกิดในรัศมี 50m บ่อยขึ้น 3 เท่า"): rifts of their own within 50 m on top of the shared ones · nobody else sees them · past level 10 none · the owner can catch one, someone else cannot', async () => {
   const P = { lat: KK.lat + 0.004, lng: KK.lng - 0.003, acc: 5 };
   const a = es256(good('user-bn-a')), b = es256(good('user-bn-b')), pro = es256(good('user-bn-pro'));
@@ -586,7 +593,7 @@ await t('DT-33 items: the right food widens the window · no item = 400 · brush
   await walkTo(tok, U, r);
   const diet = sp.get(r.species).diet, food = diet === 'plant' ? 'food_plant' : 'food_meat';
   const c = await (await post('/v1/rifts/start', tok, { rift: r.id, use: food })).json();
-  eq(c.food, 'liked', JSON.stringify(c)); eq(c.tol_ms, TOL[r.rarity] + 40 + 40 + 80, 'near + food + level-1 help (DT-131)'); eq(c.inv[food], bag0[food] - 1, 'spent');
+  eq(c.food, 'liked', JSON.stringify(c)); eq(c.tol_ms, TOL[r.rarity] + 40 + 40 + 120, 'near + food + level-1 help (DT-131/178)'); eq(c.inv[food], bag0[food] - 1, 'spent');
   await walkTo(tok, U, d);
   const b = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'brush' })).json(); eq(b.cracks_ok, (d.rarity === 'common' ? 2 : 1) + 1 + 1, 'brush + level-1 help (DT-131) ' + JSON.stringify(b)); eq(b.grid.layers, 2);
   const h = await (await post('/v1/rifts/start', tok, { rift: d.id, use: 'hammer' })).json(); eq(h.grid.layers, 1, 'hammer');

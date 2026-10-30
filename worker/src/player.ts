@@ -45,9 +45,11 @@ export const xpFor = (level: number) => Math.round(16.7 * (level - 1) ** 2 + 50 
 export const levelOf = (xp: number) => { let l = 1; while (l < 100 && xp >= xpFor(l + 1)) l++; return l; };
 // Kelvin 27 ต.ค. "Level 1-10 ให้เล่นง่ายๆ ให้ผู้เล่นคุ้นเคยกับเกมก่อน": beginner help, full at levels 1–5, tapering to none at 11.
 // Calm: a wider timing window, a lower score to pass and at most 2 phases · dig: one more crack allowed · each rift: up to 2 more tries.
+// DT-178 (Kelvin 30 ต.ค. "ปรับความยากของแต่ละด่านลดลง สำหรับ 10 Level แรก"): every phase easier too — window +120 ms (was +80), score −0.15
+// (was −0.1, floor 0.3), and a slower, steadier heart that does not speed up between phases (calm.ts EASE).
 export const BEGIN_TO = 10;
 export const beginner = (level: number) => Math.max(0, Math.min(1, (BEGIN_TO + 1 - level) / 6));
-export const BEGIN = { tolMs: 80, need: 0.1, needMin: 0.35, phases: 2, tries: 2 };
+export const BEGIN = { tolMs: 120, need: 0.15, needMin: 0.3, phases: 2, tries: 2 };
 export const TITLES = ['แทร็กเกอร์ฝึกหัด', 'นักตามรอย', 'นักสำรวจภาคสนาม', 'ผู้ฟังหัวใจ', 'นักขุดมือทอง', 'ผู้เฝ้ารอยแยก', 'นักบรรพชีวินภาคสนาม', 'ผู้พิทักษ์ยุค', 'ตำนานรอยแยก', 'ปรมาจารย์ข้ามเวลา'];
 export const titleOf = (level: number) => TITLES[Math.min(TITLES.length - 1, Math.floor(level / 10))];
 export const REF_LEVEL = 3, REF_GEMS = 10, REF_MAX = 30;
@@ -505,7 +507,7 @@ export class Player extends DurableObject<Env> {
       const likes = use === 'food_plant' ? ['plant', 'omni'].includes(species.diet) : use === 'food_meat' ? ['meat', 'fish', 'omni'].includes(species.diet) : false;
       const near = d <= NEAR_M, tol = TOL_MS[species.rarity] + (near ? NEAR_BONUS_MS : 0) + (likes ? r.foodBonus : 0) + Math.round(BEGIN.tolMs * r.help);
       const np = r.calmPhases || phaseCount(species.rarity), need = r.help ? Math.max(BEGIN.needMin, +(NEED[species.rarity] - BEGIN.need * r.help).toFixed(2)) : NEED[species.rarity];
-      const { beats, phases, duration } = makePhased(species, r.calmMs, r.help >= 0.5 ? Math.min(np, BEGIN.phases) : np, r.calmGap, Math.random, r.calmGames);
+      const { beats, phases, duration } = makePhased(species, r.calmMs, r.help >= 0.5 ? Math.min(np, BEGIN.phases) : np, r.calmGap, Math.random, r.calmGames, r.help);
       m.pending = { id: base.attempt, started: now, mode: 'calm', species: species.id, beats, phases, dur: duration, tol, need };
       out = { ...base, beats, phases, duration_ms: duration, tol_ms: tol, need: m.pending.need, near, food: use ? (likes ? 'liked' : 'ignored') : null, beginner: r.help > 0 };
     }
