@@ -137,7 +137,7 @@ export class Player extends DurableObject<Env> {
   private async rulesFor() { const r = this.rules(), f = await this.help(); return { ...r, attempts: r.attempts + Math.ceil(BEGIN.tries * f), help: f }; }
   private rules() {
     const e = this.env;
-    return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 50_000), calmGap: +(e.CALM_GAP_MS ?? 4000), calmPhases: e.CALM_PHASES ? +e.CALM_PHASES : 0,
+    return { range: +(e.CALM_RANGE_M ?? 40), wide: +(e.WIDE_RANGE_M ?? 150), fresh: +(e.POS_FRESH_MS ?? 120_000), calmMs: +(e.CALM_MS ?? 25_000), calmGap: +(e.CALM_GAP_MS ?? 4000), calmPhases: e.CALM_PHASES ? +e.CALM_PHASES : 0,
       calmGames: String(e.CALM_GAMES ?? '').split(',').filter((g): g is Game => (GAMES as readonly string[]).includes(g)),
       attempts: +(e.CALM_ATTEMPTS ?? 3), digMs: +(e.DIG_MS ?? 30_000), reveal: +(e.REVEAL_M ?? 120), foodBonus: +(e.FOOD_BONUS_MS ?? 40),
       scanRange: +(e.SCAN_RANGE_M ?? 40), scanCd: +(e.SCAN_COOLDOWN_MS ?? 5 * 60_000), eggChance: +(e.EGG_CHANCE ?? 0.15), eggMax: +(e.EGG_MAX ?? 6),

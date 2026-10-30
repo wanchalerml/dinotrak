@@ -2770,7 +2770,7 @@ else {
     eq(order.out && order.del && !order.inPlayer && order.foot > order.player && order.foot >= order.last - 1, true, JSON.stringify(order));
     eq(await pg.evaluate(() => document.body.classList.contains('dt-sheetmin')), false);
     // an empty spot of the map (a rift or trace pin may sit anywhere)
-    const free = await pg.evaluate(() => { const cv = window.__dtMap.getCanvas(), r = document.getElementById('dt-sheet').getBoundingClientRect(); for (let y = 200; y < innerHeight - 40; y += 37) for (let x = 30; x < r.left - 30; x += 41) if (document.elementFromPoint(x, y) === cv) return { x, y }; return null; });
+    const free = await pg.evaluate(() => { const cv = window.__dtMap.getCanvas(), r = document.getElementById('dt-sheet').getBoundingClientRect(); for (let y = 200; y < innerHeight - 40; y += 37) for (let x = 30; x < r.left - 30; x += 41) if (document.elementFromPoint(x, y) === cv && !window.__dtPick3d(x, y)) return { x, y }; return null; }); // not on a 3D dinosaur: tapping one selects it (DT-165) — CI run 67
     eq(!!free, true, 'an empty spot on the map');
     await pg.mouse.click(free.x, free.y); await pg.waitForFunction(() => document.body.classList.contains('dt-sheetmin'), null, { timeout: 15000 });
     await pg.click('#dt-grip'); await pg.waitForFunction(() => !document.body.classList.contains('dt-sheetmin'), null, { timeout: 15000 });

@@ -1837,6 +1837,7 @@
     });
     return best;
   }
+  if (TEST) window.__dtPick3d = function (x, y) { return pick3d({ x: x, y: y }); }; // tests: is this spot a 3D dinosaur's body?
   function mapTapHides(m) {
     var moved = false, at0 = null;
     // ลากแล้วปล่อยเร็ว ๆ (เครื่องช้า) MapLibre อาจยิง click ก่อน dragstart → วัดระยะนิ้วเองด้วย (> 6 px = ลาก ไม่ใช่แตะ)

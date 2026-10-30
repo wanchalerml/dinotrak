@@ -19,8 +19,9 @@ export function makeBeats(sp: Pick<Species, 'bpm' | 'wobble'>, durationMs: numbe
 }
 
 // Kelvin 25 ต.ค. "ใช้เวลาจับสัตว์ประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
-// fight of several phases of CALM_MS (50 s) each with a short breather; the heart speeds up phase by phase.
-// common 2 phases ≈ 1¾ min · uncommon 3–4 ≈ 2¾–3¾ min · rare 5–6 ≈ 4½–5½ min (the count is drawn per attempt)
+// fight of several phases of CALM_MS each with a short breather; the heart speeds up phase by phase.
+// DT-179 (Kelvin 30 ต.ค. "ลดเวลาในแต่ละด่านลงครึ่งนึง"): a phase is 25 s (was 50 s) →
+// common 2 phases ≈ 1 min · uncommon 3–4 ≈ 1½–2 min · rare 5–6 ≈ 2½–3 min (the count is drawn per attempt)
 export const PHASES: Record<Rarity, [number, number]> = { common: [2, 2], uncommon: [3, 4], rare: [5, 6] };
 export const phaseCount = (r: Rarity, rand: () => number = Math.random) => PHASES[r][0] + Math.floor(rand() * (PHASES[r][1] - PHASES[r][0] + 1));
 // #สุ่มเกมด่าน (Kelvin 29 Oct "ตอนนี้ minigame จับสัตว์ทั้ง 6 ด่าน เป็นเกมส์เดียวกันหมดหรือหลากหลายเกมส์สุ่มด่านกัน"): every phase shows one of
