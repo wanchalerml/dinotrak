@@ -2830,7 +2830,7 @@ else {
       await pg.evaluate((s) => { localStorage.setItem('dt_session', s); }, JSON.stringify(sessionOf('user-ui-gonce'))); await pg.reload(); await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
     }
     await pg.evaluate(() => { const b = document.getElementById('dt-google'); for (let i = 0; i < 3; i++) window.DTAuth.mount(b, {}); });
-    await sleep(300); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds');
+    await pg.waitForSelector('.dt-gbtn', { state: 'attached', timeout: 15000 }); await sleep(300); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds'); // CI run 66: 0 after 300 ms on the slow runner
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('#dino-line-store LINE stickers in the shop: hidden until the admin opens them · opening waits for the LINE STORE pages (404 = not yet, force = anyway) · links line.me/S/sticker/<ID> (LINE app on phones) + all-sets page · hidden in the Android app (data-noapp) · ?stickerpreview=1 for the admin', async () => {
