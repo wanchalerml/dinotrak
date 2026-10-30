@@ -1923,8 +1923,12 @@ else {
     await pg.screenshot({ path: `${OUT}/p2b-dig.png` });
     eq(await pg.locator('#dt-diggrid .hint').count() > 0, true, 'bone hints after the first layer');
     await pg.evaluate(() => { const d = window.__dtDig; d.bones.forEach((i) => d.dig(i)); });
+    // Kelvin 30 Oct "เช็ครูปฟอสซิลไม่แสดง": every bare bone shows the game's bone picture (SVG, not a font emoji) · finished = the dinosaur over the skeleton
+    eq(await pg.evaluate(() => document.querySelectorAll('#dt-diggrid .bone .dt-bonei .dt-art').length === window.__dtDig.bones.length), true, 'a bone picture in every bone cell');
+    await pg.locator('#dt-diggrid').screenshot({ path: `${OUT}/p2b-bones.png` });
     try { await pg.waitForFunction(() => /ปลุกชีพ/.test(document.getElementById('dt-digresult').textContent), null, { timeout: 10000 }); }
     catch (e) { throw new Error('result: ' + await pg.textContent('#dt-digresult')); }
+    eq(await pg.locator('#dt-diggrid .dt-digrevive .dt-art').count(), 1, 'the dinosaur comes back to life over its bones'); await sleep(1100);
     await pg.screenshot({ path: `${OUT}/p2b-dug.png` });
     await pg.click('#dt-digclose'); eq(/ปลุกชีพแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says revived');
     const dex = await (await get('/v1/dex', sessionOf('user-ui-dig').access_token)).json(); eq(dex.caught[r.species].dug, 1, 'server log: dug');

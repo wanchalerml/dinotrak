@@ -720,7 +720,7 @@
     grid.textContent = ''; grid.style.gridTemplateColumns = 'repeat(' + c.grid.cols + ', 1fr)';
     for (var i = 0; i < n; i++) {
       st.dirt.push(c.grid.layers);
-      var b = el('button', 'd' + c.grid.layers, '🦴'); b.type = 'button'; b.setAttribute('data-i', i); b.setAttribute('aria-label', 'ดิน'); grid.appendChild(b); cells.push(b);
+      var b = el('button', 'd' + c.grid.layers); b.type = 'button'; b.setAttribute('data-i', i); b.setAttribute('aria-label', 'ดิน'); grid.appendChild(b); cells.push(b);
     }
     st.cells = cells; st.bone = bone;
     digEnd('', '', false); $('dt-digfb').textContent = '';
@@ -728,6 +728,15 @@
     st.timer = setInterval(function () { bar.style.transform = 'scaleX(' + Math.max(0, 1 - (performance.now() - st.t0) / c.duration_ms) + ')'; }, 200);
     st.end = setTimeout(function () { finishDig(st); }, c.duration_ms);
     if (TEST) window.__dtDig = { bones: c.bones, dig: function (i) { digAt(i); } }; // ทดสอบในเครื่องเท่านั้น
+  }
+  // Kelvin 30 ต.ค. ภาพหน้าจอ "เช็ครูปฟอสซิลไม่แสดง": เดิมเป็นอีโมจิ 🦴 ในตัวอักษร (บางเครื่องไม่ขึ้น) → ภาพกระดูก SVG ของเกมเอง
+  // หันตามโครงกระดูก: มีชิ้นข้าง ๆ ซ้าย/ขวา = แนวนอน · บน/ล่าง = แนวตั้ง · ขุดครบ = ตัวไดโนเสาร์ปรากฏเหนือโครงกระดูก (ปลุกชีพ)
+  function boneArt(st, i) {
+    var cols = st.c.grid.cols, isB = function (k) { return k >= 0 && k < st.dirt.length && st.bone[k]; };
+    var h = (i % cols > 0 && isB(i - 1)) || (i % cols < cols - 1 && isB(i + 1)), v = isB(i - cols) || isB(i + cols);
+    // ทิศของกระดูกตามเพื่อนบ้าน: แนวนอน 0° แนวตั้ง 90° เป็นกลุ่ม/เดี่ยว เฉียง · ภาพ SVG ต้นแบบเอียง 45° ส่วนภาพ 3 มิติวางแนวนอน
+    var deg = (h && !v ? 0 : v && !h ? 90 : -35) - (ART.is3d() ? 0 : 45);
+    st.cells[i].innerHTML = '<span class="dt-bonei" style="transform:rotate(' + deg + 'deg)">' + ART.icon('bone', '#f6efdc') + '</span>';
   }
   function digAt(i) {
     var st = rf.dig; if (!st || st.done || i < 0 || i >= st.dirt.length || st.taps.length >= 400) return;
@@ -738,10 +747,10 @@
       b.className = 'd' + st.dirt[i] + (st.bone[i] && st.dirt[i] > 0 ? ' hint' : '') + (st.bone[i] && st.dirt[i] === 0 ? ' bone' : '');
       b.setAttribute('aria-label', st.dirt[i] ? (st.bone[i] ? 'มีอะไรแข็ง ๆ' : 'ดิน') : st.bone[i] ? 'ร่องรอยโบราณ' : 'ว่าง');
       FX.sfx('dig');
-      if (st.bone[i] && st.dirt[i] === 0) { fb.textContent = 'เจอร่องรอยโบราณ!'; fb.className = 'dt-feedback hit'; FX.sfx('hit'); FX.burst(b, '#fff3c4', 6); }
+      if (st.bone[i] && st.dirt[i] === 0) { boneArt(st, i); fb.textContent = 'เจอร่องรอยโบราณ!'; fb.className = 'dt-feedback hit'; FX.sfx('hit'); FX.burst(b, '#fff3c4', 6); }
     } else if (st.bone[i]) {
       FX.sfx('crack'); FX.vib(40); FX.shake($('dt-diggrid'));
-      st.cracks++; b.className = 'd0 crack'; fb.textContent = 'ร่องรอยโบราณร้าว! (' + st.cracks + ')'; fb.className = 'dt-feedback miss';
+      st.cracks++; b.className = 'd0 bone crack'; if (!b.firstChild) boneArt(st, i); fb.textContent = 'ร่องรอยโบราณร้าว! (' + st.cracks + ')'; fb.className = 'dt-feedback miss';
     }
     if (st.c.bones.every(function (k) { return st.dirt[k] === 0; })) setTimeout(function () { finishDig(st); }, 250);
   }
@@ -761,6 +770,7 @@
       rf.busy = false; st.r.attempts_left = k.attempts_left; gotProgress(k.progress); if (k.calmed) tutDone(3);
       var sp = rf.species[st.r.species] || {};
       if (k.calmed) FX.celebrate($('dt-digresult'), '+1 🦕'); else FX.sfx('lose');
+      if (k.calmed) { var rv = el('div', 'dt-digrevive'); rv.setAttribute('aria-hidden', 'true'); rv.innerHTML = alive(ART.sprite(st.r.species)); $('dt-diggrid').appendChild(rv); }
       if (k.calmed) { markDone(st.r); digEnd('ขุดครบ! ปลุกชีพ ' + (sp.name_th || '') + ' สำเร็จ พาเข้าสวนสัตว์แล้ว' + (k.cracks ? ' (ร่องรอยโบราณร้าว ' + k.cracks + ')' : ''), 'win', false); }
       else digEnd('ยังไม่สำเร็จ: เจอร่องรอยโบราณ ' + k.cleared + ' จาก ' + k.bones + ' ชิ้น · ร่องรอยโบราณร้าว ' + k.cracks + ' (ได้ไม่เกิน ' + k.cracks_ok + ') · เหลือ ' + k.attempts_left + ' ครั้ง', 'lose', k.attempts_left > 0 && here(st.r) <= rf.range && left(st.r) > 0);
       renderRifts();
