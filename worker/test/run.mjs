@@ -2819,7 +2819,7 @@ else {
     await pg.waitForSelector('#dt-login:not([hidden])', { timeout: 10000 }); eq(await pg.evaluate(() => localStorage.getItem('dt_session')), null);
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('Google button only once: sign out → back to the sign-in card shows ONE Google button, however many times (Kelvin 27 ต.ค. screenshot: 3 buttons after logout)', async () => {
+  await t('UI Google button only once: sign out → back to the sign-in card shows ONE Google button, however many times (Kelvin 27 ต.ค. screenshot: 3 buttons after logout)', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-gonce'), base);
     // a fake Google Identity Services script (the real one is blocked in tests)
     await ctx.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{id:{initialize:function(){},renderButton:function(el){el.innerHTML="<div class=fakeg>Sign in with Google</div>";}}}};' }));
@@ -2827,10 +2827,12 @@ else {
     for (let i = 0; i < 3; i++) {
       await pg.evaluate(() => document.getElementById('dt-out').click()); await pg.waitForSelector('#dt-login:not([hidden]) .dt-gbtn', { timeout: 10000 }); await sleep(300);
       eq(await pg.locator('#dt-login .dt-gbtn').count(), 1, 'one Google button after sign-out #' + (i + 1));
+      if (i === 2) { // on the sign-in card (Google's script already loaded — on a signed-in page loading it can pass its 8 s limit on CI, runs 66/68)
+        await pg.evaluate(() => { const b = document.getElementById('dt-google'); for (let k = 0; k < 3; k++) window.DTAuth.mount(b, {}); });
+        await sleep(500); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds');
+      }
       await pg.evaluate((s) => { localStorage.setItem('dt_session', s); }, JSON.stringify(sessionOf('user-ui-gonce'))); await pg.reload(); await pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT });
     }
-    await pg.evaluate(() => { const b = document.getElementById('dt-google'); for (let i = 0; i < 3; i++) window.DTAuth.mount(b, {}); });
-    await pg.waitForSelector('.dt-gbtn', { state: 'attached', timeout: 15000 }); await sleep(300); eq(await pg.locator('.dt-gbtn').count(), 1, 'mounting again replaces, never adds'); // CI run 66: 0 after 300 ms on the slow runner
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('#dino-line-store LINE stickers in the shop: hidden until the admin opens them · opening waits for the LINE STORE pages (404 = not yet, force = anyway) · links line.me/S/sticker/<ID> (LINE app on phones) + all-sets page · hidden in the Android app (data-noapp) · ?stickerpreview=1 for the admin', async () => {
