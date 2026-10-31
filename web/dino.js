@@ -127,7 +127,8 @@
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
     iaBar(); DEMO.want = true; demoMarker(); desktopQr(); seenPlay();
-    if (window.__dtEarlyTap) { window.__dtEarlyTap = 0; $('dt-demo').classList.remove('dt-wait'); setTimeout(demo, 0); } // #dino-ads-fix: แตะ "เล่นเลย" ก่อนสคริปต์โหลดเสร็จ = เล่นเลยเมื่อพร้อม if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
+    if (window.__dtEarlyTap) { window.__dtEarlyTap = 0; $('dt-demo').classList.remove('dt-wait'); setTimeout(demo, 0); } // #dino-ads-fix: แตะ "เล่นเลย" ก่อนสคริปต์โหลดเสร็จ = เล่นเลยเมื่อพร้อม
+    if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: แถบบนสุด + อีเมล + เปิดใน Chrome/Safari (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
