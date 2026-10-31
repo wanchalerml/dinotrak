@@ -53,7 +53,7 @@
 })();
 </script>
 <script src="/appgeo.js?v=9555d577"></script>
-<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=4dfb46cd"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=1d2361b8"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
+<script type="text/x-dino-lang" id="dt-lang-en" src="/lang-en.js?v=2d9636f0"></script><script type="text/x-dino-lang" id="dt-lang-lo" src="/lang-lo.js?v=9f5b9d7b"></script><!-- โหลดจริงเฉพาะโหมดอังกฤษ (i18n.js) -->
 <script src="/i18n.js?v=02b32a81"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="index, follow, max-image-preview:large">
@@ -94,8 +94,8 @@
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="/dino.css?v=d5a6cee3">
-<link rel="stylesheet" href="/look.css?v=1e69b0dc">
-<link rel="stylesheet" href="/halloween.css?v=b63510e6">
+<link rel="stylesheet" href="/look.css?v=837de013">
+<link rel="stylesheet" href="/halloween.css?v=f1f7db43">
 </head>
 <body>
 <noscript><main data-noi18n style="max-width:640px;margin:0 auto;padding:24px 16px;color:#eef1ff;font:17px/1.7 system-ui,sans-serif"><h1>DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง</h1><p>เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา</p><p>เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่ <a href="/learn/thai-dinosaurs/" style="color:#35f2ff">ไดโนเสาร์ไทยมีกี่ชนิด</a> และ <a href="/learn/" style="color:#35f2ff">ความรู้ไดโนเสาร์</a></p></main></noscript>
@@ -113,6 +113,13 @@
 <div class="dt-app">
   <div id="dt-map" class="dt-map" aria-label="แผนที่"></div>
   <div class="dt-hwsky" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="g1"></i><i class="c1"></i></div>
+  <!-- #dino-ads-fix (ข) Kelvin 31 ต.ค.: คลิปเล่นจริง 10 วิ บนจอแรก (คนที่ยังไม่เข้าสู่ระบบ) · ปุ่ม "เล่นเลย" อยู่ที่เดิม · แตะคลิป = ลองจับ
+       คลิปโหลดหลังหน้าเสร็จ (ไม่แย่งเน็ตกับปุ่ม) · ประหยัดเน็ต/ลดการเคลื่อนไหว = ภาพนิ่ง · media/play10.mp4 ตัดจากคลิป 01-calm (worker/test/clips.mjs) -->
+  <div class="dt-clipbox" id="dt-clipbox" role="button" tabindex="0" aria-label="คลิปเล่นจริงในเกม แตะเพื่อลองจับ" hidden>
+    <video id="dt-clipv" muted playsinline loop preload="none" poster="/media/play10.jpg" width="270" height="480"></video>
+    <span class="dt-cliptag">🎬 เล่นจริงในเกม</span>
+    <button class="dt-clipx" id="dt-clipx" type="button" aria-label="ปิดคลิป">✕</button>
+  </div>
   <div class="dt-iabar" id="dt-iabar" role="region" aria-label="เปิดในเบราว์เซอร์" hidden>
     <p><b>📲 เปิดใน Chrome/Safari เพื่อเก็บความคืบหน้า</b><small id="dt-iabarsub">เล่นตัวอย่างที่นี่ได้เลย</small></p>
     <a class="dt-btn" id="dt-iago" href="#">เปิด Chrome</a>
@@ -676,7 +683,7 @@
     if (s || /id_token=/.test(location.hash)) return;
     var l = document.getElementById('dt-login'), b = document.getElementById('dt-demo'), sp = document.getElementById('dt-splash');
     if (!l || !b) return;
-    l.hidden = false; if (sp) sp.classList.add('out');
+    l.hidden = false; if (sp) sp.classList.add('out'); var cb = document.getElementById('dt-clipbox'); if (cb) cb.hidden = false;
     b.addEventListener('click', function () { if (window.__dtBooted) return; window.__dtEarlyTap = 1; b.classList.add('dt-wait'); });
   } catch (e) {}
 })();
@@ -695,6 +702,6 @@
 <script src="/avatar.js?v=129a2564"></script>
 <script src="/arena.js?v=71c7e75b"></script>
 <script src="/sky.js?v=c209e103"></script>
-<script src="/dino.js?v=44a38a54"></script>
+<script src="/dino.js?v=3726eaac"></script>
 </body>
 </html>

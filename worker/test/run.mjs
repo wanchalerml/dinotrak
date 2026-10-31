@@ -1504,7 +1504,7 @@ if (!CHROME) console.log('skip UI tests: no Chromium (set CHROMIUM_PATH)');
 else {
   const { chromium } = await import('playwright-core');
   const SITE = join(root, '..', 'web');
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
   const web = createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, PAGE).pathname); if (p.endsWith('/')) p += 'index.html';
     const f = normalize(join(SITE, p));
@@ -1718,6 +1718,23 @@ else {
     }
     const r = await rawPost('/v1/client-error', null, { sid: 'x-dt180', app: 'web', msg: 'DT-180 line check', src: 'https://dinotrak.com/dino.js?v=ab12:120:15' }); eq(r.status, 200);
     eq((await errs()).find((x) => x.msg === 'DT-180 line check').src, '/dino.js:120:15', 'line kept, query gone');
+  });
+  await t('DT-181 UI #dino-ads-fix (ข) (Kelvin 31 Oct): a 10 s real-gameplay clip on the first screen for signed-out visitors · "เล่นเลย" still fully on a 360×640 screen · the clip loads after the page · tap the clip = the demo · ✕ = gone for today · signed in = no clip', async () => {
+    const { pg, ctx, errors } = await page(null, base, { noGeo: true, viewport: { width: 360, height: 640 } });
+    await pg.waitForSelector('#dt-clipbox:not([hidden])', { timeout: BOOT });
+    await pg.waitForFunction(() => /\/media\/play10\.mp4$/.test(document.getElementById('dt-clipv').src), null, { timeout: 15000 });
+    const o = await pg.evaluate(() => { const c = document.getElementById('dt-clipbox').getBoundingClientRect(), b = document.getElementById('dt-demo').getBoundingClientRect(), s = document.getElementById('dt-sheet').getBoundingClientRect();
+      return { clip: [Math.round(c.left), Math.round(c.top), Math.round(c.width), Math.round(c.height)], playIn: b.top >= 0 && b.bottom <= innerHeight, clear: c.bottom <= s.top, poster: document.getElementById('dt-clipv').poster }; });
+    eq(o.playIn && o.clear && o.clip[2] >= 90 && /play10\.jpg$/.test(o.poster), true, 'clip above the panel, Play fully on screen ' + JSON.stringify(o));
+    await pg.screenshot({ path: OUT + '/p20-clip.png' });
+    const head = await fetch(PAGE + '/media/play10.mp4'); eq(head.status === 200 && +(await head.arrayBuffer()).byteLength < 400000, true, 'the clip is small (< 400 KB)');
+    await pg.click('#dt-clipbox', { position: { x: 40, y: 120 } }); await pg.waitForSelector('#dt-game[open]', { timeout: 15000 }); eq(true, true, 'tap the clip = the demo');
+    await pg.evaluate(() => document.getElementById('dt-game').close()); await sleep(300);
+    await pg.click('#dt-clipx'); eq(await pg.isVisible('#dt-clipbox'), false, '✕ hides it');
+    await pg.reload(); await pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(800); eq(await pg.isVisible('#dt-clipbox'), false, 'still hidden today');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    const tok = sessionOf('user-clip181'); const b = await page(tok, base, { noGeo: true }); await b.pg.waitForSelector('#dt-player:not([hidden])', { timeout: BOOT }); await sleep(500);
+    eq(await b.pg.isVisible('#dt-clipbox'), false, 'signed in = no clip'); await b.ctx.close();
   });
   await t('DT-168 #dino-tiktok-play (Kelvin 28 Oct: TikTok visitors do not press play): a page loaded off screen (TikTok preloads ad pages) is not counted until it shows · ready = the Play button seen on screen · a tap on Play is counted even when the mini-game is not ready (and says so)', async () => {
     const UA = 'Mozilla/5.0 (Linux; Android 14; 23078PND5G Build/UKQ1.230804.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.6422.165 Mobile Safari/537.36 trill_360303 JsSdk/1.0 AppName/musical_ly BytedanceWebview/d8a21c6';

@@ -128,7 +128,7 @@
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
     iaBar(); DEMO.want = true; demoMarker(); desktopQr(); seenPlay();
     if (window.__dtEarlyTap) { window.__dtEarlyTap = 0; $('dt-demo').classList.remove('dt-wait'); setTimeout(demo, 0); } // #dino-ads-fix: แตะ "เล่นเลย" ก่อนสคริปต์โหลดเสร็จ = เล่นเลยเมื่อพร้อม
-    if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
+    if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp(); clipBox(true);
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: แถบบนสุด + อีเมล + เปิดใน Chrome/Safari (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
@@ -253,7 +253,7 @@
       pg.beta = j.beta || null; if (window.DT_I18N) DT_I18N.auto(j.beta && j.beta.country); // DT-100: นอกไทย + ยังไม่เคยเลือกภาษา = อังกฤษ
       if (j.beta && !j.beta.access) { msg(''); showBeta(j.beta, session, j.player); return; } // P9: ทดสอบแบบปิด ยังไม่มีสิทธิ์
       $('dt-beta').hidden = true;
-      loggedIn = true; demoGone(); if ($('dt-keep').open) $('dt-keep').close(); iaBar(); if ($('dt-email').open) $('dt-email').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
+      loggedIn = true; demoGone(); clipBox(false); if ($('dt-keep').open) $('dt-keep').close(); iaBar(); if ($('dt-email').open) $('dt-email').close(); $('dt-login').hidden = true; $('dt-player').hidden = false;
       $('dt-pid').textContent = String(j.player.id).slice(0, 8); pioBadge(j.player.pioneer); DT_TRACK('login');
       w3.id = String(j.player.id); w3.avatar = j.avatar || null; w3.bonds = j.bonds || null; w3.today = j.today || null; w3Avatar(); // P7: ตัวละครที่แต่งไว้ (ยังไม่แต่ง = สุ่มจากรหัส)
       pg.band = j.player.age_band || null; nb.share = j.share || { friends: false, near: false }; shareUI(); nbStart(); // P9 (DT-98/99)
@@ -2756,8 +2756,22 @@
     b.innerHTML = ART.sprite(DEMO.sp, 'alive'); var t = document.createElement('span'); t.textContent = 'แตะเพื่อจับ!'; b.appendChild(t);
     b.addEventListener('click', function (e) { e.stopPropagation(); demo(); });
     DEMO.m = new maplibregl.Marker({ element: b, anchor: 'bottom' }).setLngLat([DEMO.at.lng, DEMO.at.lat]).addTo(map);
-    if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6, padding: { top: !$('dt-iabar').hidden ? 70 : 0, bottom: 0, left: 0, right: 0 } }); // DT-166: แถบในแอปอยู่บนสุด → ไดโนเสาร์ต่ำลงมาให้เห็นป้าย // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
+    if (!gps.last && !gps.server) map.jumpTo({ center: [DEMO.at.lng, DEMO.at.lat], zoom: 16.6, padding: { top: !$('dt-iabar').hidden ? 70 : 0, bottom: 0, left: !$('dt-clipbox').hidden ? 150 : 0, right: 0 } }); // DT-166: แถบในแอปอยู่บนสุด → ไดโนเสาร์ต่ำลงมาให้เห็นป้าย // แผนที่อยู่เหนือแผงล่างอยู่แล้ว → ไดโนเสาร์กลางแผนที่
   }
+  // #dino-ads-fix (ข) คลิปเล่นจริง 10 วิ บนจอแรก (index.html #dt-clipbox) · โหลดวิดีโอหลังหน้าเสร็จ · ✕ = ปิดทั้งวันนี้
+  var CLIP = { off: false };
+  try { CLIP.off = localStorage.getItem('dt_clipoff') === new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); } catch (e) {}
+  function clipBox(on) {
+    var box = $('dt-clipbox'), v = $('dt-clipv'); if (!box || !v) return;
+    box.hidden = !on || CLIP.off; if (box.hidden) { try { v.pause(); } catch (e) {} return; }
+    box.classList.toggle('below', !$('dt-iabar').hidden); // แถบ "เปิดในเบราว์เซอร์" อยู่บนสุด → คลิปอยู่ใต้แถบ
+    var still = (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''))) || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var go = function () { if (still || box.hidden) return; if (!v.src) v.src = '/media/play10.mp4'; var p = v.play(); if (p && p.catch) p.catch(function () {}); };
+    if (document.readyState === 'complete') setTimeout(go, TEST ? 0 : 400); else window.addEventListener('load', function () { setTimeout(go, 400); }, { once: true });
+  }
+  $('dt-clipbox').addEventListener('click', function (e) { if (e.target.closest('#dt-clipx')) return; demo(); });
+  $('dt-clipbox').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); demo(); } });
+  $('dt-clipx').addEventListener('click', function () { CLIP.off = true; try { localStorage.setItem('dt_clipoff', new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)); } catch (e) {} clipBox(false); });
   function demoGone() { DEMO.want = false; if (DEMO.m) { DEMO.m.remove(); DEMO.m = null; } }
   function demo() {
     DT_TRACK('demo'); // นับการแตะก่อน: ถ้าเกมไม่พร้อม เดิมแตะแล้วเงียบ ไม่มีใครรู้
