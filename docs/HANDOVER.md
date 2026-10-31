@@ -24,6 +24,8 @@
   - ไฟล์ `web/media/play10.mp4` (144 KB, 270×480, H.264) + `play10.jpg` (ภาพนิ่ง) ตัดจากคลิป `01-calm` ธีมฮาโลวีน (อัดในแชทด้วย `CLIPS=1 CLIP_ONLY=01-calm CLIP_THEME=halloween CLIP_TILES=<maptiles>`) ช่วง 28.5–33.5 + 41–46 วิ: แตะหัวใจ PERFECT → ด่านสุดท้าย คอมโบ → จับได้แล้ว · อยากเปลี่ยนคลิป = ตัดใหม่ด้วย ffmpeg ชื่อเดิม
   - วัดผล: เทียบ `stay` (อยู่ครบ 15 วิ) และ `demo` (กดเล่น/แตะคลิป) ของคนจากโฆษณาก่อน/หลัง ใน d1-report "play funnel" (ก่อนแก้ 31 ต.ค. TikTok: stay 10%, demo 2.4%)
 
+> ⚠️ **`[skip ci]` ใน commit message = Cloudflare Pages ไม่ build ด้วย** (31 ต.ค.: DT-180/181 ไม่ขึ้นจริงจนกว่าจะ push commit ที่ไม่มีคำนี้) → แก้ `web/` ต้องมี commit ที่ไม่มี `[skip ci]` อย่างน้อย 1 อันใน push · กันเทสต์ GitHub ใช้ไม่ได้ทางนี้ (api.yml รันเฉพาะเมื่อแก้ `worker/**` อยู่แล้ว) · แก้แค่เอกสาร = `[CF-Pages-Skip]`
+
 ## 0) ย้ายมา repo ของเกมเอง (25 ต.ค. 2569 · Kelvin "เลือกข้อ ง สร้าง repo ได้เลย ทำต่อเลย")
 
 repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของเกมตั้งแต่ 25 ต.ค. · เดิมอยู่ใน repo rrevx (`site/dino` → `web/`, `workers/dino-api` → `worker/`, `docs/dino` + `docs/handover-dino.md` → `docs/`) · ส่วนอ้างอิงในเอกสารด้านล่างที่ยังเขียน `site/dino/…` / `workers/dino-api/…` = ไฟล์เดียวกันในโฟลเดอร์ใหม่ · แผน/เหตุผล = `docs/SPLIT-PLAN.md`
