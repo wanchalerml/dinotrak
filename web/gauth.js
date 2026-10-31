@@ -37,7 +37,8 @@ window.DTAuth = (function () {
     }).catch(function (e) { gisP = null; throw e; });
     return gisP;
   }
-  var inApp = function () { return /FBAN|FBAV|FB_IAB|Instagram|\bLine\/|; wv\)/.test(navigator.userAgent); }; // Google ไม่ให้ล็อกอินใน webview
+  // Google ไม่ให้ล็อกอินใน webview · #dino-ads-fix: + TikTok (ชื่อแบบอื่น) + ลายเซ็น WebView ของ Android ("Version/4.0 Chrome/") เว้นเบราว์เซอร์จริง
+  var inApp = function () { var ua = navigator.userAgent; return /FBAN|FBAV|FB_IAB|Instagram|\bLine\/|; wv\)|TikTok|musical_ly|BytedanceWebview|trill_|aweme|ByteLocale|ByteFullLocale|TTWebView/i.test(ua) || (/Android.*Version\/[\d.]+ (Mobile )?Chrome\//i.test(ua) && !/SamsungBrowser|MiuiBrowser|HuaweiBrowser|HeyTapBrowser|VivoBrowser|UCBrowser|OPR\/|Opera|EdgA|YaBrowser|Firefox|DuckDuckGo|Brave/i.test(ua)); };
 
   // หน้า Google แบบ redirect (สำรองเมื่อปุ่มของ Google โหลดไม่ได้) → กลับมาที่หน้านี้ #id_token=…&state=…
   function redirect() {
@@ -84,7 +85,9 @@ window.DTAuth = (function () {
   function mount(btn, o) {
     o = o || {};
     if (!btn || !CLIENT_ID || inApp() || !window.crypto || !crypto.getRandomValues) return;
+    var ready = false; setTimeout(function () { if (!ready && o.onSlow) o.onSlow(); }, 4000); // #dino-ads-fix: ช้าเกิน 4 วิ = ให้หน้าเกมโชว์ทางอีเมลไว้ก่อน (ยังรอปุ่ม Google ต่อ)
     loadGis().then(function () {
+      ready = true;
       var nonce = rand(), box = document.createElement('div'); box.className = 'dt-gbtn';
       var tapAt = 0, got = false, stuckT = 0;
       // แตะแล้วกลับมาที่หน้าเกมแต่ไม่ได้ token (Android ปิดแท็บเกมระหว่างเปิดหน้า Google / ป๊อปอัปถูกบล็อก) → onStuck ให้หน้าเสนอวิธี redirect
@@ -100,7 +103,7 @@ window.DTAuth = (function () {
       // ออกจากระบบแล้วกลับมาหน้าเข้าสู่ระบบ = วางใหม่ทับของเดิม (Kelvin 27 ต.ค. ภาพหน้าจอ: ปุ่ม Google ซ้อน 3 ปุ่มหลัง logout)
       if (btn.__gbox && btn.__gbox.parentNode) btn.__gbox.parentNode.removeChild(btn.__gbox);
       btn.__gbox = box; btn.hidden = true; btn.parentNode.insertBefore(box, btn);
-    }).catch(function (e) { if (o.onFallback) o.onFallback((e && e.message) || 'gis'); /* ปุ่มเดิมยังอยู่ (redirect) */ });
+    }).catch(function (e) { ready = true; if (o.onFallback) o.onFallback((e && e.message) || 'gis'); /* ปุ่มเดิมยังอยู่ (redirect) */ });
   }
 
   return {

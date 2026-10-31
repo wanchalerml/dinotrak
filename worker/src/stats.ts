@@ -34,7 +34,8 @@ export async function clientError(env: Env, req: Request) {
   if (errCount >= ERRORS_PER_DAY) return { ok: true, stored: false };
   errCount++;
   // only file:line of our own scripts — never a full URL with a query (it could hold a session id)
-  const src = typeof b.src === 'string' ? b.src.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '').slice(0, 120) : null;
+  // #dino-ads-fix: "/dino.js?v=hash:120:15" → "/dino.js:120:15" (the old rule cut from "?" and lost the line number)
+  const src = typeof b.src === 'string' ? b.src.replace(/^https?:\/\/[^/]+/, '').replace(/[?#][^:]*(?=(:\d+)+$)|[?#].*$/, '').slice(0, 120) : null;
   await env.DB.prepare('insert into client_errors (day, at, sid, app, msg, src) values (?, ?, ?, ?, ?, ?)')
     .bind(day, new Date(now).toISOString(), okSid(typeof b.sid === 'string' ? b.sid : null), okApp(typeof b.app === 'string' ? b.app : null), msg, src).run();
   return { ok: true, stored: true };

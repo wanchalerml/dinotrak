@@ -2,6 +2,7 @@
 //   npm test
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { generateKeyPairSync, sign, createHmac } from 'node:crypto';
 import { rmSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname, normalize, extname } from 'node:path';
@@ -789,7 +790,7 @@ await t('DT-52 numbers page: admin only · today\'s active trackers, sessions, c
   eq(today.dau >= 5, true, 'dau ' + today.dau); eq(today.sessions, 2); eq(today.crash_free, 0.5);
   eq(today.revenue_satang >= 3500 + 17900 + 35900, true, 'revenue ' + today.revenue_satang); eq(today.buyers >= 3, true);
   eq(today.d1, null, 'D1 not known yet today'); eq(st.totals.payers >= 3, true); eq(st.targets.d7, 0.15);
-  eq(st.errors[0].src, '/dino/dino.js', 'no host, no query');
+  eq(st.errors[0].src, '/dino/dino.js:12', 'no host, no query, line kept (#dino-ads-fix)');
   eq(st.cost.month_usd, null, 'no usage rows yet');
 });
 
@@ -1509,7 +1510,10 @@ else {
     const f = normalize(join(SITE, p));
     if (p.startsWith('/__tiles/')) { res.writeHead(204); return res.end(); }
     if (!f.startsWith(SITE) || !existsSync(f)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f));
+    // compressed like Cloudflare Pages does (DT-180 times the first screen on slow 3G: the bytes on the wire must be real)
+    const type = TYPES[extname(f)] || 'application/octet-stream', body = readFileSync(f);
+    if (/text|javascript|json|svg/.test(type) && /gzip/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { 'Content-Type': type, 'Content-Encoding': 'gzip' }); return res.end(gzipSync(body)); }
+    res.writeHead(200, { 'Content-Type': type }); res.end(body);
   }).listen(8800);
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'].concat(process.env.CLIPS ? ['--autoplay-policy=no-user-gesture-required'] : []) });
   globalThis.__browser = browser;
@@ -1655,6 +1659,65 @@ else {
     const c = await look('&theme=halloween', sessionOf('user-hw-1'));
     eq(c.r.hw, true); eq(c.r.badge, false, 'the badge is only on the first screen'); eq(c.errors.length, 0, 'page errors ' + c.errors.join(' | '));
     await c.pg.screenshot({ path: `${OUT}/p19-halloween-in.png` }); await c.ctx.close();
+  });
+  await t('DT-180 UI #dino-ads-fix (Kelvin 31 Oct: ad visitors did not play): ① a 360×640 Android on slow 3G sees "เล่นเลย" within 3 s (from the HTML, before the scripts) · a tap while loading plays once ready ② Google button failed = email is the big button above it + why (gis: … · app hints) in the error log ③ an Android WebView (Version/4.0 Chrome, no "wv") = in-app: no Google button · a real browser with the same mark is not ④ a "null" error while starting = the page loads fresh once, with the missing id · error line numbers kept', async () => {
+    const CHROME = 'Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+    const adm = es256(good('user-admin')), errs = async () => (await (await get('/v1/admin/stats', adm)).json()).errors || [];
+    // ① slow 3G (400 ms a request, 50 KB/s): the Play button shows from the HTML · tap at once → the demo opens when the game has loaded
+    {
+      const c2 = await browser.newContext({ viewport: { width: 360, height: 640 }, userAgent: CHROME, isMobile: true, hasTouch: true });
+      await c2.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', (r) => r.fulfill({ body: MLJS, contentType: 'text/javascript' }));
+      await c2.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', (r) => r.fulfill({ body: MLCSS, contentType: 'text/css' }));
+      await c2.route('https://maps.rrevx.com/**', (r) => r.fulfill({ body: JSON.stringify(STYLE), contentType: 'application/json' }));
+      await c2.route('https://accounts.google.com/**', (r) => r.abort()); await c2.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+      await c2.addInitScript(() => { try { localStorage.setItem('dino_lang', 'th'); localStorage.setItem('dino_music', '0'); } catch (e) {} });
+      const p2 = await c2.newPage(); const e2 = []; p2.on('pageerror', (e) => e2.push(e.message));
+      const cdp = await c2.newCDPSession(p2); await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 50000, uploadThroughput: 50000 });
+      const t0 = Date.now(); await p2.goto(`${PAGE}/?api=${encodeURIComponent(base)}&posInterval=0&early=1`, { waitUntil: 'commit' });
+      await p2.waitForFunction(() => { const b = document.getElementById('dt-demo'), l = document.getElementById('dt-login'); if (!b || !l || l.hidden) return false; const r = b.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.top >= 0; }, null, { timeout: 30000, polling: 100 });
+      const ms = Date.now() - t0; console.log('   DT-180 Play on screen after', ms, 'ms on slow 3G');
+      eq(ms < 3000, true, '"เล่นเลย" on a 360×640 screen within 3 s on slow 3G (' + ms + ' ms)');
+      eq(await p2.evaluate(() => !window.__dtBooted), true, 'before the game scripts have loaded');
+      const early = await p2.evaluate(() => { document.getElementById('dt-demo').click(); return { booted: !!window.__dtBooted, tap: window.__dtEarlyTap, wait: document.getElementById('dt-demo').classList.contains('dt-wait') }; });
+      eq(JSON.stringify(early), '{"booted":false,"tap":1,"wait":true}', 'a tap while loading is remembered, the button waits');
+      await p2.screenshot({ path: OUT + '/p20-early.png' });
+      await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await p2.waitForSelector('#dt-game[open] .dt-practice', { timeout: BOOT }); eq(await p2.evaluate(() => window.__dtEarlyTap), 0, 'the early tap opened the demo');
+      eq(e2.length, 0, 'page errors ' + e2.join(' | ')); await c2.close();
+    }
+    // ② Google's button cannot load (blocked in the tests) on a normal phone browser: email = the big button above it, the reason goes to the log
+    {
+      const { pg, ctx, errors } = await page(null, base, { ua: CHROME.replace('SM-A135F', 'SM-A256E'), noGeo: true, viewport: { width: 360, height: 640 } });
+      await pg.waitForSelector('#dt-emaillink.dt-emailbig:not([hidden])', { timeout: 20000 });
+      const o = await pg.evaluate(() => { const e = document.getElementById('dt-emaillink'), g = document.getElementById('dt-google'), r = e.getBoundingClientRect(); return { before: !!(e.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING), h: r.height, text: e.textContent }; });
+      eq(o.before && o.h >= 40 && /อีเมล/.test(o.text), true, 'email first, a full button ' + JSON.stringify(o));
+      await pg.screenshot({ path: OUT + '/p20-gisfail.png' });
+      await pg.waitForFunction(() => true); await sleep(1500);
+      const g = (await errs()).find((x) => /^gis: /.test(x.msg)); eq(!!g && /gis_blocked|gis_timeout/.test(g.msg) && !/SM-A256E/.test(g.msg), true, 'reason + app hints, no phone model ' + JSON.stringify(g));
+      eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+    }
+    // ③ Android WebView without "wv" (Version/4.0 Chrome/…) = in-app · Mi Browser has the same mark but is a real browser
+    {
+      const WV = 'Mozilla/5.0 (Linux; Android 12; V2111) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/118.0.5993.80 Mobile Safari/537.36';
+      const a = await page(null, base, { ua: WV, noGeo: true }); await a.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(500);
+      eq(await a.pg.evaluate(() => [document.getElementById('dt-inapp').hidden, document.getElementById('dt-google').hidden].join()), 'false,true', 'WebView = in-app box, no Google button'); await a.ctx.close();
+      const b = await page(null, base, { ua: WV.replace('Mobile Safari/537.36', 'Mobile Safari/537.36 XiaoMi/MiuiBrowser/18.4.30'), noGeo: true }); await b.pg.waitForSelector('#dt-login:not([hidden])', { timeout: BOOT }); await sleep(500);
+      eq(await b.pg.evaluate(() => document.getElementById('dt-inapp').hidden), true, 'Mi Browser = a normal browser'); await b.ctx.close();
+      // the server counts them the same way (/stats "เปิดจาก"): one test visit per user agent
+      const appOf = async (u, c) => { await fetch(base + '/v1/visit', { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': u }, body: JSON.stringify({ step: 'open', source: 'test', campaign: c, landing: '/' }) });
+        return (((await (await get('/v1/admin/visitors?days=1', adm)).json()).tests || []).find((x) => x.campaign === c) || {}).app; };
+      eq([await appOf(WV, 'dt180-wv'), await appOf(WV + ' XiaoMi/MiuiBrowser/18.4.30', 'dt180-mi'), await appOf(CHROME, 'dt180-chrome'), await appOf(CHROME + ' trill_360303', 'dt180-tt')].map((x) => x || '-').join(), 'other,browser,browser,tiktok', 'apps the server sees');
+    }
+    // ④ an old copy of the page without a button the script needs (an app kept the page, the script is new): one fresh load, then it says which id
+    {
+      const { pg, ctx } = await page(null, base, { noGeo: true, init: () => { new MutationObserver(() => { const x = document.getElementById('dt-coachdemo'); if (x) x.remove(); }).observe(document, { childList: true, subtree: true }); } });
+      await pg.waitForURL(/[?&]fresh=/, { timeout: 20000 }); await sleep(2500);
+      eq((pg.url().match(/fresh=/g) || []).length, 1, 'loaded fresh once, not again ' + pg.url());
+      const e = (await errs()).find((x) => /#dt-coachdemo \(boot\)/.test(x.msg)); eq(!!e && /^\/dino\.js:\d+:\d+$/.test(e.src), true, 'missing id + file:line:col ' + JSON.stringify(e));
+      await ctx.close();
+    }
+    const r = await rawPost('/v1/client-error', null, { sid: 'x-dt180', app: 'web', msg: 'DT-180 line check', src: 'https://dinotrak.com/dino.js?v=ab12:120:15' }); eq(r.status, 200);
+    eq((await errs()).find((x) => x.msg === 'DT-180 line check').src, '/dino.js:120:15', 'line kept, query gone');
   });
   await t('DT-168 #dino-tiktok-play (Kelvin 28 Oct: TikTok visitors do not press play): a page loaded off screen (TikTok preloads ad pages) is not counted until it shows · ready = the Play button seen on screen · a tap on Play is counted even when the mini-game is not ready (and says so)', async () => {
     const UA = 'Mozilla/5.0 (Linux; Android 14; 23078PND5G Build/UKQ1.230804.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/125.0.6422.165 Mobile Safari/537.36 trill_360303 JsSdk/1.0 AppName/musical_ly BytedanceWebview/d8a21c6';

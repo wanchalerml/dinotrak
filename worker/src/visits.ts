@@ -26,9 +26,12 @@ export function bucket(s: string | null | undefined): string {
 }
 /** utm_medium=paid → "<bucket>_paid" (งบโฆษณา 26–28 ต.ค.: หน้าตัวเลขแยกโฆษณาออกจากโพสต์) */
 export const paidOf = (src: string, medium: unknown) => (medium === 'paid' && !src.endsWith('_paid') && src !== 'direct' ? src + '_paid' : src);
+// real Android browsers that also say "Version/4.0 Chrome/" (not an app's built-in browser)
+const REAL_BROWSER = /SamsungBrowser|MiuiBrowser|HuaweiBrowser|HeyTapBrowser|VivoBrowser|UCBrowser|OPR\/|Opera|EdgA|YaBrowser|Firefox|DuckDuckGo|Brave/i;
 export function uaInfo(ua: string) {
   const ios = /iPhone|iPad|iPod/i.test(ua), android = /Android/i.test(ua);
-  const app = /Line\//.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/.test(ua) ? 'facebook' : /Instagram/.test(ua) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'tiktok' : /MicroMessenger|; wv\)/.test(ua) ? 'other' : null;
+  const app = /Line\//.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Messenger/.test(ua) ? 'facebook' : /Instagram/.test(ua) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview|trill_|aweme|ByteLocale|ByteFullLocale|TTWebView/i.test(ua) ? 'tiktok'
+    : /MicroMessenger|; wv\)/.test(ua) || (/Android.*Version\/[\d.]+ (Mobile )?Chrome\//i.test(ua) && !REAL_BROWSER.test(ua)) ? 'other' : null; // #dino-ads-fix: + Android WebView signature
   return { device: ios || android || /Mobile/i.test(ua) ? 'mobile' : 'desktop', os: ios ? 'ios' : android ? 'android' : 'other', app };
 }
 const salts = new Map<string, CryptoKey>();

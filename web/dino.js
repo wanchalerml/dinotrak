@@ -28,7 +28,7 @@
   // ธีมฮาโลวีน (html.hw · index.html <head>): แผนที่โทนฤดูใบไม้ร่วงตอนพลบค่ำ แต่ยังสว่างพออ่านกลางแดด
   if (document.documentElement.classList.contains('hw')) THEME = { background: '#e9dcc6', water: '#7f9fbd', landcover_wood: '#c9a46b', landcover_grass: '#d8c38f', park: '#cfae78', landuse_residential: '#e2d2bd', building: '#cdb8a6', landcover_sand: '#e6d2ad', landcover_wetland: '#b9b6a6', landuse_pitch: '#d3bc88', landuse_cemetery: '#b9a7b6', landuse_hospital: '#e3cfc8', landuse_school: '#e2cfb1' };
 
-  var $ = function (id) { return document.getElementById(id); };
+  var $ = function (id) { var e = document.getElementById(id); if (!e) $.miss = id; return e; }; // #dino-ads-fix: the id it last could not find goes with a "null" error
   var msg = function (t, err) { $('dt-msg').textContent = t || ''; $('dt-msg').classList.toggle('err', !!err); $('dt-retry').hidden = !err; };
   var stat = function (id, text, cls) { var el = $(id); el.textContent = text; el.className = cls || ''; };
   var ERR = { login_required: 'กรุณาเข้าสู่ระบบอีกครั้ง', login_check_unavailable: 'ตรวจการเข้าสู่ระบบไม่ได้ชั่วคราว ลองใหม่อีกครั้ง', server_error: 'เซิร์ฟเวอร์เกมขัดข้อง ลองใหม่ภายหลัง' };
@@ -45,7 +45,13 @@
     try { fetch(API + '/v1/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: SID, app: APP, msg: m, src: src || '' }), keepalive: true }).catch(function () {}); } catch (e) {}
   }
   // "Script error." = สคริปต์ข้ามโดเมนที่ไม่ใช่ของเกม (ปุ่ม Google / แอปแชทฉีดโค้ดเอง) เบราว์เซอร์ซ่อนรายละเอียด → ส่งพร้อมบอกว่าเปิดในแอปไหน (หน้าตัวเลขไม่นับเป็นข้อผิดพลาดของเกม)
-  window.addEventListener('error', function (e) { if (!e || !e.message) return; var x = /^Script error\.?$/.test(e.message) && !e.filename; report(x ? 'Script error. (' + ((navigator.userAgent.match(/FBAN|FBAV|Instagram|Line\/|TikTok|MicroMessenger|GSA/) || ['browser'])[0]) + ')' : e.message, x ? '' : (e.filename || '') + ':' + (e.lineno || 0)); });
+  window.addEventListener('error', function (e) {
+    if (!e || !e.message) return; var x = /^Script error\.?$/.test(e.message) && !e.filename, nul = / of null/.test(e.message) && $.miss;
+    report(x ? 'Script error. (' + ((navigator.userAgent.match(/FBAN|FBAV|Instagram|Line\/|TikTok|MicroMessenger|GSA/) || ['browser'])[0]) + ')' : e.message + (nul ? ' #' + $.miss + (window.__dtBooted ? '' : ' (boot)') : ''), x ? '' : (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0));
+    // #dino-ads-fix (31 ต.ค.: "Cannot read properties of null (reading 'addEventListener')" 8 ครั้ง จากโฆษณา TikTok): แอปบางตัวเก็บหน้าเว็บเก่าไว้
+    // แต่โหลดสคริปต์ใหม่ → ปุ่มใหม่ไม่มีในหน้าเก่า → เกมหยุดตั้งแต่เริ่ม · ล้มตอนเริ่มเพราะหาปุ่มไม่เจอ = โหลดหน้าใหม่จากเซิร์ฟเวอร์ 1 ครั้ง (?fresh=)
+    if (nul && !window.__dtBooted) { var k = 'dt_fresh'; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (er) { return; } var u = new URL(location.href); u.searchParams.set('fresh', Date.now().toString(36)); setTimeout(function () { location.replace(u.href); }, 300); }
+  });
   window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; report('unhandled: ' + (r && (r.message || r.code) || String(r))); });
 
   // แผนด่วน 25 ต.ค. ผู้เข้าชมก่อนเข้าสู่ระบบ (หน้าตัวเลข): เปิดหน้า → กดเริ่ม → เข้าสู่ระบบ → ยินยอม → จบการสอน · แต่ละขั้นส่งครั้งเดียวต่อวัน
@@ -120,12 +126,13 @@
     $('dt-dexbtn').hidden = true; $('dt-arbtn').hidden = true; if (window.DinoAR) DinoAR.close(); $('dt-bagbtn').hidden = true; $('dt-shopbtn').hidden = true; $('dt-socialbtn').hidden = true; $('dt-arenabtn').hidden = true; if ($('dt-arena').open) $('dt-arena').close(); $('dt-stations').hidden = true; $('dt-near').hidden = true; $('dt-traces').hidden = true; $('dt-rift').hidden = true; rf.sel = null; rf.list = []; rf.done = {}; drawRifts([]); tr.list = []; drawTraces([]);
     stat('dt-pos', 'เข้าสู่ระบบเพื่อบันทึกรอย', 'warn');
     w3.id = ''; w3.avatar = null; nb.share = { friends: false, near: false }; palsDraw([]); if (w3.world) { w3.world.remove('me'); w3.world.remove('buddy'); } w3.walker = null; w3.buddy = null;
-    iaBar(); DEMO.want = true; demoMarker(); desktopQr(); seenPlay(); if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
+    iaBar(); DEMO.want = true; demoMarker(); desktopQr(); seenPlay();
+    if (window.__dtEarlyTap) { window.__dtEarlyTap = 0; $('dt-demo').classList.remove('dt-wait'); setTimeout(demo, 0); } // #dino-ads-fix: แตะ "เล่นเลย" ก่อนสคริปต์โหลดเสร็จ = เล่นเลยเมื่อพร้อม if (gps.watch == null) stat('dt-gps', 'เปิดหลังเข้าสู่ระบบ', ''); $('dt-or').hidden = inApp();
     var b = $('dt-google');
     if (inApp()) { inAppBox(); return; } // แอปแชท: แถบบนสุด + อีเมล + เปิดใน Chrome/Safari (Google ไม่ให้ล็อกอินในแอป)
     // ปุ่มของ Google เอง (gauth.js): หน้าขออนุญาตขึ้นชื่อ DinoTrak · โหลดไม่ได้ = ปุ่มเดิมพาไปหน้า Google แล้วกลับมา
     // #dino-android-login: แตะปุ่ม Google (gtap) / ปุ่มของ Google โหลดไม่ได้ (nogis) แยกในหน้าตัวเลข → รู้ว่าติดขั้นไหน
-    if (window.DTAuth) window.DTAuth.mount(b, { onTap: function () { DT_TRACK('gtap'); }, onFallback: function () { DT_TRACK('nogis'); b.setAttribute('data-gfail', '1'); emailUi(); }, onStuck: function () { DT_TRACK('gstuck'); b.setAttribute('data-gfail', '1'); emailUi(); b.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; b.hidden = false; }, onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
+    if (window.DTAuth) window.DTAuth.mount(b, { onTap: function () { DT_TRACK('gtap'); }, onSlow: function () { b.setAttribute('data-gfail', '1'); emailUi(); }, onFallback: function (why) { DT_TRACK('nogis'); report('gis: ' + why + ' · ' + uaHint()); b.setAttribute('data-gfail', '1'); emailUi(); }, onStuck: function () { DT_TRACK('gstuck'); b.setAttribute('data-gfail', '1'); emailUi(); b.textContent = 'ไม่ขึ้นหน้า Google? แตะเข้าสู่ระบบอีกวิธี'; b.hidden = false; }, onStart: function () { DT_TRACK('start'); msg('กำลังเข้าสู่ระบบ…'); }, onError: function (m) { msg(m, true); } });
     pioneersLeft();
     // ย้ายโดเมนหลักเป็น dinotrak.com (Kelvin 25 ต.ค. 23:09): ล็อกอินเก็บแยกตามโดเมน → คนที่เคยเล่นที่ .app ต้องเข้าสู่ระบบใหม่ 1 ครั้ง (บัญชี Google เดิม = ผู้เล่นเดิม)
     $('dt-moved').hidden = !/(^|\.)dinotrak\.com$/.test(location.hostname) || Date.now() > Date.parse('2026-12-31T17:00:00Z');
@@ -139,11 +146,15 @@
   }
   function pioBadge(n) { var b = $('dt-piobadge'); b.hidden = !n; if (n) { b.textContent = '🏅 ผู้บุกเบิก #' + n; b.title = 'แทร็กเกอร์ผู้บุกเบิก 1,000 คนแรก'; } }
   // เปิดจากเบราว์เซอร์ในแอปแชท (Messenger/Facebook/IG/LINE/TikTok หรือ Android WebView) → ปุ่มเปิดใน Chrome / Safari + คัดลอกลิงก์
-  var IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|\bLine\/|TikTok|musical_ly|BytedanceWebview|; wv\)/i.test(navigator.userAgent) && !window.rrevApp;
+  // #dino-ads-fix (31 ต.ค.: คนจากโฆษณา TikTok ไม่ถูกนับว่าอยู่ในแอป ปุ่ม Google ล้ม 78/164): + ชื่อแอป TikTok แบบอื่น (trill_/aweme/ByteLocale/TTWebView)
+  // + ลายเซ็น WebView ของ Android ("Version/4.0 Chrome/") เว้นแต่เป็นเบราว์เซอร์จริงที่ใส่ไว้เหมือนกัน (Samsung/Mi/Huawei/…)
+  var TT_RE = /TikTok|musical_ly|BytedanceWebview|trill_|aweme|ByteLocale|ByteFullLocale|TTWebView/i;
+  var WV_RE = /; wv\)|Android.*Version\/[\d.]+ (Mobile )?Chrome\//i, REAL_RE = /SamsungBrowser|MiuiBrowser|HuaweiBrowser|HeyTapBrowser|VivoBrowser|UCBrowser|OPR\/|Opera|EdgA|YaBrowser|Firefox|DuckDuckGo|Brave/i;
+  var IN_APP = (/FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|\bLine\//i.test(navigator.userAgent) || TT_RE.test(navigator.userAgent) || (WV_RE.test(navigator.userAgent) && !REAL_RE.test(navigator.userAgent))) && !window.rrevApp;
   function inApp() { return IN_APP && !/[?&]gis=1/.test(location.search); }
   function isIos() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   // ลิงก์ไปเปิดใน Chrome/Safari · ชนะโหมดตัวอย่างแล้ว = ใส่ dw=1 ให้ Chrome รู้ว่ามีตัวรอเก็บเข้าสวนสัตว์ (ที่เก็บของแอปแชทกับ Chrome แยกกัน)
-  var APPNAME = /\bLine\//i.test(navigator.userAgent) ? 'line' : /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(navigator.userAgent) ? 'facebook' : /Instagram/i.test(navigator.userAgent) ? 'instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(navigator.userAgent) ? 'tiktok' : 'other';
+  var APPNAME = /\bLine\//i.test(navigator.userAgent) ? 'line' : /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(navigator.userAgent) ? 'facebook' : /Instagram/i.test(navigator.userAgent) ? 'instagram' : TT_RE.test(navigator.userAgent) ? 'tiktok' : 'other';
   // DT-166: utm/ref stay · iab=<app> says "came out of an in-app browser" (/stats) · no utm_source yet = the app's name
   function linkOut(demoWon) { var u = new URL(URL0), q = u.searchParams; q.delete('inapp'); q.delete('openExternalBrowser'); if (!q.get('iab')) q.set('iab', APPNAME); if (!q.get('utm_source')) q.set('utm_source', APPNAME); if (demoWon || wonDemo()) q.set('dw', '1'); return u; }
   // #dino-inapp-keep (Kelvin 27 ต.ค. มือถือจริง: ชนะตัวอย่างใน Messenger → เปิด Chrome → ล็อกอินแล้ว "ไม่เข้าสวนสัตว์"):
@@ -193,8 +204,16 @@
   // ── DT-166 เข้าสู่ระบบด้วยอีเมล (รหัส 6 หลัก) — ใช้ในแอปแชทได้ · เซิร์ฟเวอร์ปิดไว้ (ไม่มีกุญแจ) = ไม่โชว์ ──
   var EM = { ok: false, asked: false, addr: '', timer: null };
   function emailUi() {
-    var ia = inApp(), fail = $('dt-google').getAttribute('data-gfail') === '1';
-    $('dt-inappemail').hidden = !EM.ok; $('dt-keepemail').hidden = !EM.ok || !(ia || fail); $('dt-emaillink').hidden = !EM.ok || ia || !fail;
+    var ia = inApp(), fail = $('dt-google').getAttribute('data-gfail') === '1', el = $('dt-emaillink');
+    $('dt-inappemail').hidden = !EM.ok; $('dt-keepemail').hidden = !EM.ok || !(ia || fail); el.hidden = !EM.ok || ia || !fail;
+    // #dino-ads-fix: ปุ่ม Google โหลดไม่ได้/ช้า = อีเมลเป็นปุ่มใหญ่เหนือปุ่ม Google ทันที (เดิมเป็นลิงก์เล็กใต้ปุ่ม)
+    if (!el.hidden && !el.classList.contains('dt-btn')) { el.className = 'dt-btn dt-emailbig'; el.innerHTML = '✉️ เข้าสู่ระบบด้วยอีเมล <small>รับรหัส 6 หลัก</small>'; var g = $('dt-google'), box = g.__gbox && g.__gbox.parentNode ? g.__gbox : g; box.parentNode.insertBefore(el, box); }
+  }
+  // ชื่อแอป/เบราว์เซอร์ใน user agent (ไม่เอารุ่นเครื่อง ไม่เอาเลขเวอร์ชัน) → รู้ว่าแอปไหนโหลดปุ่ม Google ไม่ได้
+  function uaHint() {
+    var ua = navigator.userAgent, tail = ua.replace(/\([^)]*\)/g, ' ').split(/\s+/).map(function (x) { return x.split('/')[0].replace(/[\d_.]+$/, ''); })
+      .filter(function (x) { return x && !/^(Mozilla|AppleWebKit|KHTML,?|like|Gecko\)?|Chrome|Mobile|Safari|Version)$/.test(x); });
+    return (/; wv\)/.test(ua) ? 'wv ' : '') + (/Version\/[\d.]+ (Mobile )?Chrome\//.test(ua) ? 'v4 ' : '') + (IN_APP ? 'inapp ' : '') + tail.join(' ').slice(0, 80);
   }
   if (sb && sb.auth.methods) sb.auth.methods().then(function (m) { EM.ok = !!(m && m.email); emailUi(); });
   var EMERR = { bad_email: 'อีเมลไม่ถูกต้อง', wait_a_minute: 'รอ 1 นาทีแล้วขอรหัสใหม่', too_many: 'ขอรหัสบ่อยเกินไป ลองใหม่พรุ่งนี้ หรือเปิดใน Chrome/Safari แล้วใช้ Google', email_off: 'ยังเข้าสู่ระบบด้วยอีเมลไม่ได้ตอนนี้', email_send_failed: 'ส่งอีเมลไม่สำเร็จ ลองใหม่อีกครั้ง', bad_code: 'รหัสไม่ถูกต้อง', code_expired: 'รหัสหมดอายุ ขอรหัสใหม่', code_tries: 'ใส่รหัสผิดหลายครั้ง ขอรหัสใหม่' };
