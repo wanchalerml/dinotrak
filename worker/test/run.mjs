@@ -488,14 +488,26 @@ await t('DT-26 biome: an all-waterside place only opens waterside species', asyn
   eq(live.length > 0, true, 'some rifts');
   for (const r of live) { eq(r.biome, 'w', 'biome'); eq(sp.get(r.species).biomes.includes('w'), true, r.species); }
 });
-await t('DT-27 rare = footprints only (no id/species/spot) · standing on the last print reveals it ~60 m away', async () => {
+await t('DT-27/186 rare = footprints only (no id/species/spot) · near ANY print (≤ 60 m) it shows itself and walks over to the tracker (Kelvin 1 Nov: prints across a soi / in places you cannot enter) · training starts right there · nobody else sees where it came', async () => {
   const tr = await findTrail(30000, 'w');
-  eq(tr.tracks.length, 4); eq(tr.rarity, 'rare'); eq('id' in tr || 'species' in tr || 'lat' in tr, false, 'hidden');
-  const tok = es256(good('user-track-1')); const last = tr.tracks[3];
-  eq((await post('/v1/pos', tok, { ...last, acc: 5 })).status, 200);
-  const k = await (await get('/v1/rifts', tok)).json();
-  eq(k.rifts.some((x) => x.kind === 'rift' && x.rarity === 'rare' && Math.abs(x.dist_m - 60) <= 3), true, 'revealed rare rift 60 m from the last print');
-  eq(k.rifts.some((x) => x.track === tr.track), false, 'trail gone once revealed');
+  eq(tr.tracks.length, 4); eq(tr.rarity, 'rare'); eq('id' in tr || 'species' in tr || 'lat' in tr, false, 'hidden'); eq(tr.touch_m, 60);
+  const far = tr.tracks[0]; // the farthest print, 240 m from it
+  const off = (p, m) => ({ lat: p.lat + (p.lat - tr.tracks[1].lat) * m / 60, lng: p.lng + (p.lng - tr.tracks[1].lng) * m / 60 }); // m metres out past it, away from the others
+  const tok = es256(good('user-track-1')), other = es256(good('user-track-2'));
+  // not yet near a print: still footprints
+  const away = off(far, 90); eq((await post('/v1/pos', tok, { ...away, acc: 5 })).status, 200);
+  let k = await (await get('/v1/rifts', tok)).json(); eq(k.rifts.some((x) => x.track === tr.track), true, 'still prints 90 m from the nearest');
+  await sleep(14000); // the 25 km/h lock
+  const at = off(far, 40); eq((await post('/v1/pos', tok, { ...at, acc: 5 })).status, 200);
+  k = await (await get('/v1/rifts', tok)).json();
+  const r = k.rifts.find((x) => x.kind === 'rift' && x.rarity === 'rare' && x.came);
+  eq(!!r && r.dist_m <= 13, true, 'came out to the tracker ' + JSON.stringify(r && { d: r.dist_m, came: r.came }));
+  eq(k.rifts.some((x) => x.track === tr.track), false, 'trail gone once found');
+  const s = await post('/v1/rifts/start', tok, { rift: r.id }); eq(s.status, 200, 'trains it right there'); eq((await s.json()).species, r.species);
+  // the meeting point stays until the rift closes (walk away and back: same spot) · another tracker standing there still sees prints
+  const again = (await (await get('/v1/rifts', tok)).json()).rifts.find((x) => x.id === r.id); eq(again && again.lat === r.lat && again.lng === r.lng, true, 'same meeting point');
+  eq((await post('/v1/pos', other, { ...away, acc: 5 })).status, 200);
+  const ko = await (await get('/v1/rifts', other)).json(); eq(ko.rifts.some((x) => x.id === r.id && x.came), false, 'not shared with others');
 });
 await t('DT-28 dig: bones from the server → bare every bone without cracks = dug → in the log as dug', async () => {
   await refreshRIFTS();
@@ -2054,21 +2066,24 @@ else {
     if (await pg.evaluate(() => !!window.__dt3d)) await pg.waitForFunction((k) => !!window.__dt3d.world.get('relic:' + k), r.id, { timeout: 10000 });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-27 UI: footprints of a rare one → follow them → it shows itself', async () => {
+  await t('DT-27/186 UI: footprints of a rare one → walk to any print → it comes out to you · train it right there', async () => {
     const tr = await findTrail(45000, 'ui');
-    const first = tr.tracks[0], last = tr.tracks[3];
-    const { pg, ctx, errors } = await page(sessionOf('user-ui-track'), base, { geo: { latitude: first.lat, longitude: first.lng, accuracy: 5 } });
+    const first = tr.tracks[0], back = (m) => ({ lat: first.lat + (first.lat - tr.tracks[1].lat) * m / 60, lng: first.lng + (first.lng - tr.tracks[1].lng) * m / 60 }), start = back(80); // 80 m out past the farthest print (60 m = found)
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-track'), base, { geo: { latitude: start.lat, longitude: start.lng, accuracy: 5 } });
     // the list shows only the 4 nearest; pick the trail through the page's own selection (localhost hook)
     await pg.waitForFunction((k) => window.__dtRifts && window.__dtRifts.has(k), `t:${tr.track}`, { timeout: BOOT });
     await pg.evaluate((k) => window.__dtRifts.select(k), `t:${tr.track}`);
     eq(await pg.textContent('#dt-rname'), 'รอยเท้าตัวหายาก'); eq(await pg.isVisible('#dt-calmbtn'), false, 'nothing to calm yet');
     if ((await mapState(pg)) === 'พร้อม') await pg.waitForFunction(() => document.querySelectorAll('.dt-print').length >= 4, null, { timeout: BOOT });
     await pg.screenshot({ path: `${OUT}/p2b-tracks.png` });
-    await sleep(6000); await ctx.setGeolocation({ latitude: last.lat, longitude: last.lng, accuracy: 5 }); // 180 m in 6 s, a run not a teleport
+    eq(/เดินอีก 20 ม\./.test(await pg.textContent('#dt-rdist')), true, 'says how far to the touch radius: ' + await pg.textContent('#dt-rdist'));
+    await sleep(6000); await ctx.setGeolocation({ latitude: back(30).lat, longitude: back(30).lng, accuracy: 5 }); // 50 m in 6 s · 30 m from the print
     try { await pg.waitForFunction(() => /เจอแล้ว/.test(document.getElementById('dt-msg').textContent), null, { timeout: 25000 }); }
     catch (e) { throw new Error(`name="${await pg.textContent('#dt-rname')}" pos="${await pg.textContent('#dt-pos')}"`); }
     eq((await pg.textContent('#dt-rname')) !== 'รอยเท้าตัวหายาก', true, 'card now shows the animal');
     eq(await pg.isVisible('#dt-calmbtn'), true, 'calm/dig button back');
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); // it came to within training range
+    eq(/ออกมาหาคุณ/.test(await pg.textContent('#dt-rhint')), true, 'says it came: ' + await pg.textContent('#dt-rhint'));
     await pg.screenshot({ path: `${OUT}/p2b-revealed.png` });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });

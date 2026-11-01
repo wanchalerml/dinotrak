@@ -4,6 +4,13 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "รอยเท้าใกล้สุด {0} ม.{1}": "Nearest footprint {0} m{1}",
+ "· เดินอีก {0} ม.": "· walk {0} m more",
+ "· เดินอีก": "· walk",
+ "ตัวหายากทิ้งรอยเท้าไว้ 4 รอย เดินไปใกล้รอยไหนก็ได้ (ไม่เกิน {0} ม.) แล้วมันจะเดินออกมาหาคุณเอง ไม่ต้องตามเข้าซอยหรือที่ที่เข้าไม่ได้": "A rare one left 4 footprints. Get near any of them (within {0} m) and it will come out to you — no need to follow it down a soi or into places you can't enter",
+ "ตัวหายากทิ้งรอยเท้าไว้ 4 รอย เดินไปใกล้รอยไหนก็ได้ (ไม่เกิน": "A rare one left 4 footprints. Get near any of them (within",
+ "ม.) แล้วมันจะเดินออกมาหาคุณเอง ไม่ต้องตามเข้าซอยหรือที่ที่เข้าไม่ได้": "m) and it will come out to you — no need to follow it down a soi or into places you can't enter",
+ "🐾 มันตามรอยเท้าออกมาหาคุณแล้ว ฝึกได้ตรงนี้เลย": "🐾 It followed its footprints out to you — train it right here",
  "🎬 เล่นจริงในเกม": "🎬 Real gameplay",
  "คลิปเล่นจริงในเกม แตะเพื่อลองฝึก": "Real gameplay clip, tap to try training",
  "ปิดคลิป": "Close the clip",

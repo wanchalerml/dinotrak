@@ -70,7 +70,17 @@ export function metres(a: { lat: number; lng: number }, b: { lat: number; lng: n
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+// DT-186 (Kelvin 1 พ.ย. "ตามรอยเท้า … ปรับให้เล่นง่ายขึ้น ไม่ต้องเดินเยอะ เพราะบางทีรอยเท้าข้ามออกไปอีกซอย หรืออยู่ในสถานที่เข้าไม่ได้"):
+// standing within TRACK_TOUCH_M of ANY footprint reveals the rare one (not only REVEAL_M from the rift itself) · once revealed while the
+// tracker is out of training range, it "walks over": a meeting point MEET_M from the tracker towards it (per tracker, kept until the
+// rift closes) is where it shows and where training is allowed — its own spot may be across a soi or inside a place nobody can enter
+export const TRACK_TOUCH_M = 60, MEET_M = 12;
+interface Meet { lat: number; lng: number; closes: number }
 /** footprints of a rare rift: 4 prints walking in from 240 m away along its bearing, the last one 60 m short of it */
+function meetAt(pos: { lat: number; lng: number }, x: Rift): Meet {
+  const d = metres(pos, x), k = Math.min(1, MEET_M / Math.max(1, d));
+  return { lat: +(pos.lat + (x.lat - pos.lat) * k).toFixed(6), lng: +(pos.lng + (x.lng - pos.lng) * k).toFixed(6), closes: x.closes_at };
+}
 function trail(x: Rift): { lat: number; lng: number }[] {
   return [240, 180, 120, 60].map((d) => ({
     lat: +(x.lat + (d * Math.cos(x.bearing)) / 111_320).toFixed(6),
@@ -419,20 +429,26 @@ export class Player extends DurableObject<Env> {
     if (!pos) return json({ pos: null, rifts: [], range_m: r.range, wide_range_m: r.wide, server_time: now });
     const first = await this.tutRift(pos, now, player);
     const marks = await this.ctx.storage.list<Mark>({ prefix: 'r:' }), hide = await this.hidden();
+    const allMeets = [...(await this.ctx.storage.list<Meet>({ prefix: 'fd:' }))], gone = allMeets.filter(([, v]) => v.closes <= now).map(([k]) => k);
+    if (gone.length) await this.ctx.storage.delete(gone); // closed rifts' meeting points
+    const meets = new Map(allMeets.filter(([, v]) => v.closes > now)), newMeets: Record<string, Meet> = {};
     const own = (await this.nearKid()) ? await beginnerRifts(this.env, player, pos.lat, pos.lng, now, await this.boost()) : []; // DT-176/184: levels 1–15 — more dinosaurs within 100 m
     const rifts = [...(await riftsNear(this.env, pos.lat, pos.lng, now)), ...own]
       .filter((x) => x.wide || !hide.has(x.id.replace(/^b~/, '').split('.')[0]))
       .map((x) => {
         const d = metres(pos, x), m = marks.get('r:' + x.id);
         // DT-27: a rare one shows only its footprints until the tracker is within REVEAL_M — follow them to find it
-        if (x.rarity === 'rare' && !x.wide && d > r.reveal && !m) {
-          const tracks = trail(x);
-          return { kind: 'tracks' as const, track: x.tid, rarity: x.rarity, closes_at: x.closes_at, tracks, dist_m: Math.round(Math.min(...tracks.map((t) => metres(pos, t)))) };
+        let meet = meets.get('fd:' + x.id);
+        if (x.rarity === 'rare' && !x.wide && !m && !meet) {
+          const tracks = trail(x), near = Math.min(...tracks.map((t) => metres(pos, t)));
+          if (d > r.reveal && near > TRACK_TOUCH_M) return { kind: 'tracks' as const, track: x.tid, rarity: x.rarity, closes_at: x.closes_at, tracks, dist_m: Math.round(near), touch_m: TRACK_TOUCH_M };
+          if (d > r.range) { meet = meetAt(pos, x); newMeets['fd:' + x.id] = meet; } // DT-186: found from a footprint / close but out of reach = it comes to the tracker
         }
-        const { tid, bearing, ...pub } = x;
-        return { kind: 'rift' as const, ...pub, dist_m: Math.round(d), attempts_left: Math.max(0, r.attempts - (m?.used ?? 0)), calmed: !!m?.calmed };
+        const { tid, bearing, ...pub } = x, at = meet ?? x, dm = metres(pos, at);
+        return { kind: 'rift' as const, ...pub, lat: at.lat, lng: at.lng, ...(meet ? { came: true } : {}), dist_m: Math.round(dm), attempts_left: Math.max(0, r.attempts - (m?.used ?? 0)), calmed: !!m?.calmed };
       })
       .sort((a, b) => a.dist_m - b.dist_m);
+    if (Object.keys(newMeets).length) await this.ctx.storage.put(newMeets);
     // the nearest 40, plus every fossil site's wide rift within reach (up to 3 km — a place to head for, DT-34)
     const isWide = (x: (typeof all)[number]) => x.kind === 'rift' && x.wide;
     const all = rifts, wide = all.filter(isWide);
@@ -487,7 +503,8 @@ export class Player extends DurableObject<Env> {
     if (!pos || now - pos.t > r.fresh) return json({ error: 'stale_position', fresh_ms: r.fresh }, 409);
     const fast = await this.tooFast(now);
     if (fast) return fast;
-    const d = metres(pos, rift), range = rift.shop ? partnerRange(this.env) : rift.wide ? r.wide : r.range; // P14: at a partner shop you stand at the shop
+    const meet = await this.ctx.storage.get<Meet>('fd:' + id), d = Math.min(metres(pos, rift), meet && meet.closes > now ? metres(pos, meet) : Infinity); // DT-186: or where it came to
+    const range = rift.shop ? partnerRange(this.env) : rift.wide ? r.wide : r.range; // P14: at a partner shop you stand at the shop
     if (d > range) return json({ error: 'too_far', dist_m: Math.round(d), range_m: range }, 403);
     const use = str(b.use) as Item | '';
     const inv = await this.inv();
