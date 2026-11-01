@@ -699,6 +699,9 @@ body.dt-iabaron .dt-calmfab { display: none; }
 #dt-calm[data-game="swipe"] .dt-heart, #dt-calm[data-game="hold"] .dt-heart { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
 #dt-calm[data-game="swipe"] .dt-heartcore { opacity: .35; }
 .dt-arrow { position: absolute; inset: 0; display: grid; place-items: center; font-size: 76px; line-height: 1; color: #fff; text-shadow: 0 0 14px var(--bossc, #ff4fb8), 0 3px 0 var(--ol); pointer-events: none; animation: dt-tgpop .15s ease-out; }
+/* DT-190: ลูกศรแบบเดียว (SVG) ทุกทิศขนาดเท่ากัน หมุนตามทิศ */
+.dt-arrow > i { display: block; width: 92px; height: 92px; filter: drop-shadow(0 0 10px var(--bossc, #ff4fb8)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+.dt-arrow.d-right > i { transform: rotate(90deg); } .dt-arrow.d-down > i { transform: rotate(180deg); } .dt-arrow.d-left > i { transform: rotate(-90deg); }
 .dt-heart.holding { transform: scale(.92); box-shadow: 0 0 0 6px var(--bossc, #ff4fb8), 0 0 34px var(--bossc, #ff4fb8); }
 #dt-calm[data-game="hold"] .dt-heart::after { content: '✊'; position: absolute; right: 14px; bottom: 10px; font-size: 26px; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .dt-target, .dt-arrow { animation: none; } }

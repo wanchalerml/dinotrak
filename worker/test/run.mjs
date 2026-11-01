@@ -1897,7 +1897,7 @@ else {
       if (sw.length) at(Math.max(0, sw[0] - 330), () => { const d = V[OPP[c.dir[sw[0]]]]; ev(h, 'pointerdown', cx, cy); ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); window.__wrong = document.getElementById('dt-feedback').textContent; });
       c.beats.forEach((b) => {
         const g = gameAt(b);
-        at(b - 60, () => window.__seen.push(g + ':' + document.getElementById('dt-bossgame').textContent + ':' + (document.querySelectorAll('#dt-cplay .dt-target').length > 0 ? 'T' : '') + (document.querySelector('#dt-heart .dt-arrow') ? 'A' : '')));
+        at(b - 60, () => window.__seen.push(g + ':' + document.getElementById('dt-bossgame').textContent + ':' + (document.querySelectorAll('#dt-cplay .dt-target').length > 0 ? 'T' : '') + (document.querySelector('#dt-heart .dt-arrow') ? 'A' : '') + ((a) => a ? ':' + a.offsetWidth : '')(document.querySelector('#dt-heart .dt-arrow > i'))));
         if (g === 'heart') at(b + 20, () => ev(h, 'pointerdown', cx, cy));
         if (g === 'hold') { at(b - 240, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => ev(h, 'pointerup', cx, cy)); }
         if (g === 'swipe') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { const d = V[c.dir[b]]; ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); }); }
@@ -1923,6 +1923,7 @@ else {
       const seen = await pg.evaluate(() => window.__seen);
       eq(seen.every((x) => { const [g, name, cue] = x.split(':'); return name === { heart: '💓 แตะหัวใจ', target: '🎯 แตะเป้า', hold: '✊ กดค้างแล้วปล่อย', swipe: '👆 ปัดตามลูกศร' }[g] && (g !== 'target' || cue.includes('T')) && (g !== 'swipe' || cue.includes('A')); }), true, 'the game name + its cue: ' + seen.join(' | '));
       eq(await pg.evaluate(() => window.__lost), 0, 'every target showed up');
+      const aw = seen.map((x) => x.split(':')[3]).filter(Boolean); if (aw.length) eq(new Set(aw).size === 1 && +aw[0] >= 80, true, 'DT-190: every arrow the same size (drawn, not emoji) ' + aw.join(',')); else if (games.includes('swipe')) throw new Error('DT-190: no arrow seen ' + JSON.stringify(seen));
       if (games.startsWith('swipe')) eq(/^ผิดทาง/.test(await pg.evaluate(() => window.__wrong || '')), true, 'wrong way = ผิดทาง');
       eq(await pg.evaluate(() => document.querySelectorAll('#dt-cplay .dt-target').length), 0, 'targets cleared at the end');
       eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();

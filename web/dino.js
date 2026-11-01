@@ -814,7 +814,9 @@
     hold: { name: '✊ กดค้างแล้วปล่อย', tip: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' },
     swipe: { name: '👆 ปัดตามลูกศร', tip: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี' }
   };
-  var DIRS = ['up', 'right', 'down', 'left'], ARROW = { up: '⬆', right: '➡', down: '⬇', left: '⬅' };
+  var DIRS = ['up', 'right', 'down', 'left'];
+  // DT-190 (Kelvin 2 พ.ย. ภาพหน้าจอ "แก้ให้ลูกศรในเกมส์ขนาดใหญ่เท่ากัน"): ⬆➡⬇⬅ เป็นอีโมจิคนละแบบบน Android ขนาดไม่เท่ากัน → ลูกศรวาดเองแบบเดียว หมุนตามทิศ (look.css .d-*)
+  var ARROW_SVG = '<svg viewBox="0 0 100 100" width="100%" height="100%"><path d="M50 8 L90 50 L66 50 L66 92 L34 92 L34 50 L10 50 Z" fill="#fff" stroke="#2b1f3a" stroke-width="7" stroke-linejoin="round"/></svg>';
   function hnum(x) { var h = 2166136261; String(x).split('').forEach(function (ch) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }); return h; }
   function calmGames(c, phases) {
     var f = TEST && /[?&]calmgames=([a-z,]+)/.exec(location.search), list = f ? f[1].split(',') : null, out = []; // ?calmgames= เฉพาะเทสต์ในเครื่อง
@@ -888,7 +890,7 @@
           return;
         }
         heart.appendChild(ring); st.timers.push(setTimeout(function () { ring.remove(); }, lead + 150));
-        if (g === 'swipe') { var ar = el('span', 'dt-arrow d-' + st.dir[b], ARROW[st.dir[b]]); ar.setAttribute('aria-hidden', 'true'); heart.appendChild(ar); st.timers.push(setTimeout(function () { ar.remove(); }, lead + c.tol_ms)); }
+        if (g === 'swipe') { var ar = el('span', 'dt-arrow d-' + st.dir[b]); ar.innerHTML = '<i>' + ARROW_SVG + '</i>'; ar.setAttribute('aria-hidden', 'true'); heart.appendChild(ar); st.timers.push(setTimeout(function () { ar.remove(); }, lead + c.tol_ms)); }
       }, b - lead));
       st.timers.push(setTimeout(function () { heart.classList.add('beat'); FX.sfx('beat'); calm3.beat(); st.timers.push(setTimeout(function () { heart.classList.remove('beat'); }, 120)); }, b));
       st.timers.push(setTimeout(function () { if (!st.hit[b] && !st.done) { if (st.combo >= 5) FX.float($('dt-heart'), 'MISS', '#ff6b6b'); st.combo = 0; bossHud(st); } }, b + c.tol_ms + 30)); // ปล่อยหลุด = คอมโบขาด
@@ -924,7 +926,7 @@
   }
   // การกระทำตามเกมของด่าน: แตะ (heart) · ปล่อยนิ้ว (hold) · ปัดถูกทาง (swipe) · แตะเป้า (target — ที่ตัวเป้าเอง) — ทุกแบบส่งเวลาเดียวกันให้เซิร์ฟเวอร์
   function wrongDir(want) {
-    var st = rf.calm; st.combo = 0; var fb = $('dt-feedback'); fb.textContent = 'ผิดทาง ' + ARROW[want]; fb.className = 'dt-feedback miss';
+    var st = rf.calm; st.combo = 0; var fb = $('dt-feedback'); fb.textContent = 'ผิดทาง ' + { up: '↑', right: '→', down: '↓', left: '←' }[want]; fb.className = 'dt-feedback miss';
     FX.sfx('miss'); FX.rumble('miss'); FX.shake($('dt-heart')); calm3.miss(st.c.beats.length); bossHud(st);
   }
   function wantDir(st) { var t = performance.now() - st.t0, best = null; Object.keys(st.dir).forEach(function (b) { b = +b; if (!st.hit[b] && (best == null || Math.abs(b - t) < Math.abs(best - t))) best = b; }); return best == null ? null : st.dir[best]; }
