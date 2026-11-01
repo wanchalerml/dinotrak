@@ -445,6 +445,13 @@
 :where(html.hw) .dt-clipbox { border-radius: 14px; background: #241534; box-shadow: 0 6px 18px rgba(20, 8, 40, .45), 0 0 0 2px rgba(255, 196, 110, .85); }
 :where(html.hw) .dt-cliptag { border-radius: 999px; background: rgba(24, 10, 44, .78); color: #fff; }
 :where(html.hw) .dt-clipx { border: 0; border-radius: 50%; background: rgba(24, 10, 44, .7); color: #fff; }
+:where(html.hw) .dt-calm.arena { background: #200c2c; }
+:where(html.hw) .dt-calm.arena h2 { text-shadow: 0 2px 0 #260f33, 0 0 12px rgba(0, 0, 0, .55); }
+:where(html.hw) .dt-calm.arena .dt-boss { background: rgba(24,8,34, .62); }
+:where(html.hw) .dt-calm.arena .dt-dim, :where(html.hw) .dt-calm.arena .dt-bossgame, :where(html.hw) .dt-calm.arena .dt-feedback, :where(html.hw) .dt-calm.arena .dt-calmresult { text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, .7); }
+:where(html.hw) .dt-calm.arena .dt-cplay { background: transparent; }
+:where(html.hw) .dt-calm.arena .dt-heart { box-shadow: 0 0 0 4px rgba(255, 255, 255, .25), 0 0 34px var(--bossc, #ffa04a), 0 10px 0 rgba(0, 0, 0, .35); }
+:where(html.hw) .dt-calm.arena .dt-calmresult:not(:empty) { background: rgba(24,8,34, .7); border-radius: 14px; }
 /* @generated:end */
 /* ── ฮาโลวีนน่ารัก: ของตกแต่ง (เขียนเอง — make-halloween.py ไม่แตะส่วนนี้) · แสดงเฉพาะ html.hw · ภาพ web/img/hw-*.svg ── */
 .dt-hwbadge, .dt-hwsky { display: none; }

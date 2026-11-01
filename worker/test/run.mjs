@@ -1961,6 +1961,27 @@ else {
     eq(/กำลังลองใหม่/.test(await pg.textContent('#dt-msg')), true, 'says so');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-183 UI 3D training arena (Kelvin 1 Nov "ฝึกไดโน … เกมส์ 3D ที่มีแอฟเฟคยิ่งใหญ่อลังการ … เหมือนเกมส์ใน Roblox"): a full-screen 3D scene behind the game buttons · a hit = an energy orb + burst + shockwave · stage 2 = a new sky · trained = fireworks + hearts · the buttons still work', async () => {
+    const r = await riftNear();
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-arena'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 }, viewport: { width: 384, height: 830 } });
+    const row = `#dt-riftlist button[data-id="${r.id}"]`;
+    await pg.waitForSelector(row, { timeout: BOOT }); await pg.click(row);
+    await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 10000 });
+    await pg.click('#dt-calmbtn');
+    await pg.waitForFunction(() => document.getElementById('dt-calm').classList.contains('arena') && window.__dtTrain3D, null, { timeout: 40000 });
+    eq(await pg.evaluate(() => { const c = document.getElementById('dt-arena3d').getBoundingClientRect(); return c.width >= 380 && c.height >= 800 && document.getElementById('dt-calmstage').hidden; }), true, 'full-screen scene, the small stage hidden');
+    await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
+    await pg.evaluate(() => { const c = window.__dtCalm, h = document.getElementById('dt-heart'); c.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), b + 15 - (performance.now() - c.t0))); });
+    await pg.waitForFunction(() => { const f = window.__dtTrain3D.fx(); return f.orbs > 0 || f.waves > 0; }, null, { timeout: 15000, polling: 30 });
+    await sleep(180); await pg.screenshot({ path: `${OUT}/p21-arena-hit.png` });
+    await pg.waitForFunction(() => window.__dtTrain3D.fx().sky === '#ff6a4f', null, { timeout: 15000 }); // stage 2 sky
+    await sleep(500); await pg.screenshot({ path: `${OUT}/p21-arena-stage2.png` });
+    await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 20000 });
+    eq(await pg.evaluate(() => window.__dtTrain3D.fx().win), true, 'the win scene plays');
+    await sleep(900); await pg.screenshot({ path: `${OUT}/p21-arena-win.png` });
+    await pg.click('#dt-calmclose'); eq(await pg.evaluate(() => document.getElementById('dt-calm').classList.contains('arena')), false, 'closed = scene gone');
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {
     const r = await riftNear();
     const { pg, ctx, errors } = await page(sessionOf('user-ui-calm'), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 } });

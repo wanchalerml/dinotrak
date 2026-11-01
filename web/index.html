@@ -94,8 +94,8 @@
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="/dino.css?v=d5a6cee3">
-<link rel="stylesheet" href="/look.css?v=837de013">
-<link rel="stylesheet" href="/halloween.css?v=f1f7db43">
+<link rel="stylesheet" href="/look.css?v=78cece61">
+<link rel="stylesheet" href="/halloween.css?v=42fff761">
 </head>
 <body>
 <noscript><main data-noi18n style="max-width:640px;margin:0 auto;padding:24px 16px;color:#eef1ff;font:17px/1.7 system-ui,sans-serif"><h1>DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง</h1><p>เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา</p><p>เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่ <a href="/learn/thai-dinosaurs/" style="color:#35f2ff">ไดโนเสาร์ไทยมีกี่ชนิด</a> และ <a href="/learn/" style="color:#35f2ff">ความรู้ไดโนเสาร์</a></p></main></noscript>
@@ -366,6 +366,7 @@
 </div>
 
 <dialog class="dt-dialog dt-calm" id="dt-calm" aria-labelledby="dt-calmtitle">
+  <canvas class="dt-arena3d" id="dt-arena3d" aria-hidden="true"></canvas><!-- DT-183 เวทีฝึก 3 มิติเต็มจอ (train3d.js) อยู่หลังปุ่มเกม -->
   <h2 id="dt-calmtitle">ฝึกไดโน</h2>
   <div class="dt-stage" id="dt-calmstage" hidden><canvas id="dt-calm3d" aria-label="ไดโนเสาร์ 3 มิติ"></canvas><span class="dt-moodtag" id="dt-calmmood"></span></div>
   <div class="dt-boss" id="dt-boss" hidden>
@@ -698,10 +699,11 @@
 <script src="/toon.js?v=c3cd975c"></script>
 <script src="/world3d.js?v=98d58a48"></script>
 <script src="/dino3d.js?v=807db61a"></script>
+<script src="/train3d.js?v=7b88a543"></script>
 <script src="/props3d.js?v=25733315"></script>
 <script src="/avatar.js?v=5a966208"></script>
 <script src="/arena.js?v=368288c3"></script>
 <script src="/sky.js?v=c209e103"></script>
-<script src="/dino.js?v=5cfc8e50"></script>
+<script src="/dino.js?v=4be2af42"></script>
 </body>
 </html>
