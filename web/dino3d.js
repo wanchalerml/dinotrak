@@ -84,7 +84,7 @@ window.Dino3D = (function () {
   // วัสดุแบบ v2: เงานุ่มแบบสีน้ำ 150/205/255 + ขอบสว่างเป็นสีอ่อนของตัว (ใช้กับไดโนเสาร์เท่านั้น ตัวละครและของยังเป็น v1)
   function initV2() {
     if (MAT2) return; init();
-    var soft = window.Toon && Toon.ready() ? Toon.grad('soft') : GRAD;
+    var soft = window.Toon && Toon.ready() ? Toon.grad(POP ? 'pop' : 'soft') : GRAD; // pop: เงา 2 ขั้นคม ๆ แบบการ์ตูน
     var mk = function (side, rim) { var m = (window.Toon && Toon.ready()) ? Toon.mat('#ffffff', { rim: rim, rimVC: true, side: side, gradient: soft }) : new T.MeshToonMaterial({ color: '#ffffff', gradientMap: soft, side: side }); m.vertexColors = true; return m; };
     MAT2 = { body: mk(T.FrontSide, 0.2), dbl: mk(T.DoubleSide, 0), smile: new T.MeshBasicMaterial({ color: '#5b3440' }), ink: new T.MeshBasicMaterial({ color: BUDDY_INK }) };
   }
@@ -92,7 +92,7 @@ window.Dino3D = (function () {
   var MAT3 = null;
   function initHQ() {
     if (MAT3) return MAT3; initV2();
-    var g4 = window.Toon && Toon.ready() ? Toon.grad('soft4') : GRAD;
+    var g4 = window.Toon && Toon.ready() ? Toon.grad(POP ? 'pop3' : 'soft4') : GRAD;
     var mk = function (side, rim) {
       var m = (window.Toon && Toon.ready()) ? Toon.mat('#ffffff', { rim: rim, rimVC: true, side: side, gradient: g4 }) : new T.MeshToonMaterial({ color: '#ffffff', gradientMap: g4, side: side }); m.vertexColors = true;
       var base = m.onBeforeCompile;
@@ -115,7 +115,7 @@ window.Dino3D = (function () {
   function SK2(main, light, dark, belly, under) {
     return { k: 'body', f: function (o, ny, gx, gy, gz) {
       o.copy(dark).lerp(main, sstep(-0.8, -0.1, ny)); o.lerp(light, sstep(0.35, 0.95, ny) * 0.55);
-      var w = wash(gx, gy, gz); o.lerp(w > 0.5 ? light : dark, Math.abs(w - 0.5) * 0.3);
+      var w = wash(gx, gy, gz); o.lerp(w > 0.5 ? light : dark, Math.abs(w - 0.5) * (POP ? 0.06 : 0.3)); // pop: สีเรียบสะอาด
       if (under != null) o.lerp(belly, sstep(under, under - 0.3, ny));
     } };
   }
@@ -159,8 +159,11 @@ window.Dino3D = (function () {
   var grp = function (parent, x, y, z) { var g = new T.Group(); g.position.set(x || 0, y || 0, z || 0); if (parent) parent.add(g); return g; };
   function col(h) { return new T.Color(h); }
   function shade(c, k) { return c.clone().multiplyScalar(1 - k); }
-  var HSL_ = {}; function deep(c) { c.getHSL(HSL_); return c.clone().setHSL(HSL_.h, HSL_.s * 0.85, HSL_.l * 0.92 - Math.max(0, HSL_.l - 0.55) * 0.45); } // DT-188: สีพาสเทล (สว่างมาก) ถูกกดลงมากกว่าสีเข้ม
+  var HSL_ = {}; // DT-189 (Kelvin 1 พ.ย. "น่ารัก ๆ สีสันแนวโปเกม่อน มีความคมชัด รายละเอียดตัวการ์ตูน 3D"): สีสด อิ่ม สว่างกลาง ๆ (ไม่ซีด ไม่หม่น)
+  var POP = true; function pop(c) { c.getHSL(HSL_); return c.clone().setHSL(HSL_.h, Math.min(0.9, HSL_.s * 1.6 + 0.2), Math.max(0.4, Math.min(0.66, 0.57 + (HSL_.l - 0.62) * 0.5))); }
+  function deep(c) { if (POP) return pop(c); c.getHSL(HSL_); return c.clone().setHSL(HSL_.h, HSL_.s * 0.85, HSL_.l * 0.92 - Math.max(0, HSL_.l - 0.55) * 0.45); } // DT-188: สีพาสเทล (สว่างมาก) ถูกกดลงมากกว่าสีเข้ม
   function tint(c, k) { return c.clone().lerp(WHITE, k); }
+  function lift(c) { c.getHSL(HSL_); return c.clone().setHSL(HSL_.h, Math.min(1, HSL_.s * 1.05), Math.min(0.8, HSL_.l + 0.12)); } // pop: ด้านบนสว่างแต่ยังเป็นสีเดิม (ไม่ไล่ขาว)
   function mix(a, b, k) { return a.clone().lerp(b, k); }
   // ลำดับสุ่มคงที่ต่อสายพันธุ์ (ลายจุดอยู่ที่เดิมทุกครั้ง)
   function seeded(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return function () { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; }; }
@@ -294,7 +297,7 @@ window.Dino3D = (function () {
       var pc = function (k, f) { return pal && pal[k] ? col(pal[k]) : f; }, pm = function (k, f) { return exact && pal[k] ? (/^(light|dark|spot)$/.test(k) ? deep(col(pal[k])) : col(pal[k])) : f; };
       // จุด: ชุด A/B/D สีอ่อนกว่าตัว · C น้ำตาลเข้ม · E น้ำเงินเข้มกว่าตัว
       var spotF = palK === 'C' ? mix(shade(C.main, 0.35), col('#7a4a2e'), 0.35) : palK === 'E' ? shade(C.main, 0.22) : tint(C.main, 0.4);
-      W2 = { light: pm('light', tint(C.main, 0.2)), dark: pm('dark', shade(C.main, 0.22)), belly: C.belly, spot: pm('spot', spotF),
+      W2 = { light: pm('light', POP ? lift(C.main) : tint(C.main, 0.2)), dark: pm('dark', shade(C.main, 0.22)), belly: C.belly, spot: pm('spot', spotF),
         stripe: pc('stripe', null), pupil: pc('pupil', col('#1d2b4f')), iris: pc('iris', col(carn ? '#d98a3a' : '#3aa7a6')), ink: shade(C.main, 0.55) };
       C.claw = pc('claw', col('#f3e6cc')); C.clawTip = shade(C.claw, 0.14); C.mouth = pc('mouth', col('#e0708a')); C.tongue = col('#ff9fb0'); C.nose = shade(C.main, 0.5);
       if (pal && pal.horn) { C.hornBase = col(pal.horn); C.horn = tint(C.hornBase, 0.45); }
@@ -304,7 +307,7 @@ window.Dino3D = (function () {
     var skin = v2 ? SK2(C.main, W2.light, W2.dark, C.belly, -0.55) : SK(C.main, C.belly, C.back), accS = SK(C.accent, mix(C.accent, C.belly, 0.45), shade(C.accent, 0.12)), bellyS = SK(C.belly, tint(C.belly, 0.25), C.belly);
     var patS = F('body', C.pat), clawS = GR('body', C.clawTip, C.claw, 'y', -0.5, 0.4), hornS = GR('body', C.hornBase, C.horn, 'y', -0.5, 0.35);
     var featherS = SK(C.feather, tint(C.feather, 0.35), mix(C.feather, C.accent, 0.45)), sailS = GR('body', C.accent, C.sail, 'y', -0.5, 0.3);
-    var scleraS = buddy ? { k: 'eye', f: function (o, ny) { o.copy(col0(BUDDY_INK)).lerp(col0('#3a3446'), sstep(-0.2, -0.95, ny) * 0.6); } } // ref-02: ตาดำล้วน ล่างอมม่วงนิด ๆ
+    var gloss = buddy || (v2 && POP), scleraS = gloss ? { k: 'eye', f: function (o, ny) { o.copy(col0(BUDDY_INK)).lerp(col0('#3a3446'), sstep(-0.2, -0.95, ny) * 0.6); } } // ref-02: ตาดำล้วน ล่างอมม่วงนิด ๆ
       : { k: 'eye', f: function (o, ny) { o.copy(WHITE).lerp(col0('#d9e2f0'), sstep(0.25, 0.95, ny) * 0.9); } };
     var IA = v2 ? 1.02 : 0.78, sIA = Math.sin(IA); // v2: ม่านตาใหญ่ เหลือตาขาวเป็นขอบบาง
     var irisS = v2 ? { k: 'eye', f: function (o, ny, gx, gy, gz) { var r = Math.sqrt(gx * gx + gz * gz) / sIA; o.copy(C.irisDeep).lerp(tint(C.iris, 0.2), sstep(-0.4, 0.8, gz / sIA)); o.lerp(C.irisRim, sstep(0.86, 0.99, r)); } }
@@ -383,7 +386,7 @@ window.Dino3D = (function () {
     var tp = grp(hips, 0, th * 0.12, -tl * 0.82), segN = P.tail[0], segL = P.tail[1], r0 = P.tail[2] * (v2 && !fly ? 1.3 : 1), prev = tp; // v2: โคนหางหนาขึ้น
     tp.rotation.x = quad ? 0.12 : -0.08;
     for (var i = 0; i < segN; i++) {
-      var r = r0 * (1 - i / (segN + (v2 ? 0.35 : 0.6))), s0 = capZ(prev, skin, r, segL + r * 2.2); s0.position.z = -segL / 2;
+      var r = r0 * (1 - i / (segN + (v2 ? 0.35 : 0.6))), s0 = capZ(prev, skin, r, segL + r * (POP && v2 ? 3.2 : 2.2)); s0.position.z = -segL / 2; // pop: ข้อต่อหางซ้อนกันมากขึ้น (หางเรียว ไม่เป็นปล้อง)
       if (v2 && i < segN - 1) for (var ts = 0; ts < 2; ts++) ellL(prev, spotS, r * 0.26, r * 0.12, r * 0.32, (ts ? -1 : 1) * r * 0.42, r * 0.78, -segL * (0.25 + ts * 0.35));
       if (pat === 'stripes' && i < segN - 1) ellL(prev, patS, r * 0.75, r * 0.32, segL * 0.12, 0, r * 0.82, -segL * 0.55);
       if (pat === 'spots' && i < 2) ellL(prev, patS, r * 0.32, r * 0.16, r * 0.4, (i ? -1 : 1) * r * 0.35, r * 0.86, -segL * 0.4);
@@ -414,7 +417,7 @@ window.Dino3D = (function () {
     if (fea) for (var cf = 0; cf < 9; cf++) { var ca = (cf / 8 - 0.5) * 3.8, nr = P.neck[0]; plume(nk, cf % 2 ? fea2S : featherS, Math.sin(ca) * nr * 0.9, Math.cos(ca) * nr * 0.9, nr * 0.2, Math.sin(ca), Math.cos(ca) * 0.6 - 0.25, -0.75, nr * 1.05, nr * 0.42); } // ปลอกคอขนนุ่ม
     if (pat === 'spots' && nLen > 0.5) for (var ns = 0; ns < 3; ns++) ellL(nk, patS, P.neck[0] * 0.35, P.neck[0] * 0.18, P.neck[0] * 0.5, (ns % 2 ? 1 : -1) * P.neck[0] * 0.3, P.neck[0] * 0.85, nLen * (0.25 + ns * 0.25));
     var hd = grp(nk, 0, 0, nLen);
-    var hs = P.head * 0.36 * (v2 && show ? P.showHead || 1.2 : 1), face = grp(hd); face.rotation.x = nAng * 0.9; // หัวกลับมาแนวนอน · v2 ตัวโชว์: หัวโตขึ้น 20% (ความยาวรวมยังเท่าเดิม)
+    var hs = P.head * 0.36 * (v2 && show ? P.showHead || 1.2 : 1) * (v2 && POP ? 1.38 : 1), face = grp(hd); face.rotation.x = nAng * 0.9; // หัวกลับมาแนวนอน · v2 ตัวโชว์: หัวโตขึ้น 20% (ความยาวรวมยังเท่าเดิม)
     ell(face, skin, hs * 1.05, hs * 0.95, hs * 1.05, 0, hs * 0.25, hs * 0.2); // กะโหลก
     [-1, 1].forEach(function (s) { ellM(face, skin, hs * 0.36, hs * 0.3, hs * 0.36, s * hs * 0.55, hs * 0.0, hs * 0.62); }); // แก้มป่อง
     var sn = { jaw: [0.62, 0.42, 0.7], long: [0.36, 0.32, 1.25], beak: [0.45, 0.4, 0.6], duck: [0.62, 0.3, 0.8], round: [0.6, 0.48, 0.6], parrot: [0.5, 0.5, 0.6], pterobeak: [0.25, 0.25, 2.2], longjaw: [0.5, 0.36, 1.0] }[P.snout];
@@ -444,11 +447,11 @@ window.Dino3D = (function () {
     [-1, 1].forEach(function (s) {
       var e = grp(face, s * hs * (v2 ? 0.64 : 0.6), hs * (v2 ? 0.4 : 0.5), hs * (v2 ? 0.98 : 0.95)); e.rotation.y = s * (v2 ? 0.34 : 0.3); // v2: ตาต่ำลง ห่างกันขึ้น
       // พิกัดตา: ทรงรีของลูกตาเป็นทรงกลมหนึ่งหน่วย → เปลือกตาหมุนแล้วยังแนบลูกตาพอดีทุกมุม
-      var es = grp(e); if (v2) es.scale.set(hs * 0.4, hs * 0.5, hs * 0.24); else es.scale.set(hs * 0.36, hs * 0.42, hs * 0.22); // v2: ตาโตขึ้น วงรีแนวตั้ง
+      var es = grp(e); if (v2) es.scale.set(hs * (POP ? 0.44 : 0.4), hs * (POP ? 0.56 : 0.5), hs * 0.24); else es.scale.set(hs * 0.36, hs * 0.42, hs * 0.22); // v2: ตาโตขึ้น วงรีแนวตั้ง
       ell(es, scleraS, 1, 1, 1, 0, 0, 0, SPM());
       var look = grp(es, 0, -0.07, 0); look.userData.noOutline = true;
       // ม่านตา รูม่านตา ประกาย = แผ่นโค้งแนบผิวลูกตาพอดี (ไม่ทะลุเปลือกตาไม่ว่าจะหลับ/ลืมแค่ไหน)
-      if (buddy) { // ref-02: ลูกตาดำล้วน (scleraS) + ประกายใหญ่บนซ้าย + จุดเล็กล่างขวา
+      if (gloss) { // ref-02: ลูกตาดำล้วน (scleraS) + ประกายใหญ่บนซ้าย + จุดเล็กล่างขวา
         decal(look, shineS, 0.42, 1.03, 0.3, 0.34); decal(look, shineS, 0.16, 1.03, -0.34, -0.38); decal(look, shineS, 0.07, 1.03, -0.12, 0.5); decal(look, F('eye', col0('#4b4669')), 0.4, 1.01, 0.04, -0.64); decal(look, scleraS, 0.46, 1.016, 0.02, -0.47); // + ประกายจิ๋ว + แสงสะท้อนล่างเป็นเสี้ยวอมม่วง (ตาดูลึก)
       } else if (v2) { // ขอบขาวบาง → วงม่านตาสี → ตาดำน้ำเงินเข้มใหญ่ → ประกายใหญ่บน + เล็กล่างฝั่งตรงข้าม
         decal(look, irisS, IA, 1.02, 0, 0); decal(look, pupilS, 0.8, 1.032, 0, -0.03);
@@ -518,7 +521,7 @@ window.Dino3D = (function () {
     root.updateMatrixWorld(true); U.headRest = root.worldToLocal(face.localToWorld(new T.Vector3(0, hs * 0.3, hs * 0.6)));
     // เส้นขอบหมึกสีเข้มของตัวเอง (world3d.js ซ่อนเมื่อตัวเล็กบนจอ)
     // v2: เส้นบางลง สีเข้มของตัวเอง (ทุกชุด รวมหน้าคู่หู — เส้นดำหนาของ ref-02 ไม่ได้อยู่ในการตัดสินใจ)
-    U.outlined = window.Toon && Toon.outline ? Toon.outline(pose, v2 ? { px: 1.15, color: '#' + W2.ink.getHexString() } : { px: 1.7, color: '#' + shade(C.main, 0.78).getHexString() }) : 0;
+    U.outlined = window.Toon && Toon.outline ? Toon.outline(pose, v2 ? { px: POP ? 1.8 : 1.15, color: '#' + (POP ? shade(C.main, 0.66) : W2.ink).getHexString() } : { px: 1.7, color: '#' + shade(C.main, 0.78).getHexString() }) : 0;
     U.th = th; U.legLen = L[2]; U.column = !!P.column;
     fxInit(root, U);
     root.traverse(function (o) { o.frustumCulled = false; });

@@ -172,8 +172,18 @@
 
   var wrap = function (inner, cls, label) { return '<svg' + A({ viewBox: '0 0 100 100', overflow: 'visible', class: 'dt-art' + (cls ? ' ' + cls : ''), role: 'img', 'aria-label': label || '' }) + '>' + inner + '</svg>'; };
 
+  // DT-189 (Kelvin 1 พ.ย. "น่ารัก ๆ สีสันแนวโปเกม่อน"): ไอคอนใช้สีสดชุดเดียวกับตัว 3 มิติ (dino3d.js pop()) · S เก็บสีต้นฉบับ (cfg ให้ dino3d แปลงเอง)
+  function popHex(h) {
+    var n = parseInt(String(h).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn, hh = 0, ss = 0;
+    if (d) { ss = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6; }
+    ss = Math.min(0.9, ss * 1.6 + 0.2); l = Math.max(0.4, Math.min(0.66, 0.57 + (l - 0.62) * 0.5));
+    var q = l < 0.5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q, f = function (t) { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return '#' + [f(hh + 1 / 3), f(hh), f(hh - 1 / 3)].map(function (v) { return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join('');
+  }
+  var POPC = {};
+  function popc(id) { var c = S[id] || S._unknown, k = S[id] ? id : '_unknown'; return POPC[k] || (POPC[k] = Object.assign({}, c, { main: popHex(c.main), accent: popHex(c.accent), sail: c.sail ? popHex(c.sail) : c.sail })); }
   function sprite(id, cls, label) {
-    var c = S[id] || S._unknown;
+    var c = popc(id);
     // เงาบนพื้น (ให้ดูยืนอยู่จริง) + <g class="bd"> = ตัวที่หายใจ/ขยับ (look.css, เฉพาะ .alive)
     return wrap('<ellipse class="sh" cx="50" cy="94" rx="30" ry="4.5" fill="rgba(40,30,20,.18)"/><g class="bd">' + T[c.t](c) + '</g>', cls, label);
   }
@@ -208,5 +218,5 @@
   var sprite2 = sprite, icon2 = icon;
   sprite = function (id, cls, label) { var u = D3 && window.Props3D && window.Props3D.snap('dino', S[id] ? id : '_unknown'); return u ? img(u, cls, label) : sprite2(id, cls, label); };
   icon = function (kind, color, cls, label) { var u = D3 && KINDS3[kind] && window.Props3D && window.Props3D.snap(kind, kind === 'egg' || kind === 'print' || kind === 'trace' || kind === 'station' ? color : ''); return u ? img(u, cls, label) : icon2(kind, color, cls, label); };
-  window.DinoArt = { use3d: function (on) { D3 = !!on && !!window.THREE && !!window.Props3D; return D3; }, is3d: function () { return D3; }, sprite: function (a, b, c) { return sprite(a, b, c); }, icon: function (a, b, c, d) { return icon(a, b, c, d); }, has: function (id) { return !!S[id]; }, color: function (id) { return (S[id] || S._unknown).main; }, cfg: function (id) { return S[id] || S._unknown; } }; // cfg = โครงร่าง+สี ให้ dino3d.js ใช้ชุดเดียวกัน
+  window.DinoArt = { use3d: function (on) { D3 = !!on && !!window.THREE && !!window.Props3D; return D3; }, is3d: function () { return D3; }, sprite: function (a, b, c) { return sprite(a, b, c); }, icon: function (a, b, c, d) { return icon(a, b, c, d); }, has: function (id) { return !!S[id]; }, color: function (id) { return popc(id).main; }, cfg: function (id) { return S[id] || S._unknown; } }; // cfg = โครงร่าง+สี ให้ dino3d.js ใช้ชุดเดียวกัน
 })();
