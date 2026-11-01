@@ -856,17 +856,17 @@
     // HUD บอส
     $('dt-boss').hidden = false; $('dt-bossname').textContent = '⚔️ ' + (sp.name_th || 'ไดโนเสาร์') + ' · ' + (RARITY[r.rarity] || '');
     $('dt-bosshp').style.width = '100%'; $('dt-bossghost').style.width = '100%'; dlg.classList.add('boss');
-    FX.sfx('roar'); FX.rumble('impact'); FX.quake(dlg); FX.banner('⚔️ ' + (sp.name_th || 'บอส'), phases.length > 1 ? phases.length + ' ด่าน · สุ่มเกมทุกด่าน' : 'แตะตามจังหวะหัวใจ', '#ff4fb8', 1600);
+    FX.sfx('roar'); FX.rumble('impact'); if (!inArena()) FX.quake(dlg); FX.banner('⚔️ ' + (sp.name_th || 'บอส'), phases.length > 1 ? phases.length + ' ด่าน · สุ่มเกมทุกด่าน' : 'แตะตามจังหวะหัวใจ', '#ff4fb8', 1600);
     phases.forEach(function (ph, k) {
       st.timers.push(setTimeout(function () {
         st.ph = k; var col = BOSS_COL[k % BOSS_COL.length], last = k === phases.length - 1;
         dlg.style.setProperty('--bossc', col); dlg.setAttribute('data-phase', String(k)); calm3.phase(k, phases.length, col);
         $('dt-bossphase').textContent = phases.length > 1 ? 'ด่าน ' + (k + 1) + '/' + phases.length : '';
-        if (k > 0) { clearTargets(); setGame(st, st.games[k]); FX.sfx('phase'); FX.rumble('phase'); FX.flash(col, 450); FX.quake(dlg); FX.banner((last && phases.length > 1 ? 'ด่านสุดท้าย · ' : 'ด่าน ' + (k + 1) + ' · ') + BOSS_PH[k % BOSS_PH.length], CGAME[st.games[k]].name, col, 1500); }
+        if (k > 0) { clearTargets(); setGame(st, st.games[k]); FX.sfx('phase'); FX.rumble('phase'); if (!inArena()) { FX.flash(col, 450); FX.quake(dlg); } FX.banner((last && phases.length > 1 ? 'ด่านสุดท้าย · ' : 'ด่าน ' + (k + 1) + ' · ') + BOSS_PH[k % BOSS_PH.length], CGAME[st.games[k]].name, col, 1500); }
       }, Math.max(0, ph.start - (k ? 0 : -200))));
       if (k < phases.length - 1) st.timers.push(setTimeout(function () { // จบด่าน → พักหายใจ
         var inPh = c.beats.filter(function (b) { return b >= ph.start && b <= ph.end; }), got = inPh.filter(function (b) { return st.hit[b]; }).length;
-        FX.sfx('skill'); FX.rumble('skill'); FX.confetti(40); calm3.clear(k); FX.banner('เคลียร์ด่าน ' + (k + 1) + '!', 'ตรงจังหวะ ' + Math.round(got / Math.max(1, inPh.length) * 100) + '% · พักหายใจ…', BOSS_COL[k % BOSS_COL.length], 2200);
+        FX.sfx('skill'); FX.rumble('skill'); if (!inArena()) FX.confetti(40); calm3.clear(k); FX.banner('เคลียร์ด่าน ' + (k + 1) + '!', 'ตรงจังหวะ ' + Math.round(got / Math.max(1, inPh.length) * 100) + '% · พักหายใจ…', BOSS_COL[k % BOSS_COL.length], 2200);
       }, ph.end + 150));
       if (k < phases.length - 1) st.timers.push(setTimeout(function () { if (!st.done) FX.banner('ด่านถัดไป', CGAME[st.games[k + 1]].name, BOSS_COL[(k + 1) % BOSS_COL.length], 1400); }, ph.end + 150 + Math.min(2300, Math.max(0, (phases[k + 1].start - ph.end) / 2)))); // บอกเกมถัดไประหว่างพัก
     });
@@ -909,9 +909,9 @@
       st.hit[nearest] = 1; st.hits++; st.combo++; st.best = Math.max(st.best, st.combo);
       var perfect = Math.abs(diff) <= tol * 0.45;
       fb.textContent = perfect ? 'PERFECT!' : 'ตรงจังหวะ!'; fb.className = 'dt-feedback hit' + (perfect ? ' perfect' : '');
-      FX.sfx(perfect ? 'perfect' : 'hit'); FX.rumble(perfect ? 'perfect' : 'great'); FX.burst(heart, perfect ? '#ffe680' : '#ffd34d', perfect ? 14 : 8);
-      FX.float(heart, perfect ? 'PERFECT' : 'GREAT', perfect ? '#ffe680' : '#7cf2ff'); if (perfect) FX.flash('rgba(255,240,170,.45)', 220);
-      if (st.combo % 10 === 0) { FX.sfx('combo'); FX.rumble('combo'); FX.banner('COMBO ×' + st.combo + ' 🔥', 'สกิล: คลื่นสงบใจ!', '#ffc94d', 1100); FX.confetti(30); }
+      FX.sfx(perfect ? 'perfect' : 'hit'); FX.rumble(perfect ? 'perfect' : 'great'); if (!inArena()) FX.burst(heart, perfect ? '#ffe680' : '#ffd34d', perfect ? 14 : 8);
+      FX.float(heart, perfect ? 'PERFECT' : 'GREAT', perfect ? '#ffe680' : '#7cf2ff'); if (perfect && !inArena()) FX.flash('rgba(255,240,170,.45)', 220);
+      if (st.combo % 10 === 0) { FX.sfx('combo'); FX.rumble('combo'); FX.banner('COMBO ×' + st.combo + ' 🔥', 'สกิล: คลื่นสงบใจ!', '#ffc94d', 1100); if (!inArena()) FX.confetti(30); }
       calm3.hit(st.c.beats.length, perfect, st.combo);
     } else {
       st.combo = 0;
@@ -961,8 +961,8 @@
       rf.busy = false; st.r.attempts_left = k.attempts_left; gotProgress(k.progress); if (k.calmed) tutDone(3);
       var sp = rf.species[st.r.species] || {}, pct = Math.round(k.score * 100) + '%';
       clearInterval(st.clock); $('dt-bosshp').style.width = k.calmed ? '0%' : $('dt-bosshp').style.width;
-      if (k.calmed) { FX.sfx('victory'); FX.rumble('victory'); FX.flash('#fff6c8', 600); FX.confetti(160); FX.banner('🏆 ฝึกสำเร็จ!', (sp.name_th || '') + ' · คอมโบสูงสุด ×' + st.best, '#ffc94d', 2600); FX.float($('dt-heart'), '+1 🦕'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
-      else { FX.sfx('defeat'); FX.rumble('defeat'); FX.quake($('dt-calm')); FX.banner('มันยังไม่ไว้ใจ…', 'ตรงจังหวะ ' + pct, '#ff6b6b', 2000); }
+      if (k.calmed) { FX.sfx('victory'); FX.rumble('victory'); if (!inArena()) { FX.flash('#fff6c8', 600); FX.confetti(160); } FX.banner('🏆 ฝึกสำเร็จ!', (sp.name_th || '') + ' · คอมโบสูงสุด ×' + st.best, '#ffc94d', 2600); FX.float($('dt-heart'), '+1 🦕'); var hc = $('dt-heart').querySelector('.dt-art'); if (hc) hc.classList.add('hop'); }
+      else { FX.sfx('defeat'); FX.rumble('defeat'); if (!inArena()) FX.quake($('dt-calm')); FX.banner('มันยังไม่ไว้ใจ…', 'ตรงจังหวะ ' + pct, '#ff6b6b', 2000); }
       if (k.phase_scores && k.phase_scores.length > 1) $('dt-bossphase').textContent = k.phase_scores.map(function (x) { return x >= 0.85 ? '★★★' : x >= 0.6 ? '★★☆' : x >= 0.3 ? '★☆☆' : '☆☆☆'; }).join(' ');
       calm3.end(!!k.calmed);
       if (k.calmed) { markDone(st.r); calmEnd('ฝึกสำเร็จแล้ว! ' + (sp.name_th || '') + ' เลือกอยู่ในยุคของคุณ พาเข้าสวนไดโนแล้ว (ตรงจังหวะ ' + pct + ')', 'win', false); }
@@ -970,7 +970,7 @@
       renderRifts();
     }).catch(function (e) { rf.busy = false; calmEnd(calmErr(e), 'lose', false); refreshRifts(true); });
   }
-  function closeCalm() { if (rf.calm && rf.calm.clock) clearInterval(rf.calm.clock); clearTargets(); $('dt-bossgame').hidden = true; $('dt-calm').removeAttribute('data-game'); stopCalm(); calm3.stop(); $('dt-calm').classList.remove('arena'); $('dt-calmstage').hidden = true; $('dt-boss').hidden = true; $('dt-calm').classList.remove('boss'); rf.busy = false; if ($('dt-calm').open) $('dt-calm').close(); updateRift(); }
+  function closeCalm() { if (rf.calm && rf.calm.clock) clearInterval(rf.calm.clock); clearTargets(); $('dt-bossgame').hidden = true; $('dt-calm').removeAttribute('data-game'); stopCalm(); calm3.stop(); arenaOn(false); $('dt-calmstage').hidden = true; $('dt-boss').hidden = true; $('dt-calm').classList.remove('boss'); rf.busy = false; if ($('dt-calm').open) $('dt-calm').close(); updateRift(); }
   $('dt-calmbtn').addEventListener('click', startCalm);
   $('dt-calmagain').addEventListener('click', startCalm);
   $('dt-calmclose').addEventListener('click', function () { if (rf.calm && !rf.calm.done && !confirm('ออกจากการต่อสู้ตอนนี้ = เสียโอกาส 1 ครั้ง ออกเลยไหม?')) return; closeCalm(); });
@@ -2225,6 +2225,9 @@
   // ท่าทางตัวละครบนแผนที่ (avatar.js emote): ฝึกไดโนได้ = ดีใจ · ลูบหัวไดโนเสาร์ = ส่งหัวใจ (เล่นต่อเมื่อปิดหน้าต่าง)
   function emote(name) { var me = name && w3.world && w3.world.get('me'); if (me && window.DinoAvatar && DinoAvatar.emote) try { DinoAvatar.emote(me.obj, name); } catch (e) {} }
   // ── หน้าฝึกไดโน: เวที 3 มิติ อารมณ์ตามจังหวะที่แตะ (ตรง = ค่อย ๆ ฝึก · พลาด = อาละวาด · สำเร็จ = เชื่อง · ไม่สำเร็จ = หนีไป) ──
+  // DT-185: ฉากฝึกเต็มจอเปิด = ซ่อนแผนที่/ของประดับข้างหลัง (body.dt-training) + เอฟเฟกต์ 2 มิติที่ฉาก 3 มิติทำแทนไม่ต้องวาดซ้ำ
+  function arenaOn(on) { $('dt-calm').classList.toggle('arena', !!on); document.body.classList.toggle('dt-training', !!on); }
+  function inArena() { return $('dt-calm').classList.contains('arena'); }
   var calm3 = {
     // เตรียมเวทีตอนเปิดหน้าต่าง (ระหว่างรอเซิร์ฟเวอร์) — สร้าง 3 มิติตอนจังหวะเริ่มแล้วเครื่องจะสะดุดจนพลาดจังหวะแรก
     prepare: function (r) {
@@ -2235,7 +2238,7 @@
         if (calm3.r !== r || w3.stage || !$('dt-calm').open) return;
         var ev = function (e) { if (e === 'stomp') FX.vib(8); };
         // DT-183 (Kelvin 1 พ.ย.): ฉากฝึก 3 มิติเต็มจอหลังปุ่มเกม · สร้างไม่ได้ = เวทีเล็กแบบเดิม
-        if (window.DinoTrain3D) try { w3.stage = DinoTrain3D.stage($('dt-arena3d'), r.species, { mood: 'fierce', onEvent: ev, low: sv.on || (navigator.deviceMemory && navigator.deviceMemory <= 2), test: TEST }); $('dt-calm').classList.add('arena'); } catch (e) { report('train3d: ' + (e && e.message)); w3.stage = null; $('dt-calm').classList.remove('arena'); }
+        if (window.DinoTrain3D) try { w3.stage = DinoTrain3D.stage($('dt-arena3d'), r.species, { mood: 'fierce', onEvent: ev, low: sv.on || (navigator.deviceMemory && navigator.deviceMemory <= 2), test: TEST }); arenaOn(true); } catch (e) { report('train3d: ' + (e && e.message)); w3.stage = null; arenaOn(false); }
         if (!w3.stage) { $('dt-calmstage').hidden = false; w3.stage = Dino3D.viewer($('dt-calm3d'), r.species, { mood: 'fierce', onEvent: ev }); }
         $('dt-calmmood').textContent = MOOD_TXT.fierce;
         if (calm3.pend) { calm3.pend = false; calm3.mood('fierce'); }
@@ -2258,7 +2261,7 @@
     hit: function (beats, perfect, combo) { if (w3.stage && w3.stage.hit) w3.stage.hit(perfect, combo); mus.hit(beats); calm3.hits++; clearTimeout(calm3.t); if (calm3.hits >= Math.max(2, Math.ceil(beats * 0.25))) calm3.mood('calming'); },
     miss: function (beats) { if (w3.stage && w3.stage.miss) w3.stage.miss(); mus.miss(); clearTimeout(calm3.t); calm3.mood('rampage'); FX.shake($('dt-calmstage')); calm3.t = setTimeout(function () { calm3.mood(calm3.hits >= Math.max(2, Math.ceil(beats * 0.25)) ? 'calming' : 'fierce'); }, 1200); },
     end: function (win) { mus.end(win); emote(win ? 'cheer' : null); clearTimeout(calm3.t); if (win) { calm3.mood('tame'); if (w3.stage) (w3.stage.win || w3.stage.pet)(); } else { if (w3.stage) (w3.stage.lose || w3.stage.flee)(); $('dt-calmmood').textContent = '💨 หนีไปแล้ว'; if (calm3.r) setDinoMood(keyOf(calm3.r), 'fierce'); } },
-    stop: function () { mus.stop(); clearTimeout(calm3.t); calm3.pend = false; calm3.wait = null; if (w3.stage) w3.stage.stop(); w3.stage = null; calm3.r = null; $('dt-calm').classList.remove('arena'); }
+    stop: function () { mus.stop(); clearTimeout(calm3.t); calm3.pend = false; calm3.wait = null; if (w3.stage) w3.stage.stop(); w3.stage = null; calm3.r = null; arenaOn(false); }
   };
 
   // ── สวนไดโน: แตะตัวที่บันทึกแล้ว = ดูตัว 3 มิติ ลูบหัว (เชื่องอ้อน) ดูอารมณ์อื่น ๆ และเลือกเป็นคู่หู ──

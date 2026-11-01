@@ -96,9 +96,10 @@ window.DinoTrain3D = (function () {
 
   function stage(canvas, id, opts) {
     T = window.THREE; opts = opts || {}; textures();
-    var low = !!opts.low, D = window.Dino3D;
-    var r = new T.WebGLRenderer({ canvas: canvas, antialias: !low, alpha: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(low ? 1 : 2, window.devicePixelRatio || 1));
+    var low = !!opts.low, D = window.Dino3D, touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    // DT-185 (Kelvin 1 พ.ย. "เวลาฝึกสัตว์เครื่องกระตุกและหน่วง"): ฉากเต็มจอที่ 2–3x บนมือถือหนักเกิน → ไม่เกิน 1.25x · มือถือไม่ลบรอยหยัก + ตัวแบบเบา
+    var r = new T.WebGLRenderer({ canvas: canvas, antialias: !low && !touch, alpha: false, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(low ? 1 : 1.25, window.devicePixelRatio || 1));
     var scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 0.05, 220);
     D.lights(scene); // ไฟเดียวกับตัวบนแผนที่ (สีตัวตรงกัน)
     var rim = new T.DirectionalLight('#ff9de0', 0.28); rim.position.set(-3, 4, -6); scene.add(rim);
@@ -108,7 +109,7 @@ window.DinoTrain3D = (function () {
     var skyNow = SKY[0].map(col), skyTo = SKY[0].map(col);
 
     // ตัวไดโนเสาร์ (ยาวราว 2.4 ม. เหมือนเวทีเล็ก · รายละเอียดเต็ม)
-    var obj = D.build(id, 2.4, { show: true, hq: !low }); scene.add(obj); var U = obj.userData;
+    var obj = D.build(id, 2.4, { show: true, hq: !low && !touch }); scene.add(obj); var U = obj.userData;
     if (opts.mood) D.setMood(obj, opts.mood);
     if (opts.onEvent) D.on(obj, opts.onEvent);
     var fit = Math.max(U.size.x, U.size.y, U.size.z), H = U.size.y, S0 = obj.scale.x; // S0 = ขนาดที่ build ตั้งไว้ (ย่อตอนหนีต้องคูณจากค่านี้)
@@ -195,7 +196,7 @@ window.DinoTrain3D = (function () {
     }
     function size() { var w = canvas.clientWidth || 360, h = canvas.clientHeight || 640; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); glow.mat.uniforms.scale.value = stars.mat.uniforms.scale.value = hearts.mat.uniforms.scale.value = h * 0.62; }
     function draw() { if (window.Toon && Toon.render) Toon.render(r, scene, cam); else r.render(scene, cam); } // เส้นขอบ/เฉดการ์ตูนต้องผ่าน Toon.render (ตั้งค่าความสูงจอ) เหมือนเวทีเล็ก
-    var live = true, last = performance.now(), t0 = last, slow = 0;
+    var live = true, last = performance.now(), t0 = last, slow = 0, nFrames = 0;
     function frame(now) {
       if (!live) return;
       if (now - last < 30) { requestAnimationFrame(frame); return; }
@@ -226,11 +227,14 @@ window.DinoTrain3D = (function () {
       place(dt);
       if (U.lookAt !== null) { obj.updateMatrixWorld(true); U.lookAt = U.lookAt || new T.Vector3(); U.lookAt.copy(cam.position); obj.worldToLocal(U.lookAt); }
       D.animate(obj, dt, t, loseT ? U.len * 1.2 : 0);
-      draw(); requestAnimationFrame(frame);
+      draw(); nFrames++; requestAnimationFrame(frame);
     }
     function onResize() { size(); }
     window.addEventListener('resize', onResize);
-    size(); place(0); draw(); requestAnimationFrame(frame); // วาดครั้งแรกทันที = คอมไพล์ shader ก่อนเริ่มจังหวะ
+    size(); place(0);
+    // DT-185: คอมไพล์ shader ของเอฟเฟกต์ทุกตัวตอนนี้ (ซ่อนอยู่ = เดิมคอมไพล์ตอนแตะโดนครั้งแรก/คอมโบแรก → ค้างครึ่งวินาทีกลางเกม)
+    var hidden = orbs.concat(waves, beams); hidden.forEach(function (x) { x.visible = true; }); try { r.compile(scene, cam); } catch (e) {} draw(); hidden.forEach(function (x) { x.visible = false; });
+    draw(); requestAnimationFrame(frame); // วาดครั้งแรกทันที = คอมไพล์ shader ก่อนเริ่มจังหวะ
 
     var api = {
       obj: obj, low: low,
@@ -259,7 +263,7 @@ window.DinoTrain3D = (function () {
       resize: size,
       stop: function () { live = false; window.removeEventListener('resize', onResize); [glow, stars, hearts].forEach(function (p) { p.clear(); }); try { r.dispose(); } catch (e) {} }
     };
-    if (opts.test) window.__dtTrain3D = { scene: scene, obj: obj, fx: function () { return { orbs: orbs.filter(function (o) { return o.visible; }).length, waves: waves.filter(function (w) { return w.visible; }).length, beams: beams.filter(function (b) { return b.visible; }).length, sky: '#' + skyTo[2].getHexString(), win: !!winT, lose: !!loseT }; } };
+    if (opts.test) window.__dtTrain3D = { scene: scene, obj: obj, frames: function () { return nFrames; }, pr: function () { return r.getPixelRatio(); }, fx: function () { return { orbs: orbs.filter(function (o) { return o.visible; }).length, waves: waves.filter(function (w) { return w.visible; }).length, beams: beams.filter(function (b) { return b.visible; }).length, sky: '#' + skyTo[2].getHexString(), win: !!winT, lose: !!loseT }; } };
     return api;
   }
   return { stage: stage };

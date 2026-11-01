@@ -743,7 +743,9 @@ body.dt-iabaron .dt-calmfab { display: none; }
 .dt-calm.arena { background: #160c2c; }
 .dt-calm.arena.boss::before { display: none; }
 .dt-calm.arena h2 { text-shadow: 0 2px 0 #1a0f33, 0 0 12px rgba(0, 0, 0, .55); }
-.dt-calm.arena .dt-boss { background: rgba(14, 8, 34, .62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.dt-calm.arena .dt-boss { background: rgba(14, 8, 34, .78); } /* DT-185: ไม่เบลอทับฉากที่ขยับ (แพงมากบนมือถือ) */
+body.dt-training #dt-map, body.dt-training .dt-hwsky, body.dt-training .dt-sheet { visibility: hidden; } /* ฉากฝึกเต็มจอบังอยู่แล้ว: ไม่ต้องวาดแผนที่/ของประดับข้างหลัง */
+body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glow, body.dt-training .dt-rain { animation-play-state: paused !important; }
 .dt-calm.arena .dt-dim, .dt-calm.arena .dt-bossgame, .dt-calm.arena .dt-feedback, .dt-calm.arena .dt-calmresult { text-shadow: 0 1px 2px #000, 0 0 10px rgba(0, 0, 0, .7); }
 .dt-calm.arena .dt-cplay { margin-top: max(30vh, 190px); background: transparent; }
 .dt-calm.arena .dt-heart { box-shadow: 0 0 0 4px rgba(255, 255, 255, .25), 0 0 34px var(--bossc, #35f2ff), 0 10px 0 rgba(0, 0, 0, .35); }

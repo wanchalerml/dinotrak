@@ -1975,6 +1975,7 @@ else {
     await pg.click('#dt-calmbtn');
     await pg.waitForFunction(() => document.getElementById('dt-calm').classList.contains('arena') && window.__dtTrain3D, null, { timeout: 40000 });
     eq(await pg.evaluate(() => { const c = document.getElementById('dt-arena3d').getBoundingClientRect(); return c.width >= 380 && c.height >= 800 && document.getElementById('dt-calmstage').hidden; }), true, 'full-screen scene, the small stage hidden');
+    eq(await pg.evaluate(() => document.body.classList.contains('dt-training') && getComputedStyle(document.getElementById('dt-map')).visibility === 'hidden'), true, 'DT-185: the map behind is not drawn while training');
     await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
     await pg.evaluate(() => { const c = window.__dtCalm, h = document.getElementById('dt-heart'); c.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), b + 15 - (performance.now() - c.t0))); });
     await pg.waitForFunction(() => { const f = window.__dtTrain3D.fx(); return f.orbs > 0 || f.waves > 0; }, null, { timeout: 15000, polling: 30 });
@@ -1986,7 +1987,7 @@ else {
     const won = await pg.evaluate(() => /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent));
     eq(await pg.evaluate((w) => { const f = window.__dtTrain3D.fx(); return w ? f.win : f.lose; }, won), true, won ? 'the win scene plays' : 'it runs back into the rift');
     await sleep(900); await pg.screenshot({ path: `${OUT}/p21-arena-win.png` });
-    await pg.click('#dt-calmclose'); eq(await pg.evaluate(() => document.getElementById('dt-calm').classList.contains('arena')), false, 'closed = scene gone');
+    await pg.click('#dt-calmclose'); eq(await pg.evaluate(() => document.getElementById('dt-calm').classList.contains('arena') || document.body.classList.contains('dt-training')), false, 'closed = scene gone, the map back');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-22/23/25 UI: at a rift → missed beats = not calmed → taps in time = calmed → in the log', async () => {

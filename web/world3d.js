@@ -48,7 +48,7 @@ window.DinoWorld = (function () {
       },
       render: function (gl, matrix) {
         var now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), t = now / 1000, z = map.getZoom(), c = map.getCenter(), any = false; last = now;
-        if (paused()) { if (!raf) raf = setTimeout(function () { raf = 0; map.triggerRepaint(); }, 500); return; } // หน้าต่างเปิดทับแผนที่อยู่: ไม่วาด 3 มิติ (ประหยัดเครื่อง)
+        if (paused()) { if (!raf) raf = setTimeout(function wake() { raf = 0; if (paused()) raf = setTimeout(wake, 400); else map.triggerRepaint(); }, 400); return; } // DT-185: เดิมวาดแผนที่ทั้งจอทุก 0.5 วิ = กระตุกเป็นจังหวะตอนฝึกไดโน // หน้าต่างเปิดทับแผนที่อยู่: ไม่วาด 3 มิติ (ประหยัดเครื่อง)
         var cos = Math.cos(c.lat * Math.PI / 180), mpp = 78271.517 * cos / Math.pow(2, z); // เมตรต่อพิกเซล (ไทล์ 512)
         Object.keys(ents).forEach(function (k) {
           var e = ents[k], lat = e.lat + (e.north || 0) / M_PER_DEG, lng = e.lng + (e.east || 0) / (M_PER_DEG * Math.cos(e.lat * Math.PI / 180));
