@@ -394,23 +394,24 @@ await t('DT-178 levels 1–10: every phase easier — slower, steadier heart, no
   eq(per(easy).every((n) => n === per(easy)[0]), true, 'eased phases keep the same pace ' + per(easy)); eq(per(hard)[2] > per(hard)[0], true, 'normal phases speed up ' + per(hard));
   eq(easy.beats.length < hard.beats.length, true, 'eased = fewer beats ' + easy.beats.length + ' < ' + hard.beats.length);
 });
-await t('DT-176 levels 1–10 (Kelvin 30 Oct "10 Level แรกให้ไดโนเสาร์มาเกิดในรัศมี 50m บ่อยขึ้น 3 เท่า"): rifts of their own within 50 m on top of the shared ones · nobody else sees them · past level 10 none · the owner can catch one, someone else cannot', async () => {
+await t('DT-176/184 levels 1–15 (Kelvin 30 Oct "10 Level แรกให้ไดโนเสาร์มาเกิดในรัศมี 50m บ่อยขึ้น 3 เท่า" → 1 Nov "เพิ่มเป็น 5 เท่า รัศมี 100 เมตร ให้ถึงเลเวล 15"): rifts of their own within 100 m on top of the shared ones · nobody else sees them · level 12 still · past level 15 none · the owner can catch one, someone else cannot', async () => {
   const P = { lat: KK.lat + 0.004, lng: KK.lng - 0.003, acc: 5 };
-  const a = es256(good('user-bn-a')), b = es256(good('user-bn-b')), pro = es256(good('user-bn-pro'));
-  const px = await (await rawPost('/v1/test/xp', pro, { n: 1e6 })).json(); eq(px.progress.level > 10, true, 'level ' + px.progress.level);
-  for (const x of [a, b, pro]) eq((await rawPost('/v1/test/boost', x, { n: 3 })).status, 200); // production: BEGIN_NEAR_BOOST defaults to 3
-  for (const x of [a, b, pro]) eq((await post('/v1/pos', x, P)).status, 200);
+  const a = es256(good('user-bn-a')), b = es256(good('user-bn-b')), pro = es256(good('user-bn-pro')), mid = es256(good('user-bn-mid'));
+  const px = await (await rawPost('/v1/test/xp', pro, { n: 1e6 })).json(); eq(px.progress.level > 15, true, 'level ' + px.progress.level);
+  const pm = await (await rawPost('/v1/test/xp', mid, { n: 2600 })).json(); eq(pm.progress.level > 10 && pm.progress.level <= 15, true, 'level ' + pm.progress.level);
+  for (const x of [a, b, pro, mid]) eq((await rawPost('/v1/test/boost', x, { n: 5 })).status, 200); // production: BEGIN_NEAR_BOOST defaults to 5
+  for (const x of [a, b, pro, mid]) eq((await post('/v1/pos', x, P)).status, 200);
   const list = async (tk) => (await (await get('/v1/rifts', tk)).json()).rifts, isOwn = (x) => String(x.id || '').startsWith('b~');
   const ra = await list(a), rb = await list(b), rp = await list(pro), ownA = ra.filter(isOwn), ownB = rb.filter(isOwn);
-  eq(ownA.length > 0 && ownB.length > 0, true, 'beginners get their own (' + ownA.length + ', ' + ownB.length + ')'); eq(ownA.every((x) => x.dist_m <= 50), true, 'within 50 m');
-  eq(rp.some(isOwn), false, 'none past level 10');
+  eq(ownA.length > 0 && ownB.length > 0, true, 'beginners get their own (' + ownA.length + ', ' + ownB.length + ')'); eq(ownA.every((x) => x.dist_m <= 100), true, 'within 100 m');
+  eq((await list(mid)).some(isOwn), true, 'level 12 still gets them (to 15)'); eq(rp.some(isOwn), false, 'none past level 15');
   const shared = (l) => l.filter((x) => x.kind === 'rift' && !isOwn(x) && !String(x.id).startsWith('tut~')).map((x) => x.id), sp = new Set(shared(rp));
   eq(shared(ra).every((id) => sp.has(id)), true, 'the shared rifts are the same for everyone (the list keeps the nearest 40, so own ones push a few far ones off)');
   eq(JSON.stringify(ownA.map((x) => [x.id, x.species, x.lat])) !== JSON.stringify(ownB.map((x) => [x.id, x.species, x.lat])), true, 'each beginner has different ones');
   const mine = ownA.find((x) => x.dist_m <= 35) || ownA[0];
-  if (mine.dist_m > 35) { await sleep(9000); eq((await post('/v1/pos', a, { lat: mine.lat, lng: mine.lng, acc: 5 })).status, 200); } // walking pace (the 25 km/h lock)
+  if (mine.dist_m > 35) { await sleep(Math.ceil(mine.dist_m / 6) * 1000 + 2000); eq((await post('/v1/pos', a, { lat: mine.lat, lng: mine.lng, acc: 5 })).status, 200); } // walking pace (the 25 km/h lock)
   const s = await startCalm(a, mine.id); eq(s.status, 200, 'the owner starts it'); eq((await s.json()).species, mine.species);
-  eq((await startCalm(pro, mine.id)).status, 404, 'past level 10 = not theirs');
+  eq((await startCalm(pro, mine.id)).status, 404, 'past level 15 = not theirs');
   eq((await startCalm(a, 'b~zz.1')).status, 400, 'bad id');
 });
 await t('DT-22/23/25 calm: too far = 403 · at the rift: heartbeat → too early = 400 → good taps = calmed → in the log, once', async () => {

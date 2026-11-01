@@ -177,11 +177,12 @@ export async function riftById(env: Env, id: string, now: number): Promise<Looku
 // of where they stand, (BOOST − 1)× the usual chance of the cells there — with the shared rifts that is BOOST× as many dinosaurs close by.
 // Same rules as every rift (closed places, night, weather, era, Dino Day); made from the tracker's id, so only they see them, and
 // re-made from the id when they start one (the page is never trusted). Ids: "b~<cell>.<window>".
-export const beginNear = (env: Env) => ({ m: +(env.BEGIN_NEAR_M ?? 50), boost: +(env.BEGIN_NEAR_BOOST ?? 3) });
+// DT-184 (Kelvin 1 พ.ย. "เพิ่มเป็น 5 เท่า รัศมี 100 เมตร ให้ถึงเลเวล 15"): 5× within 100 m, up to level 15 (player.ts BEGIN_NEAR_TO)
+export const beginNear = (env: Env) => ({ m: +(env.BEGIN_NEAR_M ?? 100), boost: +(env.BEGIN_NEAR_BOOST ?? 5) });
 export async function beginnerRifts(env: Env, player: string, lat: number, lng: number, now: number, boost = beginNear(env).boost): Promise<Rift[]> {
   const b = beginNear(env); if (!player || boost <= 1) return [];
   const c = cfg(env), k = await seedKey(env), list = await speciesAll(env), cur = Math.floor(now / c.window), days = await dinoDaysAll(env), own = { salt: '~' + player, mult: boost - 1 };
-  const cells = gridDisk(latLngToCell(lat, lng, RES), 1).filter((x) => { const [a, o] = cellToLatLng(x); return metres({ lat, lng }, { lat: a, lng: o }) <= b.m + OFFSET_M; });
+  const cells = gridDisk(latLngToCell(lat, lng, RES), b.m > 60 ? 2 : 1).filter((x) => { const [a, o] = cellToLatLng(x); return metres({ lat, lng }, { lat: a, lng: o }) <= b.m + OFFSET_M; });
   const zones = await zonesFor(env, cells.map((x) => cellToParent(x, 6)));
   const all = await Promise.all(cells.flatMap((cell) => [cur - 2, cur - 1, cur].map(async (w) => riftAt(k, list, zones, new Map(), cell, w, c, await wxOf(env, cell, w, c, now), days, own))));
   return all.filter((r): r is Rift => !!r && r.opens_at <= now && now < r.closes_at && metres({ lat, lng }, r) <= b.m);

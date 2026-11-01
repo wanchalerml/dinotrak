@@ -48,6 +48,7 @@ export const levelOf = (xp: number) => { let l = 1; while (l < 100 && xp >= xpFo
 // DT-178 (Kelvin 30 ต.ค. "ปรับความยากของแต่ละด่านลดลง สำหรับ 10 Level แรก"): every phase easier too — window +120 ms (was +80), score −0.15
 // (was −0.1, floor 0.3), and a slower, steadier heart that does not speed up between phases (calm.ts EASE).
 export const BEGIN_TO = 10;
+export const BEGIN_NEAR_TO = 15; // DT-184: more dinosaurs close by up to this level (the easier stages stay 1–10)
 export const beginner = (level: number) => Math.max(0, Math.min(1, (BEGIN_TO + 1 - level) / 6));
 export const BEGIN = { tolMs: 120, need: 0.15, needMin: 0.3, phases: 2, tries: 2 };
 export const TITLES = ['แทร็กเกอร์ฝึกหัด', 'นักตามรอย', 'นักสำรวจภาคสนาม', 'ผู้ฟังหัวใจ', 'นักขุดมือทอง', 'ผู้เฝ้ารอยแยก', 'นักบรรพชีวินภาคสนาม', 'ผู้พิทักษ์ยุค', 'ตำนานรอยแยก', 'ปรมาจารย์ข้ามเวลา'];
@@ -133,6 +134,7 @@ export class Player extends DurableObject<Env> {
 
   // DT-176: ×BEGIN_NEAR_BOOST (3) · tests run with 1 (the shared world alone) and turn it on per tracker (TEST_HOOKS only)
   private async boost(): Promise<number> { const t = this.env.TEST_HOOKS === '1' ? await this.ctx.storage.get<number>('testBoost') : undefined; return t ?? beginNear(this.env).boost; }
+  private async nearKid(): Promise<boolean> { return levelOf((await this.ctx.storage.get<number>('xp')) ?? 0) <= BEGIN_NEAR_TO; }
   private async help(): Promise<number> { return beginner(levelOf((await this.ctx.storage.get<number>('xp')) ?? 0)); }
   private async rulesFor() { const r = this.rules(), f = await this.help(); return { ...r, attempts: r.attempts + Math.ceil(BEGIN.tries * f), help: f }; }
   private rules() {
@@ -417,7 +419,7 @@ export class Player extends DurableObject<Env> {
     if (!pos) return json({ pos: null, rifts: [], range_m: r.range, wide_range_m: r.wide, server_time: now });
     const first = await this.tutRift(pos, now, player);
     const marks = await this.ctx.storage.list<Mark>({ prefix: 'r:' }), hide = await this.hidden();
-    const own = r.help > 0 ? await beginnerRifts(this.env, player, pos.lat, pos.lng, now, await this.boost()) : []; // DT-176: levels 1–10 — more dinosaurs within 50 m
+    const own = (await this.nearKid()) ? await beginnerRifts(this.env, player, pos.lat, pos.lng, now, await this.boost()) : []; // DT-176/184: levels 1–15 — more dinosaurs within 100 m
     const rifts = [...(await riftsNear(this.env, pos.lat, pos.lng, now)), ...own]
       .filter((x) => x.wide || !hide.has(x.id.replace(/^b~/, '').split('.')[0]))
       .map((x) => {
@@ -472,7 +474,7 @@ export class Player extends DurableObject<Env> {
   private async calmStart(b: CalmIn, player = ''): Promise<Response> {
     const id = str(b.rift), now = Date.now(), r = await this.rulesFor();
     if (id.startsWith('tut~')) return this.tutStart(id, now);
-    const look = id.startsWith('b~') ? (r.help > 0 ? await beginnerRiftById(this.env, player, id, now, await this.boost()) : { state: 'none' as const }) : await riftById(this.env, id, now); // DT-176: a beginner's own rift (gone past level 10)
+    const look = id.startsWith('b~') ? ((await this.nearKid()) ? await beginnerRiftById(this.env, player, id, now, await this.boost()) : { state: 'none' as const }) : await riftById(this.env, id, now); // DT-176/184: a beginner's own rift (gone past level 15)
     if (look.state !== 'open') {
       const [error, status] = look.state === 'bad' ? ['bad_rift', 400] : look.state === 'closed' ? ['rift_closed', 410] : ['no_rift', 404];
       return json({ error }, status as number);
