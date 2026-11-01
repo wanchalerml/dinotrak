@@ -192,9 +192,16 @@ window.DinoTrain3D = (function () {
       cam.position.set(Math.sin(yaw) * rr, hy, Math.cos(yaw) * rr);
       tmp.set(0, H * 0.45 - fit * 0.42, 0); cam.lookAt(tmp); // มองต่ำกว่าตัว → ตัวอยู่ครึ่งบนของจอ (ปุ่มเกมอยู่ครึ่งล่าง)
       if (shake > 0.001) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; }
-      var f = 40 - punch * 6; if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+      var f = baseFov * (1 - punch * 0.15); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
     }
-    function size() { var w = canvas.clientWidth || 360, h = canvas.clientHeight || 640; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); glow.mat.uniforms.scale.value = stars.mat.uniforms.scale.value = hearts.mat.uniforms.scale.value = h * 0.62; }
+    // DT-187 (Kelvin 1 พ.ย. ภาพหน้าจอมือถือจอยาว "ปรับไดโน ไม่ให้ล้นจอ"): มุมกล้องแนวตั้งคงที่ 40° ทำให้จอแคบเห็นกว้างแค่ ~15° ตัวยาวล้นซ้ายขวา
+    // → ขยายมุมแนวตั้งตามสัดส่วนจอจนความยาวทั้งตัว (fit) กินไม่เกิน ~85% ของความกว้าง (จอนอน 50°: หัวไม่ชนแถบชื่อด้านบน) · ไม่ถอยกล้อง (ข้างหลังมีหิน/ต้นไม้บัง)
+    var baseFov = 40, HALF_W = 1 / (2 * 0.85 * 1.8); // tan(ครึ่งมุมแนวนอน) ที่ต้องการ ณ ระยะกล้อง R = fit × 1.8
+    function size() {
+      var w = canvas.clientWidth || 360, h = canvas.clientHeight || 640, a = w / h; r.setSize(w, h, false); cam.aspect = a;
+      baseFov = Math.min(88, Math.max(50, 2 * Math.atan(HALF_W / a) * 180 / Math.PI)); cam.fov = baseFov; cam.updateProjectionMatrix();
+      glow.mat.uniforms.scale.value = stars.mat.uniforms.scale.value = hearts.mat.uniforms.scale.value = h * 0.62 * Math.tan(20 * Math.PI / 180) / Math.tan(baseFov * Math.PI / 360); // อนุภาคขนาดเท่าเดิมเมื่อเทียบกับตัว
+    }
     function draw() { if (window.Toon && Toon.render) Toon.render(r, scene, cam); else r.render(scene, cam); } // เส้นขอบ/เฉดการ์ตูนต้องผ่าน Toon.render (ตั้งค่าความสูงจอ) เหมือนเวทีเล็ก
     var live = true, last = performance.now(), t0 = last, slow = 0, nFrames = 0;
     function frame(now) {
@@ -263,7 +270,7 @@ window.DinoTrain3D = (function () {
       resize: size,
       stop: function () { live = false; window.removeEventListener('resize', onResize); [glow, stars, hearts].forEach(function (p) { p.clear(); }); try { r.dispose(); } catch (e) {} }
     };
-    if (opts.test) window.__dtTrain3D = { scene: scene, obj: obj, frames: function () { return nFrames; }, pr: function () { return r.getPixelRatio(); }, fx: function () { return { orbs: orbs.filter(function (o) { return o.visible; }).length, waves: waves.filter(function (w) { return w.visible; }).length, beams: beams.filter(function (b) { return b.visible; }).length, sky: '#' + skyTo[2].getHexString(), win: !!winT, lose: !!loseT }; } };
+    if (opts.test) window.__dtTrain3D = { scene: scene, obj: obj, cam: cam, fit: fit, frames: function () { return nFrames; }, pr: function () { return r.getPixelRatio(); }, fx: function () { return { orbs: orbs.filter(function (o) { return o.visible; }).length, waves: waves.filter(function (w) { return w.visible; }).length, beams: beams.filter(function (b) { return b.visible; }).length, sky: '#' + skyTo[2].getHexString(), win: !!winT, lose: !!loseT }; } };
     return api;
   }
   return { stage: stage };
