@@ -402,7 +402,7 @@ window.DinoAR = (function () {
   function qlStart() {
     if (!st || !T) return;
     var picks = xrPicks(st.o), pk = picks[0], obj = null, tr = window.DT_I18N ? DT_I18N.t : String;
-    if (!pk) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสวนสัตว์'); return; }
+    if (!pk) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสวนไดโน'); return; }
     try { obj = Dino3D.build(pk.species, pk.len, {}); Dino3D.setMood(obj, 'tame'); } catch (e) { obj = null; }
     if (!obj) { msg('สร้างโมเดลไม่สำเร็จ'); return; }
     try {
@@ -429,7 +429,7 @@ window.DinoAR = (function () {
   function xrStart() {
     if (!st || xr || !T || !R) return;
     var o = st.o, picks = xrPicks(o);
-    if (!picks.length) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสวนสัตว์'); return; }
+    if (!picks.length) { msg('ไม่มีไดโนเสาร์ใกล้ ๆ ให้วาง · เดินไปใกล้รอยแยก หรือเลือกคู่หูจากสวนไดโน'); return; }
     var opts = { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay', 'light-estimation', 'camera-access'], domOverlay: { root: $('dt-arxr') } };
     if (window.__dtAR) window.__dtAR.xrReq = opts;
     // กล้องเดิมต้องปิดก่อน (WebXR ใช้กล้องเอง) · เรียกในจังหวะแตะปุ่มทันที

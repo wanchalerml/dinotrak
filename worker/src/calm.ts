@@ -18,13 +18,13 @@ export function makeBeats(sp: Pick<Species, 'bpm' | 'wobble'>, durationMs: numbe
   return out;
 }
 
-// Kelvin 25 ต.ค. "ใช้เวลาจับสัตว์ประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
+// Kelvin 25 ต.ค. "ใช้เวลาฝึกไดโนประมาณ 3-5 นาที แนว RPG" + "ตัวง่าย 2 ด่าน ตัวกลาง 3-4 ด่าน ตัวยาก 5-6 ด่าน": one attempt = a boss
 // fight of several phases of CALM_MS each with a short breather; the heart speeds up phase by phase.
 // DT-179 (Kelvin 30 ต.ค. "ลดเวลาในแต่ละด่านลงครึ่งนึง"): a phase is 25 s (was 50 s) →
 // common 2 phases ≈ 1 min · uncommon 3–4 ≈ 1½–2 min · rare 5–6 ≈ 2½–3 min (the count is drawn per attempt)
 export const PHASES: Record<Rarity, [number, number]> = { common: [2, 2], uncommon: [3, 4], rare: [5, 6] };
 export const phaseCount = (r: Rarity, rand: () => number = Math.random) => PHASES[r][0] + Math.floor(rand() * (PHASES[r][1] - PHASES[r][0] + 1));
-// #สุ่มเกมด่าน (Kelvin 29 Oct "ตอนนี้ minigame จับสัตว์ทั้ง 6 ด่าน เป็นเกมส์เดียวกันหมดหรือหลากหลายเกมส์สุ่มด่านกัน"): every phase shows one of
+// #สุ่มเกมด่าน (Kelvin 29 Oct "ตอนนี้ minigame ฝึกไดโนทั้ง 6 ด่าน เป็นเกมส์เดียวกันหมดหรือหลากหลายเกมส์สุ่มด่านกัน"): every phase shows one of
 // four games, but all of them are the same thing to the server — one action at each beat, judged by its time (scoreTaps):
 // heart = tap the heart · target = tap the target that pops up · hold = hold the heart, let go on the beat · swipe = swipe the arrow's way.
 // Phase 1 is always the heart (the one the tutorial teaches); later phases are drawn, never the same game twice in a row.

@@ -81,7 +81,7 @@ window.DinoFX = (function () {
     for (var i = 0; i < (n || 10); i++) { var s = document.createElement('i'), a = (i / (n || 10)) * Math.PI * 2; s.style.setProperty('--dx', Math.cos(a) * 46 + 'px'); s.style.setProperty('--dy', Math.sin(a) * 46 + 'px'); if (color) s.style.background = color; wrap.appendChild(s); }
     document.body.appendChild(wrap); setTimeout(function () { wrap.remove(); }, 700);
   }
-  // พลุกระดาษ + ใบเฟิร์นร่วง (จับสำเร็จ ฟักไข่ รอยแยกใหญ่)
+  // พลุกระดาษ + ใบเฟิร์นร่วง (ฝึกสำเร็จ ฟักไข่ รอยแยกใหญ่)
   function confetti(n) {
     if (still) return;
     var c = document.createElement('canvas'); c.className = 'fx-confetti'; document.body.appendChild(c);

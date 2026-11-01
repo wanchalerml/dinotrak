@@ -1313,17 +1313,17 @@ await t('DT-86 feedback: kind + text (≤ 500) + device context (only known keys
   const tok = await adult('user-fb-1'), adm = await adult('user-admin');
   eq((await (await rawPost('/v1/feedback', tok, { kind: 'bug', text: '  ' })).json()).error, 'empty');
   eq((await rawPost('/v1/feedback', tok, { kind: 'rant', text: 'x' })).status, 400);
-  eq((await rawPost('/v1/feedback', tok, { kind: 'bug', text: 'ปุ่มจับสัตว์ค้าง', ctx: { w: 384, os: 'ios', gps: 'ดี (±5 ม.)', lat: 13.7, secret: 'x' } })).status, 200);
+  eq((await rawPost('/v1/feedback', tok, { kind: 'bug', text: 'ปุ่มฝึกไดโนค้าง', ctx: { w: 384, os: 'ios', gps: 'ดี (±5 ม.)', lat: 13.7, secret: 'x' } })).status, 200);
   for (let i = 0; i < 4; i++) await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'idea ' + i });
   eq((await (await rawPost('/v1/feedback', tok, { kind: 'idea', text: 'one more' })).json()).error, 'too_many_feedback');
   eq((await rawPost('/v1/feedback', await adult('user-fb-kid', 'u10'), { kind: 'bug', text: 'x' })).status, 403);
   eq((await get('/v1/admin/feedback', tok)).status, 403, 'admins only');
-  const list = (await (await get('/v1/admin/feedback?status=new', adm)).json()).items, mine = list.find((x) => x.text === 'ปุ่มจับสัตว์ค้าง');
+  const list = (await (await get('/v1/admin/feedback?status=new', adm)).json()).items, mine = list.find((x) => x.text === 'ปุ่มฝึกไดโนค้าง');
   eq(mine.ctx.os, 'ios'); eq('lat' in mine.ctx || 'secret' in mine.ctx, false, 'unknown keys dropped');
   eq((await rawPost('/v1/admin/feedback', adm, { id: mine.id, status: 'done', note: 'แก้แล้ว' })).status, 200);
   eq((await (await get('/v1/admin/feedback?status=done', adm)).json()).items.some((x) => x.id === mine.id && x.note === 'แก้แล้ว'), true);
   eq((await rawPost('/v1/me/delete', tok, { confirm: 'ลบ' })).status, 200);
-  eq((await (await get('/v1/admin/feedback', adm)).json()).items.some((x) => x.text === 'ปุ่มจับสัตว์ค้าง'), false, 'gone with the game data');
+  eq((await (await get('/v1/admin/feedback', adm)).json()).items.some((x) => x.text === 'ปุ่มฝึกไดโนค้าง'), false, 'gone with the game data');
 });
 
 // UI: the real page web/ against this Worker. Login = a signed token in localStorage (no Google, no Supabase network).
@@ -1901,7 +1901,7 @@ else {
       if (g0 !== 'heart') eq(tip0, { target: 'แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี', swipe: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี', hold: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' }[g0], 'tip for the game');
       await pg.waitForFunction(() => document.getElementById('dt-calm').getAttribute('data-game') !== window.__dtCalm.games[0], null, { timeout: 20000 });
       await sleep(900); await pg.screenshot({ path: `${OUT}/p18-game-${games.split(',')[1]}.png` });
-      try { await pg.waitForFunction(() => /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 }); }
+      try { await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 }); }
       catch (e) { throw new Error(who + ' result: ' + await pg.textContent('#dt-calmresult') + ' ' + JSON.stringify(await pg.evaluate(() => [window.__seen, window.__lost]))); }
       const seen = await pg.evaluate(() => window.__seen);
       eq(seen.every((x) => { const [g, name, cue] = x.split(':'); return name === { heart: '💓 แตะหัวใจ', target: '🎯 แตะเป้า', hold: '✊ กดค้างแล้วปล่อย', swipe: '👆 ปัดตามลูกศร' }[g] && (g !== 'target' || cue.includes('T')) && (g !== 'swipe' || cue.includes('A')); }), true, 'the game name + its cue: ' + seen.join(' | '));
@@ -1980,11 +1980,11 @@ else {
       c.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })), b + 20 - (performance.now() - c.t0)));
     });
     await sleep(1000); await pg.screenshot({ path: `${OUT}/p2-calm.png` });
-    try { await pg.waitForFunction(() => /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 }); }
+    try { await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 10000 }); }
     catch (e) { throw new Error('result: ' + await pg.textContent('#dt-calmresult')); }
     await pg.screenshot({ path: `${OUT}/p2-calmed.png` });
     await pg.click('#dt-calmclose');
-    eq(/จับได้แล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
+    eq(/ฝึกสำเร็จแล้ว/.test(await pg.textContent('#dt-rleft')), true, 'card says calmed');
     // Kelvin 25 ต.ค.: a calmed rift = the dinosaur in a turning rainbow ring with hearts (not just ✓) · on the 3D map a rainbow blessing replaces the rift ring
     await pg.waitForSelector('.dt-rift-m.done.calm .dt-donebadge', { timeout: 5000 });
     eq(await pg.evaluate(() => getComputedStyle(document.querySelector('.dt-rift-m.calm'), '::before').animationName), 'dt-portal');
@@ -2379,9 +2379,9 @@ else {
     await pg.click('#dt-raidstart');
     await pg.waitForFunction(() => window.__dtRaid && window.__dtRaid.fight, null, { timeout: 25000 });
     await pg.evaluate(() => { const r = window.__dtRaid, h = document.getElementById('dt-raidtap'); r.fight.beats.forEach((b) => setTimeout(() => h.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), Math.max(0, r.t0 + b - performance.now()))); });
-    await pg.waitForFunction(() => /จับได้แล้ว|ยังไม่จับ/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
+    await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว|ยังไม่ฝึก/.test(document.getElementById('dt-raidmsg').textContent), null, { timeout: BOOT });
     await pg.screenshot({ path: `${OUT}/p6-raid-result.png` });
-    eq(/จับได้แล้ว/.test(await pg.textContent('#dt-raidmsg')), true, await pg.textContent('#dt-raidmsg'));
+    eq(/ฝึกสำเร็จแล้ว/.test(await pg.textContent('#dt-raidmsg')), true, await pg.textContent('#dt-raidmsg'));
     w.close(); eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('UI the lists do not cover the map (Kelvin 24 ต.ค.): phone = panel ≤ 42% of the screen, shrinks to one line · wide screen = panel beside the map, hides for a full-screen map', async () => {
@@ -2489,8 +2489,8 @@ else {
     eq(zo.vis && zo.ring && zo.life && zo.k > 1 && zo.art === 'hidden' && zo.flat === 'none', true, 'zoom 16: the 3D dinosaur (×' + JSON.stringify(zo) + ')');
     eq(/อาละวาด|ดุร้าย/.test(await pg.textContent('#dt-rmood')), true, 'mood shown: ' + await pg.textContent('#dt-rmood'));
     await sleep(1500); await pg.screenshot({ path: `${OUT}/p7-dino-map.png` });
-    // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มจับสัตว์ขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button
-    eq(await pg.isVisible('#dt-calmfab'), true, 'floating calm button with the card'); eq(await pg.textContent('#dt-calmfab'), '💗 จับสัตว์');
+    // DT-165 (Kelvin 27 ต.ค. "จิ้มที่ตัวสัตว์แล้วให้ปุ่มฝึกไดโนขึ้นมาเลย"): tap the 3D body (above the ring) → that rift + a floating calm button
+    eq(await pg.isVisible('#dt-calmfab'), true, 'floating calm button with the card'); eq(await pg.textContent('#dt-calmfab'), '💗 ฝึกไดโน');
     await pg.click('#dt-rclose'); eq(await pg.isVisible('#dt-calmfab'), false, 'gone with the card');
     const tap = await pg.evaluate((k) => { const m = window.__dtMap, rr = window.__dtRifts.at(k), p = m.project([rr.lng, rr.lat]), b = m.getCanvas().getBoundingClientRect(); return { x: b.left + p.x, y: b.top + p.y - 45 }; }, r.id);
     await pg.mouse.click(tap.x, tap.y);
@@ -2520,8 +2520,8 @@ else {
         tap(i >= 0 ? (c.beats[i] + c.beats[i + 1]) / 2 : c.beats[c.beats.length - 1] + c.tol + 200);
       }, miss);
       if (miss) { await pg.waitForFunction(() => (window.__dtMoods || []).includes('rampage'), null, { timeout: 15000 }); await pg.screenshot({ path: `${OUT}/p7-calm-rampage.png` }); }
-      await pg.waitForFunction(() => /จับได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 });
-      return pg.evaluate(() => ({ ok: /จับได้แล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
+      await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 });
+      return pg.evaluate(() => ({ ok: /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent), text: document.getElementById('dt-calmresult').textContent,
         late: window.__late, beats: window.__dtCalm.beats, tol: window.__dtCalm.tol, moods: window.__dtMoods.join(' ') }));
     };
     await pg.click('#dt-calmfab', { force: true }); // DT-165 the floating button starts it (it pulses, never "stable")

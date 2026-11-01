@@ -102,7 +102,7 @@ export async function clips(h) {
     const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
       const u = () => { if (document.querySelector('.clip-url')) return; const d = document.createElement('div'); d.className = 'clip-url'; d.innerHTML = '▶ เล่นฟรี <b>dinotrak.com</b>'; document.body.appendChild(d); };
       if (document.body) u(); else document.addEventListener('DOMContentLoaded', u);
-      // dialog แบบ modal อยู่ชั้นบนสุด (top layer) ทับทุกอย่างใน body → ย้ายป้ายเข้าไปใน dialog ที่เปิดอยู่ ไม่งั้นป้ายหายตอนเปิดหน้าจับสัตว์/ขุด
+      // dialog แบบ modal อยู่ชั้นบนสุด (top layer) ทับทุกอย่างใน body → ย้ายป้ายเข้าไปใน dialog ที่เปิดอยู่ ไม่งั้นป้ายหายตอนเปิดหน้าฝึกไดโน/ขุด
       setInterval(() => { const d = document.querySelector('.clip-url'); if (!d) return; const ds = document.querySelectorAll('dialog[open]'); const top = ds[ds.length - 1] || document.body; if (d.parentNode !== top) top.appendChild(d); }, 120); };
     if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
     addEventListener('pointerdown', (e) => { if (!e.clientX && !e.clientY) return; const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = e.clientX + 'px'; d.style.top = e.clientY + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 600); }, true);
@@ -250,12 +250,12 @@ export async function clips(h) {
     const n = await pg.evaluate(() => (document.getElementById('dt-bossphase').textContent.match(/\/(\d+)/) || [])[1] || '1');
     if (n !== '1') await pg.waitForFunction((k) => document.getElementById('dt-bossphase').textContent.startsWith('ด่าน ' + k), n, { timeout: 150000 }).catch(() => {});
     await sleep(1200); rec.go(); await note(pg, '⚔️ ด่านสุดท้าย! อย่าพลาดจังหวะ'); await sleep(4500); await note(pg, ''); await sleep(2500); rec.cut();
-    await pg.waitForFunction(() => /จับได้แล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 150000 }).catch(() => {}); rec.go(); await sleep(4500);
+    await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 150000 }).catch(() => {}); rec.go(); await sleep(4500);
   };
-  // 1) จับไดโนเสาร์: เดินไปที่รอยแยกบนแผนที่ → จับด้วยจังหวะหัวใจ (ด่านบอส) → เชื่อง → ลงสมุด
+  // 1) ฝึกไดโนเสาร์: เดินไปที่รอยแยกบนแผนที่ → ฝึกด้วยจังหวะหัวใจ (ด่านบอส) → เชื่อง → ลงสมุด
   {
     let r;
-    await scene('01-calm', 'เจอไดโนเสาร์ระหว่างเดิน\nจับมันด้วยจังหวะหัวใจ', 'รอยแยกเวลาเปิดอยู่จริงบนแผนที่', {
+    await scene('01-calm', 'เจอไดโนเสาร์ระหว่างเดิน\nฝึกมันด้วยจังหวะหัวใจ', 'รอยแยกเวลาเปิดอยู่จริงบนแผนที่', {
       geo: async () => { r = await scout('user-clip-scout1', KK, (x, now) => x.kind === 'rift' && x.mode === 'calm' && x.closes_at - now > 300000); return back(r, 45); },
     }, async (pg, ctx, sess, rec) => {
       await note(pg, '📍 ระหว่างทาง… รอยแยกเวลาเปิดอยู่ห่างไป 45 เมตร'); await panel(pg, false); await cam(pg, { zoom: 18.4, pitch: 62, bearing: 30 });
@@ -266,7 +266,7 @@ export async function clips(h) {
       await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 }); await note(pg, ''); await sleep(2200);
       await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 });
       await calmCut(pg, rec, 0.9);
-      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 จับได้แล้ว! มันเชื่อง และพาเข้าสวนสัตว์แล้ว');
+      await tap(pg, '#dt-calmclose'); await sleep(600); await panel(pg, false); await cam(pg, { zoom: 19.4, pitch: 66, bearing: 150, duration: 4000 }); await note(pg, '💖 ฝึกสำเร็จแล้ว! มันเชื่อง และพาเข้าสวนไดโนแล้ว');
       await sleep(5000);
     });
   }
@@ -333,7 +333,7 @@ export async function clips(h) {
     await sleep(9000);
   });
   // 5) รอยแยกยักษ์: เพื่อนหลายคนช่วยกันแตะ (ฉากตัวอย่างกับผู้เล่นบอท 3 คน)
-  await scene('05-giant-rift', 'รอยแยกยักษ์\nรวมพลังกับเพื่อนจับบอส', '2–10 คน แตะตามจังหวะพร้อมกัน', { admin: true }, async (pg) => {
+  await scene('05-giant-rift', 'รอยแยกยักษ์\nรวมพลังกับเพื่อนฝึกบอส', '2–10 คน แตะตามจังหวะพร้อมกัน', { admin: true }, async (pg) => {
     await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(600);
     await pg.evaluate(() => { const s = document.getElementById('dt-devsp'); const o = [...s.options].find((x) => /tyranno/i.test(x.value)) || s.options[0]; s.value = o.value; document.querySelector('#dt-dev [data-pv="raid"]').click(); });
     await pg.waitForFunction(() => !document.getElementById('dt-raidstart').hidden && !document.getElementById('dt-raidstart').disabled, null, { timeout: 20000 });
@@ -359,7 +359,7 @@ export async function clips(h) {
   });
   // 7) ภารกิจรายวัน + เลเวลอัป (ลำแสงขึ้นฟ้า) + เช็กอิน
   await scene('07-level-missions', 'ภารกิจรายวัน · เลเวลอัป\nลำแสงพุ่งขึ้นฟ้า', 'ทุกวันมีภารกิจใหม่ · ของรางวัลทุกเลเวล', { admin: true }, async (pg) => {
-    await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจใหม่ทุกวัน: เดิน · จับไดโนเสาร์ · สแกนร่องรอย'); await sleep(5000);
+    await tap(pg, '#dt-missbtn'); await pg.waitForSelector('#dt-miss[open]', { timeout: 10000 }).catch(() => {}); await note(pg, '🎯 ภารกิจใหม่ทุกวัน: เดิน · ฝึกไดโนเสาร์ · สแกนร่องรอย'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-miss'); if (d && d.open) d.close(); }); await note(pg, '');
     await panel(pg, false); await cam(pg, { zoom: 19.6, pitch: 55, bearing: 20 }); await sleep(3000);
     await pg.evaluate(() => document.getElementById('dt-devbtn').click()); await sleep(500); await note(pg, '🎉 เลเวลอัป! ลำแสงพุ่งจากตัวคุณขึ้นฟ้า พร้อมของรางวัล');
@@ -373,12 +373,12 @@ export async function clips(h) {
     // the coach marks show the way; follow them
     const t1 = Date.now();
     while (Date.now() - t1 < 40000) {
-      const s = await pg.evaluate(() => { const hl = document.querySelector('.coach-hl:not([hidden])'); const res = document.getElementById('dt-calmresult'); if (window.__dtCalm && !window.__clipCalm) { window.__clipCalm = 1; return 'calm'; } if (res && /จับได้แล้ว/.test(res.textContent)) return 'done'; if (hl && hl.offsetParent) { window.__clip.tap(hl); return 'tap'; } const n = document.querySelector('#dt-coach .dt-btn, #dt-coachnext'); if (n && n.offsetParent) { window.__clip.tap(n); return 'next'; } return ''; });
+      const s = await pg.evaluate(() => { const hl = document.querySelector('.coach-hl:not([hidden])'); const res = document.getElementById('dt-calmresult'); if (window.__dtCalm && !window.__clipCalm) { window.__clipCalm = 1; return 'calm'; } if (res && /ฝึกสำเร็จแล้ว/.test(res.textContent)) return 'done'; if (hl && hl.offsetParent) { window.__clip.tap(hl); return 'tap'; } const n = document.querySelector('#dt-coach .dt-btn, #dt-coachnext'); if (n && n.offsetParent) { window.__clip.tap(n); return 'next'; } return ''; });
       if (process.env.CLIP_DEBUG) console.log('first-minute', s, await pg.evaluate(() => [document.getElementById('dt-coachstep').textContent, !document.getElementById('dt-coach').hidden, (document.querySelector('.coach-hl') || {}).id || (document.querySelector('.coach-hl') || {}).className, document.getElementById('dt-calmbtn').disabled, document.getElementById('dt-calmbtn').textContent, (document.getElementById('dt-rift') || {}).hidden, document.getElementById('dt-msg').textContent.slice(0, 80), (document.getElementById('dt-rleft') || {}).textContent, (document.getElementById('dt-pos') || {}).textContent, document.getElementById('dt-rdist').textContent, document.getElementById('dt-rhint').textContent]));
       if (s === 'calm') await playCalm(pg, 0.95); if (s === 'done') break; await sleep(s === 'tap' || s === 'next' ? 2200 : 600);
     }
     await sleep(3500); await tap(pg, '#dt-calmclose'); await sleep(1200);
-    await note(pg, '🦕 เปิดสวนสัตว์ จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
+    await note(pg, '🦕 เปิดสวนไดโน จบการสอน รับของขวัญ'); await tap(pg, '#dt-dexbtn'); await sleep(5000);
     await pg.evaluate(() => { const d = document.getElementById('dt-dex'); if (d && d.open) d.close(); }); await note(pg, ''); await panel(pg, false); await cam(pg, { zoom: 19.2, pitch: 64, bearing: 60, duration: 4000 }); await sleep(5000);
   });
   // 9) AR: the camera is a test picture in Chromium → AR is filmed on a real phone (docs/HANDOVER.md 0k #dino-ar-test), not here

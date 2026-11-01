@@ -1,17 +1,17 @@
 /* DinoTrak — ไดโนเสาร์การ์ตูน 3 มิติ (Kelvin 24 ต.ค. 2569: "ไดโนเสาร์ขนาดเท่าของจริงบนแผนที่ เป็นการ์ตูนน่ารัก ๆ 3D ขยับได้ เคลื่อนไหวได้
-   มีอากัปกิริยาต่าง ๆ ทั้งดุร้าย อาละวาด เริ่มจับ และเชื่องแบบน่ารักอ้อน ๆ" · รอบ 2 "ความละเอียดระดับสตูดิโอ + หัวใจฟรุ้งฟริ้ง")
+   มีอากัปกิริยาต่าง ๆ ทั้งดุร้าย อาละวาด เริ่มฝึก และเชื่องแบบน่ารักอ้อน ๆ" · รอบ 2 "ความละเอียดระดับสตูดิโอ + หัวใจฟรุ้งฟริ้ง")
    · ประกอบจากรูปทรงพื้นฐานของ three.js ในโค้ด (ไม่ซื้อโมเดล — Kelvin Q4) ตามโครงร่างและสีเดียวกับ art.js (DinoArt.cfg) หัวโต ตาโต แบบตัวการ์ตูน
    · build(id, lengthM) → ยาวจากจมูกถึงปลายหาง = lengthM เมตร (ขนาดจริงจาก D1 species.length_m) · หันหน้าไป +Z · เท้าแตะ y = 0
    · รายละเอียด: ตาขาว ม่านตาไล่สี รูม่านตา ประกาย 2 จุด เปลือกตา (กะพริบ ตาปรือ ตาดุ ตายิ้ม ^^) คิ้ว · ขากรรไกรอ้าได้ ฟัน ลิ้น รูจมูก
-     สีท้องอ่อน หลังเข้ม (ไล่สีตามทิศพื้นผิว) ลายทาง/จุดตามกลุ่ม · เล็บ นิ้วเท้า ต้นขาอวบ แก้มป่อง แก้มแดงตอนจับ/เชื่อง · เส้นขอบหมึก + ขอบสว่าง (toon.js)
+     สีท้องอ่อน หลังเข้ม (ไล่สีตามทิศพื้นผิว) ลายทาง/จุดตามกลุ่ม · เล็บ นิ้วเท้า ต้นขาอวบ แก้มป่อง แก้มแดงตอนฝึก/เชื่อง · เส้นขอบหมึก + ขอบสว่าง (toon.js)
    · ประหยัดเครื่อง: ชิ้นส่วนที่ขยับไปด้วยกันรวมเป็น mesh เดียว (สีอยู่ในจุดยอด) แคชต่อสายพันธุ์ · วัสดุชุดเดียวทุกตัว · เอฟเฟกต์ใช้ InstancedMesh
    · อารมณ์ (MOODS): fierce ดุร้าย (ย่อตัว ตาดุ หางฟาด คำราม ดมกลิ่น มองซ้ายขวา) · rampage อาละวาด (กระทืบเท้า สะบัดหัว ฝุ่นฟุ้ง ไอโมโห)
-     calming เริ่มจับ (หายใจช้า ตาปรือ หาว พยักหน้าง่วง ๆ) · tame เชื่อง (กระโดดดุ๊กดิ๊ก หมุนตัว ส่ายก้น เกาหัว เอาหัวมาซบ หัวใจฟรุ้งฟริ้ง)
+     calming เริ่มฝึก (หายใจช้า ตาปรือ หาว พยักหน้าง่วง ๆ) · tame เชื่อง (กระโดดดุ๊กดิ๊ก หมุนตัว ส่ายก้น เกาหัว เอาหัวมาซบ หัวใจฟรุ้งฟริ้ง)
    · animate(obj, dt, t, speed) ทุกเฟรม (ไม่สร้างของใหม่ระหว่างเฟรม) · setMood(obj, m) · on(obj, fn) รับเหตุการณ์ roar/stomp/heart/sparkle ไปเล่นเสียง (fx.js)
-   · viewer(canvas, id, opts) = เวทีเล็กในหน้าจับสัตว์/สวนสัตว์ (หมุนดูได้ แตะ = ลูบหัว · แตะสองครั้ง/ถ่างนิ้ว = ซูมดูหน้า · หันหน้ามามองกล้อง) */
+   · viewer(canvas, id, opts) = เวทีเล็กในหน้าฝึกไดโน/สวนไดโน (หมุนดูได้ แตะ = ลูบหัว · แตะสองครั้ง/ถ่างนิ้ว = ซูมดูหน้า · หันหน้ามามองกล้อง) */
 window.Dino3D = (function () {
   'use strict';
-  var MOODS = { fierce: 'ดุร้าย', rampage: 'อาละวาด', calming: 'เริ่มจับ', tame: 'เชื่อง' };
+  var MOODS = { fierce: 'ดุร้าย', rampage: 'อาละวาด', calming: 'เริ่มฝึก', tame: 'เชื่อง' };
   var T = null, GRAD = null, GEO = {}, MAT = null, MAT2 = null, V = null, BAKED = {}, WHITE = null;
   var HALF = Math.PI / 2;
   // ── แนวภาพ: v2 = ตาม docs/ART-STYLE.md (ภาพอ้างอิง 5 ภาพจาก Kelvin 24 ต.ค. — ใช้เป็นทิศทางเท่านั้น) เป็นค่าเริ่มต้น (Kelvin #dino-art "ใช้ v2 กับทุกตัว")
@@ -131,7 +131,7 @@ window.Dino3D = (function () {
   var flat = function (c, o) { return new T.MeshBasicMaterial(Object.assign({ color: c }, o || {})); };
   // รูปทรงใช้ซ้ำ (ทุกตัวแชร์ geometry ชุดเดียว — ประหยัดหน่วยความจำบนมือถือ) · ใหญ่/กลาง/เล็ก ตามขนาดชิ้น
   // HQ: รูปทรงละเอียดขึ้น (Kelvin 24 ต.ค. "ปรับคู่หูให้ละเอียดคมชัดแบบเดียวกัน" กับตัวละคร + "ปรับไดโนเสาร์ที่รอยแยกให้ละเอียดคมชัดแบบเดียวกัน")
-  // · คู่หู 🐾 และเวทีเล็ก (จับสัตว์/ลูบหัว) ×1.8 · ไดโนเสาร์ที่รอยแยกบนแผนที่ ×1.5 (มีได้ 8 ตัวพร้อมกัน) · ไอคอน ×1 · แคชแยกกันด้วย ^ค่า ท้ายชื่อ
+  // · คู่หู 🐾 และเวทีเล็ก (ฝึกไดโน/ลูบหัว) ×1.8 · ไดโนเสาร์ที่รอยแยกบนแผนที่ ×1.5 (มีได้ 8 ตัวพร้อมกัน) · ไอคอน ×1 · แคชแยกกันด้วย ^ค่า ท้ายชื่อ
   var HQ = 1, AO = false, nq = function (n) { return Math.max(3, Math.round(n * HQ)); };
   var geo = function (k, f) { if (HQ > 1) k += '^' + HQ; return GEO[k] || (GEO[k] = f()); };
   var SPH = function () { return geo('s', function () { return new T.SphereGeometry(1, nq(20), nq(14)); }); };
@@ -267,7 +267,7 @@ window.Dino3D = (function () {
 
   // หน้าแบบ ref-02 (ART-STYLE.md §4.7): ตาดำล้วน ประกายใหญ่บนซ้าย + จุดเล็ก · ปาก ω · แก้มชมพูใหญ่ชัด · ไม่มีฟัน — เปลี่ยนเฉพาะหน้า ตัว/สี/เงา/เส้นขอบยังเป็น v2
   var BUDDY_INK = '#1d1b22', BUDDY_CHEEK = '#f6a3b6';
-  // opts: { show: ตัวโชว์ (เวที/สวนสัตว์/คู่หู/ไอคอน) หัวโตขึ้นในแบบ v2 · face: 'buddy' = หน้า ref-02 (คู่หู + ไอคอน) — ละเอียด HQ เว้นแต่ hq: false · style: 'v1' | 'v2' (ไม่ใส่ = ตาม Dino3D.style()) }
+  // opts: { show: ตัวโชว์ (เวที/สวนไดโน/คู่หู/ไอคอน) หัวโตขึ้นในแบบ v2 · face: 'buddy' = หน้า ref-02 (คู่หู + ไอคอน) — ละเอียด HQ เว้นแต่ hq: false · style: 'v1' | 'v2' (ไม่ใส่ = ตาม Dino3D.style()) }
   function build(id, lengthM, opts) {
     init(); opts = opts || {};
     var c = (window.DinoArt && window.DinoArt.cfg) ? window.DinoArt.cfg(id) : { t: 'theropod', main: '#9aa6a3', belly: '#dfe5e3', accent: '#6c7875' };
@@ -433,7 +433,7 @@ window.Dino3D = (function () {
     if (P.teeth && !buddy) for (var lt = 0; lt < 2; lt++) [-1, 1].forEach(function (s) { cone(teethL, toothS, hs * (v2 ? 0.03 : 0.04), hs * (v2 ? 0.07 : 0.1), s * rx * 0.55, hs * 0.02, jz + rz * (0.45 - lt * 0.35), 0, 0, 1); });
     if (buddy) { // ref-02: ปาก ω สีเข้ม ที่ปลายปาก
       var sm = new T.Mesh(OMEGA(), MAT2.ink); sm.scale.set(rx * 0.17, ry * 0.2, hs * 0.2); sm.rotation.z = Math.PI; sm.position.set(0, hs * 0.02 - ry * 0.2, snZ + rz * 0.93); sm.visible = false; sm.userData.noOutline = true; face.add(sm); U.smile = sm; }
-    else if (v2) { // ยิ้มปิดปาก (เชื่อง/จับ): เส้นโค้ง ∪ ที่ปลายปาก
+    else if (v2) { // ยิ้มปิดปาก (เชื่อง/ฝึก): เส้นโค้ง ∪ ที่ปลายปาก
       var sm = new T.Mesh(LASH(), MAT2.smile); sm.scale.set(rx * 0.5, ry * 0.42, hs * 0.5); sm.rotation.z = Math.PI; sm.position.set(0, hs * 0.02 - ry * 0.18, snZ + rz * 0.93); sm.visible = false; sm.userData.noOutline = true; face.add(sm); U.smile = sm; }
     // ตา: ตาขาว · ม่านตา+รูม่านตา+ประกาย (ขยาย/หดได้) · เปลือกตาบน+ขนตา (กะพริบ ปรือ ดุ) · ตายิ้ม ^^ · คิ้ว
     U.eyes = [];
@@ -739,7 +739,7 @@ window.Dino3D = (function () {
     }
     P.nk.rotation.x = nx; P.hd.rotation.x = hx; P.hd.rotation.y = hy; P.hd.rotation.z = hz; P.jaw.rotation.x = jw;
     if (U.v2) { var fm = U.mood === 'fierce' || U.mood === 'rampage'; for (i = 0; i < U.teeth.length; i++) U.teeth[i].visible = fm && !U.buddy; if (U.smile) U.smile.visible = (U.buddy || !fm) && jw < 0.1; } // คู่หู: ไม่มีฟัน ปาก ω ทุกอารมณ์ที่หุบปาก
-    // ตา: กะพริบ · ตาปรือ (จับ) · ตาดุ (เปลือกตาเอียง + คิ้วขมวด) · ตายิ้ม ^^ (เชื่องตอนกระโดด/ลูบหัว) · รูม่านตาเรียวตอนอาละวาด
+    // ตา: กะพริบ · ตาปรือ (ฝึก) · ตาดุ (เปลือกตาเอียง + คิ้วขมวด) · ตายิ้ม ^^ (เชื่องตอนกระโดด/ลูบหัว) · รูม่านตาเรียวตอนอาละวาด
     U.nextBlink -= dt; if (U.nextBlink <= 0) { U.blink = 0.16; U.nextBlink = U.mood === 'calming' ? 1.5 + Math.random() : 2.5 + Math.random() * 3; }
     if (U.blink > 0) U.blink -= dt;
     var bl = U.blink > 0 ? Math.sin((1 - U.blink / 0.16) * Math.PI) : 0;
@@ -752,7 +752,7 @@ window.Dino3D = (function () {
       E.look.scale.set(p.pupil * p.slit, p.pupil, 1); E.look.position.x = trem;
       E.brow.visible = p.brow > 0.2; E.brow.rotation.z = E.s * 0.55 * p.ang; E.brow.position.y = U.hs * (1.0 + p.browUp - p.ang * 0.06); E.brow.scale.y = U.hs * 0.055 * Math.max(0.05, p.brow);
     }
-    // แก้มแดง (จับ/เชื่อง) เต้นตามหัวใจ
+    // แก้มแดง (ฝึก/เชื่อง) เต้นตามหัวใจ
     P.cheeks.visible = p.cheek > 0.12; U.cheekMat.opacity = (U.v2 ? 0.95 : 0.8) * p.cheek; var cp = (U.v2 && U.mood === 'tame' ? 1.15 : 1) + (U.mood === 'tame' ? Math.sin(t * 4.5) * 0.08 : 0); P.cheeks.scale.set(cp, cp, cp);
     // หาง: คลื่นจากโคนไปปลาย + สปริง (ตัวหมุนแล้วหางตามมาทีหลัง แกว่งเลยนิด ๆ)
     var sdt = Math.min(dt, 0.05), yawV = (P.hips.rotation.y + P.pose.rotation.y - U.lastYaw) / Math.max(dt, 0.001); U.lastYaw = P.hips.rotation.y + P.pose.rotation.y;
@@ -801,7 +801,7 @@ window.Dino3D = (function () {
 
   // ── ออร่าความผูกพัน (Kelvin 29 ต.ค. "ลูบหัวและเล่นกับไดโนเสาร์ให้ความรักทุกวัน … ไดโนเสาร์จะมีออร่ามากขึ้น และผู้เล่นคนอื่น ๆ ก็เห็นด้วย") ──
   // เลเวล 1 ไม่มี · 2 แสงนวลชมพูที่พื้น · 3 มิ้นต์ + เสาแสงจาง ๆ + ประกายลอยขึ้น · 4 ทอง ใหญ่ขึ้น · 5 รุ้งเปลี่ยนสีวน ประกายมากสุด
-  // ผสมแสงแบบบวก (additive) ไม่เขียนความลึก → ไม่บังตัว · แสงเต้นช้า ๆ · ใช้ร่วมกันบนแผนที่ เวทีสวนสัตว์ และคู่หูของคนอื่น
+  // ผสมแสงแบบบวก (additive) ไม่เขียนความลึก → ไม่บังตัว · แสงเต้นช้า ๆ · ใช้ร่วมกันบนแผนที่ เวทีสวนไดโน และคู่หูของคนอื่น
   var AURA = [null, null, { c: '#ff8ad0', r: 0.95, pil: 0, sp: 0.5 }, { c: '#7dffc4', r: 1.1, pil: 0.45, sp: 1.4 }, { c: '#ffd36e', r: 1.25, pil: 0.7, sp: 2.6 }, { c: '', r: 1.45, pil: 1, sp: 4.5 }];
   function gradTex(k, draw) { return GEO['tex' + k] || (GEO['tex' + k] = (function () { var cv = document.createElement('canvas'); cv.width = cv.height = 128; draw(cv.getContext('2d')); var tx = new T.CanvasTexture(cv); return tx; })()); }
   function aura(obj, lv) {
@@ -835,7 +835,7 @@ window.Dino3D = (function () {
   // แสงชุดเดียวกันทุกฉาก (สีสดแบบการ์ตูน ไม่ซีด)
   function lights(scene) { scene.add(new T.HemisphereLight('#ffffff', '#7a8f6a', 0.55)); var d = new T.DirectionalLight('#ffffff', 0.62); d.position.set(3, 6, 4); scene.add(d); }
 
-  // ── เวทีเล็ก (หน้าจับสัตว์ / สวนสัตว์): หมุนดูรอบตัว · แตะตัว = ลูบหัว · ไดโนเสาร์หันมามองกล้อง · opts.face = 'buddy' หน้าคู่หู ──
+  // ── เวทีเล็ก (หน้าฝึกไดโน / สวนไดโน): หมุนดูรอบตัว · แตะตัว = ลูบหัว · ไดโนเสาร์หันมามองกล้อง · opts.face = 'buddy' หน้าคู่หู ──
   function viewer(canvas, id, opts) {
     init(); opts = opts || {};
     var r = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
