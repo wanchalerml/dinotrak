@@ -2529,7 +2529,7 @@ else {
     // calm with the 3D stage: a miss → rampage, then every beat → calming → tame
     const attempt = async (miss) => {
       await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 10000 });
-      await pg.waitForSelector('#dt-calmstage:not([hidden])', { timeout: 10000 });
+      await pg.waitForFunction(() => document.getElementById('dt-calm').classList.contains('arena') || !document.getElementById('dt-calmstage').hidden, null, { timeout: 20000 }); // DT-183: the full-screen arena (or the small stage)
       if (miss) eq(await pg.textContent('#dt-calmmood'), '😠 ดุร้าย');
       // every beat in time (+ one tap in the middle of a long gap: a sure miss) → fierce → rampage → calming → tame
       await pg.evaluate((miss) => {
