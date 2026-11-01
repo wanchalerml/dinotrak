@@ -159,6 +159,7 @@ window.Dino3D = (function () {
   var grp = function (parent, x, y, z) { var g = new T.Group(); g.position.set(x || 0, y || 0, z || 0); if (parent) parent.add(g); return g; };
   function col(h) { return new T.Color(h); }
   function shade(c, k) { return c.clone().multiplyScalar(1 - k); }
+  var HSL_ = {}; function deep(c) { c.getHSL(HSL_); return c.clone().setHSL(HSL_.h, HSL_.s * 0.85, HSL_.l * 0.92 - Math.max(0, HSL_.l - 0.55) * 0.45); } // DT-188: สีพาสเทล (สว่างมาก) ถูกกดลงมากกว่าสีเข้ม
   function tint(c, k) { return c.clone().lerp(WHITE, k); }
   function mix(a, b, k) { return a.clone().lerp(b, k); }
   // ลำดับสุ่มคงที่ต่อสายพันธุ์ (ลายจุดอยู่ที่เดิมทุกครั้ง)
@@ -279,18 +280,21 @@ window.Dino3D = (function () {
     var P = PLAN[c.t] || PLAN.theropod, ID = v2 ? IDENT[id] || null : null, quad = !!P.quad, fly = !!P.fly, rnd = seeded(String(id || c.t));
     if (ID) P = Object.assign({}, P, ID); // v2: รูปร่างตามสายพันธุ์จริง
     // ── สี ──
-    var C = { main: col(c.main), belly: col(c.belly), accent: col(c.accent) };
-    C.sail = col(c.sail || c.accent); C.feather = col(c.feathers || c.belly); C.back = shade(C.main, 0.18); C.dark = shade(C.main, 0.3);
+    // DT-188 (Kelvin 1 พ.ย. "ปรับสีไดโนให้เข้มขึ้นตามไอคอน"): สีพาสเทลของไอคอน 2 มิติ พอโดนไฟ+ขอบสว่างแบบ toon ในฉาก 3 มิติจะซีดเกือบขาว
+    // → v2 ใช้สีตัว/ลาย/ครีบเข้มและอิ่มขึ้น (ท้องครีมคงเดิม) ให้ภาพที่ออกมาใกล้สีไอคอน
+    var dp = v2 ? deep : function (x) { return x; };
+    var C = { main: dp(col(c.main)), belly: col(c.belly), accent: dp(col(c.accent)) };
+    C.sail = dp(col(c.sail || c.accent)); C.feather = col(c.feathers || c.belly); C.back = shade(C.main, 0.18); C.dark = shade(C.main, 0.3);
     C.pat = mix(C.main, C.accent, 0.8); C.claw = col('#fff6e4'); C.clawTip = col('#d9c4a2'); C.mouth = col('#7d2232'); C.tongue = col('#ff7b92');
     C.nose = shade(C.main, 0.62); C.horn = col('#fff3dc'); C.hornBase = mix(C.belly, col('#e8d2ac'), 0.5);
     var carn = !!P.teeth;
     C.iris = col(carn ? '#ffd25a' : '#a8703f'); C.irisDeep = col(carn ? '#e8701e' : '#5a3218'); C.irisRim = col(carn ? '#6e2a0c' : '#2c170a');
     var W2 = null;
     if (v2) { // สีแบบ v2 (ท้องครีมอุ่น จุดเป็นกลุ่ม ตาม่านตาสี + ตาดำน้ำเงินเข้ม)
-      var pc = function (k, f) { return pal && pal[k] ? col(pal[k]) : f; }, pm = function (k, f) { return exact && pal[k] ? col(pal[k]) : f; };
+      var pc = function (k, f) { return pal && pal[k] ? col(pal[k]) : f; }, pm = function (k, f) { return exact && pal[k] ? (/^(light|dark|spot)$/.test(k) ? deep(col(pal[k])) : col(pal[k])) : f; };
       // จุด: ชุด A/B/D สีอ่อนกว่าตัว · C น้ำตาลเข้ม · E น้ำเงินเข้มกว่าตัว
       var spotF = palK === 'C' ? mix(shade(C.main, 0.35), col('#7a4a2e'), 0.35) : palK === 'E' ? shade(C.main, 0.22) : tint(C.main, 0.4);
-      W2 = { light: pm('light', tint(C.main, 0.38)), dark: pm('dark', shade(C.main, 0.22)), belly: C.belly, spot: pm('spot', spotF),
+      W2 = { light: pm('light', tint(C.main, 0.2)), dark: pm('dark', shade(C.main, 0.22)), belly: C.belly, spot: pm('spot', spotF),
         stripe: pc('stripe', null), pupil: pc('pupil', col('#1d2b4f')), iris: pc('iris', col(carn ? '#d98a3a' : '#3aa7a6')), ink: shade(C.main, 0.55) };
       C.claw = pc('claw', col('#f3e6cc')); C.clawTip = shade(C.claw, 0.14); C.mouth = pc('mouth', col('#e0708a')); C.tongue = col('#ff9fb0'); C.nose = shade(C.main, 0.5);
       if (pal && pal.horn) { C.hornBase = col(pal.horn); C.horn = tint(C.hornBase, 0.45); }
