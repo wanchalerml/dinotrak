@@ -195,11 +195,13 @@ window.DinoTrain3D = (function () {
     }
     function size() { var w = canvas.clientWidth || 360, h = canvas.clientHeight || 640; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); glow.mat.uniforms.scale.value = stars.mat.uniforms.scale.value = hearts.mat.uniforms.scale.value = h * 0.62; }
     function draw() { if (window.Toon && Toon.render) Toon.render(r, scene, cam); else r.render(scene, cam); } // เส้นขอบ/เฉดการ์ตูนต้องผ่าน Toon.render (ตั้งค่าความสูงจอ) เหมือนเวทีเล็ก
-    var live = true, last = performance.now(), t0 = last;
+    var live = true, last = performance.now(), t0 = last, slow = 0;
     function frame(now) {
       if (!live) return;
       if (now - last < 30) { requestAnimationFrame(frame); return; }
       var dt = Math.min(0.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+      // ปรับคุณภาพเอง: เฟรมช้ากว่า ~45 ms ติดกัน 20 เฟรม = ความละเอียด 1x + ไม่มีหิ่งห้อย (ปุ่มเกมต้องไม่หน่วง)
+      if (!low) { slow = dt > 0.045 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20) { low = true; api.low = true; flies = null; r.setPixelRatio(1); size(); } }
       // ฟ้าเปลี่ยนสีนุ่ม ๆ
       for (var k = 0; k < 3; k++) skyNow[k].lerp(skyTo[k], 1 - Math.exp(-dt * 1.5));
       sky.material.uniforms.top.value.copy(skyNow[0]); sky.material.uniforms.mid.value.copy(skyNow[1]); sky.material.uniforms.bot.value.copy(skyNow[2]); scene.fog.color.copy(skyNow[1]);

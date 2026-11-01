@@ -726,7 +726,7 @@
         if (e.code !== 'stale_position' || !gps.last) throw e;
         return sendPos(gps.last, true).then(function () { return api('/v1/rifts/start', tok, body); });
       });
-    }).then(function (c) { r.attempts_left = c.attempts_left; rf.use = null; if (c.inv) bag.inv = c.inv; if (c.mode === 'dig') playDig(r, c, tok); else play(r, c, tok); })
+    }).then(function (c) { r.attempts_left = c.attempts_left; rf.use = null; if (c.inv) bag.inv = c.inv; if (c.mode === 'dig') playDig(r, c, tok); else calm3.ready(2500).then(function () { if ($('dt-calm').open) play(r, c, tok); }); })
       .catch(function (e) { rf.busy = false; end(calmErr(e), 'lose', false); if (e.code === 'no_attempts') r.attempts_left = 0; if (e.code === 'already_calmed') markDone(r); updateRift(); refreshRifts(true); });
   }
 
@@ -899,7 +899,9 @@
     var st = rf.calm; if (!st || st.done) return;
     if (ev && ev.cancelable) ev.preventDefault();
     if (st.taps.length >= st.c.beats.length * 3) return; // เซิร์ฟเวอร์ไม่รับเกินนี้
-    var t = Math.round(performance.now() - st.t0), nearest = Infinity;
+    // DT-183: เวลาที่นิ้วแตะจริง (event.timeStamp) ไม่ใช่เวลาที่หน้าเว็บว่างพอจะรับ — ฉาก 3 มิติทำให้เครื่องช้ารับช้าได้ แตะตรงจังหวะต้องนับตรง
+    var nowT = performance.now(), evT = ev && ev.timeStamp > 0 && Math.abs(nowT - ev.timeStamp) < 1000 ? ev.timeStamp : nowT;
+    var t = Math.round(evT - st.t0), nearest = Infinity;
     st.taps.push(t);
     st.c.beats.forEach(function (b) { if (!st.hit[b] && Math.abs(b - t) < Math.abs(nearest - t)) nearest = b; });
     var fb = $('dt-feedback'), diff = t - nearest, heart = at || $('dt-heart'), tol = st.c.tol_ms;
@@ -2229,7 +2231,7 @@
       if (calm3.r === r && w3.stage) return;
       calm3.stop(); calm3.r = r; $('dt-calmstage').hidden = true;
       if (!w3.on || !window.DinoWorld) return;
-      DinoWorld.three().then(function () {
+      calm3.wait = DinoWorld.three().then(function () {
         if (calm3.r !== r || w3.stage || !$('dt-calm').open) return;
         var ev = function (e) { if (e === 'stomp') FX.vib(8); };
         // DT-183 (Kelvin 1 พ.ย.): ฉากฝึก 3 มิติเต็มจอหลังปุ่มเกม · สร้างไม่ได้ = เวทีเล็กแบบเดิม
@@ -2238,6 +2240,11 @@
         $('dt-calmmood').textContent = MOOD_TXT.fierce;
         if (calm3.pend) { calm3.pend = false; calm3.mood('fierce'); }
       }).catch(function () {});
+    },
+    // DT-183: จังหวะแรกเริ่มหลังฉาก 3 มิติสร้างเสร็จ + วาดแล้ว 2 เฟรม (สร้างระหว่างเล่น = เครื่องสะดุด แตะตรงแต่นับว่าช้า) · รอไม่เกิน ms
+    ready: function (ms) {
+      var w = calm3.wait; if (!w) return Promise.resolve();
+      return Promise.race([w.then(function () { return new Promise(function (ok) { requestAnimationFrame(function () { requestAnimationFrame(function () { ok(); }); }); }); }), new Promise(function (ok) { setTimeout(ok, ms); })]);
     },
     start: function (r) {
       calm3.prepare(r); calm3.hits = 0; clearTimeout(calm3.t); if (TEST) window.__dtMoods = [];
@@ -2251,7 +2258,7 @@
     hit: function (beats, perfect, combo) { if (w3.stage && w3.stage.hit) w3.stage.hit(perfect, combo); mus.hit(beats); calm3.hits++; clearTimeout(calm3.t); if (calm3.hits >= Math.max(2, Math.ceil(beats * 0.25))) calm3.mood('calming'); },
     miss: function (beats) { if (w3.stage && w3.stage.miss) w3.stage.miss(); mus.miss(); clearTimeout(calm3.t); calm3.mood('rampage'); FX.shake($('dt-calmstage')); calm3.t = setTimeout(function () { calm3.mood(calm3.hits >= Math.max(2, Math.ceil(beats * 0.25)) ? 'calming' : 'fierce'); }, 1200); },
     end: function (win) { mus.end(win); emote(win ? 'cheer' : null); clearTimeout(calm3.t); if (win) { calm3.mood('tame'); if (w3.stage) (w3.stage.win || w3.stage.pet)(); } else { if (w3.stage) (w3.stage.lose || w3.stage.flee)(); $('dt-calmmood').textContent = '💨 หนีไปแล้ว'; if (calm3.r) setDinoMood(keyOf(calm3.r), 'fierce'); } },
-    stop: function () { mus.stop(); clearTimeout(calm3.t); calm3.pend = false; if (w3.stage) w3.stage.stop(); w3.stage = null; calm3.r = null; $('dt-calm').classList.remove('arena'); }
+    stop: function () { mus.stop(); clearTimeout(calm3.t); calm3.pend = false; calm3.wait = null; if (w3.stage) w3.stage.stop(); w3.stage = null; calm3.r = null; $('dt-calm').classList.remove('arena'); }
   };
 
   // ── สวนไดโน: แตะตัวที่บันทึกแล้ว = ดูตัว 3 มิติ ลูบหัว (เชื่องอ้อน) ดูอารมณ์อื่น ๆ และเลือกเป็นคู่หู ──

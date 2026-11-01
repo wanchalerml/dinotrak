@@ -1545,7 +1545,9 @@ else {
     // DT-100: the test server is not in Thailand (cf.country) → the page would switch itself to English; Thai unless a test picks
     await ctx.addInitScript(() => { try { if (!localStorage.getItem('dino_lang')) localStorage.setItem('dino_lang', 'th'); } catch (e) {} });
     if (opts.init) await ctx.addInitScript(opts.init);
+    if (process.env.NO_ARENA) await ctx.addInitScript(() => { Object.defineProperty(window, 'DinoTrain3D', { get: () => undefined, set: () => {}, configurable: true }); }); // compare without the 3D training arena
     const pg = await ctx.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+    if (process.env.CPU_THROTTLE) { const c = await ctx.newCDPSession(pg); await c.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU_THROTTLE }); } // a slow phone / the CI runner (CPU_THROTTLE=4)
     await pg.goto(`${PAGE}/?api=${encodeURIComponent(api)}&posInterval=0${opts.query || ''}`);
     return { pg, ctx, errors };
   }
