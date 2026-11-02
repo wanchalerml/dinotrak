@@ -569,10 +569,13 @@ body.dt-devon .dt-hud, body.dt-devon #dt-devbtn { outline: 2px dashed #ffb03a; }
 
 /* ป๊อปอัปทุกหน้าต่างเต็มจอ (Kelvin 26 ต.ค. "หน้า popup ทุกเหตุการณ์เต็มจอ") · เนื้อหากว้างไม่เกิน 760 px อยู่กลางจอ (แท็บเล็ต/จอพับ) · เลื่อนในหน้าต่าง */
 .dt-dialog { --dpad: max(16px, calc((100vw - 760px) / 2)); position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0;
-  border: 0; border-top: 3px solid var(--neon); border-radius: 0; box-shadow: none; overflow-y: auto; overscroll-behavior: contain;
+  border: 0; border-top: 3px solid var(--neon); border-radius: 0; box-shadow: none; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; /* DT-192: ห้ามเลื่อนซ้ายขวา (iPhone เนื้อหาเลื่อนหลุดขอบ) */
   padding: calc(18px + env(safe-area-inset-top)) var(--dpad) calc(24px + env(safe-area-inset-bottom)); animation-name: dt-full; }
 @keyframes dt-full { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.dt-dialog > .dt-rifthead { position: sticky; top: calc(-18px - env(safe-area-inset-top)); z-index: 3; margin: calc(-18px - env(safe-area-inset-top)) calc(-1 * var(--dpad)) 12px; padding: calc(10px + env(safe-area-inset-top)) var(--dpad) 10px; border-radius: 0; }
+/* DT-192 (Kelvin 2 พ.ย. iPhone ภาพหน้าจอ "แก้ปุ่มปิดหาย"): แถบหัวเดิมใช้ margin-top ติดลบ + top ติดลบ — Chromium ชดเชย margin ให้ แต่ WebKit (iPhone) ไม่ → เลื่อนลงแล้วแถบหัวและปุ่ม ✕ ไปอยู่ใต้ขอบจอบน
+   → หน้าต่างที่มีแถบหัวไม่เว้นขอบบน แถบหัวไม่มี margin ติดลบ ตรึงที่ top: 0 (เหมือนกันทุกเบราว์เซอร์) */
+.dt-dialog:has(> .dt-rifthead) { padding-top: 0; }
+.dt-dialog > .dt-rifthead { position: -webkit-sticky; position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--dpad)) 12px; padding: calc(10px + env(safe-area-inset-top)) var(--dpad) 10px; border-radius: 0; }
 /* #dino-first60 (Kelvin 27 ต.ค.): หน้าแรก = ไดโนเสาร์บนแผนที่ + ปุ่ม "เล่นเลย" ปุ่มเดียว · คอม = QR เล่นบนมือถือ · ชนะตัวอย่าง = เก็บเข้าสมุด */
 .dt-hook { margin: 0 0 2px; font-size: 21px; }
 .dt-hooksub { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
