@@ -2,11 +2,11 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
-## 1z) ✕ ปุ่มปิดหายบน iPhone (Kelvin 2 พ.ย. ภาพหน้าจอหน้าคู่หู "แก้ปุ่มปิดหาย") — DT-192
+## 1z) ✕ ปุ่มปิดหายบน iPhone (Kelvin 2 พ.ย. ภาพหน้าจอหน้าคู่หู "แก้ปุ่มปิดหาย") — DT-192 **ขึ้นจริง 2 พ.ย. (หน้าเว็บ 16fcbaf)**
 - สาเหตุ: หน้าต่างเต็มจอ (`.dt-dialog`) แถบหัวใช้ `margin-top` ติดลบ + `position: sticky; top` ติดลบ — Chromium ชดเชย margin ให้ แต่ WebKit (iPhone) ไม่ → เลื่อนลงแล้วแถบหัวและปุ่ม ✕ ไปอยู่ใต้ขอบจอบน · เนื้อหายังเลื่อนซ้ายขวาได้ (ตัวหนังสือหลุดขอบซ้าย)
 - แก้ `web/look.css`: `.dt-dialog:has(> .dt-rifthead) { padding-top: 0 }` + แถบหัว `top: 0` margin ไม่ติดลบ + `overflow-x: hidden` · มีผลทุกหน้าต่าง · วัดใน Chromium จำลองขอบจอ iPhone (safe-area 47 px): ✕ อยู่ในจอหลังเลื่อน · เทสต์ UI 52 ข้อผ่าน · ยังไม่ได้ลองบน iPhone จริง
 
-## 1y) 📱 iPhone: ไอคอนหน้าจอโฮมที่เพิ่มจาก Chrome เปิดใน Chrome (Kelvin 2 พ.ย. "Iphone เปิดด้วย chrome ติดตั้งหน้าจอ home แล้วให้เรียก ใช้chrome") — DT-191
+## 1y) 📱 iPhone: ไอคอนหน้าจอโฮมที่เพิ่มจาก Chrome เปิดใน Chrome (Kelvin 2 พ.ย. "Iphone เปิดด้วย chrome ติดตั้งหน้าจอ home แล้วให้เรียก ใช้chrome") — DT-191 **ขึ้นจริง 2 พ.ย. (หน้าเว็บ f7955c9)**
 - ข้อจำกัด iOS: ไอคอนบนหน้าจอโฮมเปิดเป็นหน้าต่างเต็มจอของ WebKit เสมอ (ไม่ว่าจะเพิ่มจาก Safari หรือ Chrome) — เว็บสั่งให้ไอคอนเปิด Chrome ตรง ๆ ไม่ได้
 - ทางที่ทำ: `web/index.html` (สคริปต์ต่อจาก `<link rel="manifest">`) · Chrome iOS เปลี่ยน manifest เป็น `web/dino-chrome.webmanifest` (start_url `/?source=pwa&via=chrome`) → เปิดจากไอคอนนั้น = `googlechromes://dinotrak.com/…&source=pwa-chrome` (iOS อาจถามก่อนว่า "เปิดใน Chrome?") · ครั้งเดียวต่อการเปิด (sessionStorage `dt_to_chrome`) · ไม่มี Chrome หรือกดยกเลิก = เล่นในหน้าต่างเดิม · `web/pwa.js` คำแนะนำติดตั้งใน Chrome iOS
 - **ผู้ที่เพิ่มไอคอนจาก Chrome ไว้ก่อนแล้ว ต้องลบไอคอนเดิมแล้วเพิ่มใหม่** (ไอคอนเก่าจำ start_url เดิม `/?source=pwa`) · test DT-191 UI · ยังไม่ได้ลองบน iPhone จริง (ไม่แน่ใจ 100% ว่า Chrome iOS ใช้ start_url จาก manifest ตอนเพิ่มลงหน้าจอโฮม — ถ้าไม่ใช้ ต้องหาทางอื่น)
