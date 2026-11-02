@@ -2,6 +2,11 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
+## 1y) 📱 iPhone: ไอคอนหน้าจอโฮมที่เพิ่มจาก Chrome เปิดใน Chrome (Kelvin 2 พ.ย. "Iphone เปิดด้วย chrome ติดตั้งหน้าจอ home แล้วให้เรียก ใช้chrome") — DT-191
+- ข้อจำกัด iOS: ไอคอนบนหน้าจอโฮมเปิดเป็นหน้าต่างเต็มจอของ WebKit เสมอ (ไม่ว่าจะเพิ่มจาก Safari หรือ Chrome) — เว็บสั่งให้ไอคอนเปิด Chrome ตรง ๆ ไม่ได้
+- ทางที่ทำ: `web/index.html` (สคริปต์ต่อจาก `<link rel="manifest">`) · Chrome iOS เปลี่ยน manifest เป็น `web/dino-chrome.webmanifest` (start_url `/?source=pwa&via=chrome`) → เปิดจากไอคอนนั้น = `googlechromes://dinotrak.com/…&source=pwa-chrome` (iOS อาจถามก่อนว่า "เปิดใน Chrome?") · ครั้งเดียวต่อการเปิด (sessionStorage `dt_to_chrome`) · ไม่มี Chrome หรือกดยกเลิก = เล่นในหน้าต่างเดิม · `web/pwa.js` คำแนะนำติดตั้งใน Chrome iOS
+- **ผู้ที่เพิ่มไอคอนจาก Chrome ไว้ก่อนแล้ว ต้องลบไอคอนเดิมแล้วเพิ่มใหม่** (ไอคอนเก่าจำ start_url เดิม `/?source=pwa`) · test DT-191 UI · ยังไม่ได้ลองบน iPhone จริง (ไม่แน่ใจ 100% ว่า Chrome iOS ใช้ start_url จาก manifest ตอนเพิ่มลงหน้าจอโฮม — ถ้าไม่ใช้ ต้องหาทางอื่น)
+
 ## 1x) ⬆ ลูกศรเกมปัดขนาดเท่ากัน (Kelvin 2 พ.ย. 01:38 ภาพหน้าจอ "แก้ให้ลูกศรในเกมส์ขนาดใหญ่เท่ากัน") — DT-190 **ขึ้นจริง 2 พ.ย. (หน้าเว็บ 584dc78)**
 - สาเหตุ: ลูกศร ⬆➡⬇⬅ เป็นตัวอักษร/อีโมจิ Android วาดแต่ละทิศคนละแบบ ขนาดไม่เท่ากัน
 - แก้: `ARROW_SVG` (ลูกศรขาวขอบเข้ม) ใน `web/dino.js` + `.dt-arrow > i` 92×92 หมุนตามทิศ `.d-right/.d-down/.d-left` ใน `web/look.css` · ข้อความ "ผิดทาง" ใช้ ↑→↓← · test DT-174 UI ตรวจความกว้างทุกลูกศรเท่ากัน · ยังไม่ได้ลองบนมือถือจริง

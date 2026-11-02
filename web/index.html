@@ -74,11 +74,27 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "AaiixZ : DinoTrak", "alternateName": "DinoTrak", "url": "https://dinotrak.com/", "description": "เกมเดินสำรวจบนแผนที่จริง ตามรอยไดโนเสาร์ไทย 15 ชนิดและไดโนเสาร์ทั่วโลก ขุดฟอสซิล ปลุกชีพไดโนเสาร์ (อยู่ระหว่างพัฒนา)", "image": "https://dinotrak.com/img/og.png", "inLanguage": ["th", "en", "lo"], "gamePlatform": "Web browser (mobile, GPS)", "applicationCategory": "Game", "genre": ["Adventure", "Location-based"], "publisher": {"@type": "Organization", "name": "AaiixZ", "url": "https://aaiixz.com/"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "THB"}}</script>
 <link rel="manifest" href="/dino.webmanifest">
+<script>
+// DT-191 (Kelvin 2 พ.ย. "iPhone เปิดด้วย Chrome ติดตั้งหน้าจอโฮมแล้วให้เรียกใช้ Chrome"): ไอคอนบนหน้าจอโฮมของ iPhone เปิดใน WebKit เสมอ (ไม่ใช่ Chrome)
+// → เพิ่มจาก Chrome (CriOS) = ใช้ manifest ที่ start_url มี via=chrome · เปิดจากไอคอนนั้น (โหมดเต็มจอ) = ส่งต่อเข้าแอป Chrome ด้วย googlechromes://
+// ไม่มี Chrome / ผู้ใช้กดยกเลิก = เล่นต่อในหน้าต่างเดิมได้ (ส่งครั้งเดียวต่อการเปิด)
+(function () { try {
+  var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!ios) return;
+  if (/CriOS/i.test(ua)) { var l = document.querySelector('link[rel="manifest"]'); if (l) l.href = '/dino-chrome.webmanifest'; return; }
+  var u = new URL(location.href), q = u.searchParams;
+  if (q.get('via') !== 'chrome' || !(navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)) return;
+  if (sessionStorage.getItem('dt_to_chrome')) return; sessionStorage.setItem('dt_to_chrome', '1');
+  q.delete('via'); q.set('source', 'pwa-chrome');
+  window.__dtChromeURL = 'googlechromes://' + u.host + u.pathname + (q.toString() ? '?' + q : '') + u.hash;
+  (window.__dtGo || function (x) { location.href = x; })(window.__dtChromeURL); // __dtGo = จุดดักในเทสต์ (เบราว์เซอร์ทดสอบไม่มี Chrome iOS)
+} catch (e) {} })();
+</script>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="DinoTrak AaiixZ">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- pwa.js: service worker + "inside the RRevX Play app" (html.in-app hides [data-noapp] = paid gem packs, Play policy) -->
-<script src="/pwa.js?v=fcc7370c"></script>
+<script src="/pwa.js?v=54b19785"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- #dino-inapp-blank: ฟอนต์ Google ไม่บล็อกการวาดหน้าแรก (เบราว์เซอร์ในแอปโหลดช้า = จอขาวนาน) · ใช้ฟอนต์เครื่องไปก่อน แล้วสลับเมื่อโหลดเสร็จ -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" media="print" onload="this.media='all'">

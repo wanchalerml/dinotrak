@@ -1654,6 +1654,21 @@ else {
     eq(await pg.isVisible('#dt-google'), true, 'fallback Google button'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
     await pg.screenshot({ path: `${OUT}/p0-logged-out.png` }); await ctx.close();
   });
+  await t('DT-191 UI iPhone Chrome → Home Screen → opens in Chrome (Kelvin 2 Nov "iPhone เปิดด้วย Chrome ติดตั้งหน้าจอโฮมแล้วให้เรียกใช้ Chrome"): Chrome iOS gets the manifest whose start_url has via=chrome · that icon (standalone) hands over to googlechromes:// once · Safari and its icon unchanged', async () => {
+    const CRIOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/141.0.7390.41 Mobile/15E148 Safari/604.1';
+    const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+    const a = await page(null, base, { ua: CRIOS, noGeo: true });
+    const man = await a.pg.evaluate(() => document.querySelector('link[rel="manifest"]').getAttribute('href'));
+    eq(man, '/dino-chrome.webmanifest', 'Chrome on iPhone: the Chrome manifest');
+    const mj = await (await fetch(PAGE + man)).json(); eq(mj.start_url, '/?source=pwa&via=chrome', 'its start_url'); eq(mj.display, 'standalone');
+    eq(a.errors.length, 0, 'page errors ' + a.errors.join(' | ')); await a.ctx.close();
+    const solo = () => { Object.defineProperty(navigator, 'standalone', { get: () => true }); window.__dtGo = (u) => { window.__dtWent = u; }; };
+    const b = await page(null, base, { ua: SAFARI, noGeo: true, init: solo, query: '&source=pwa&via=chrome' });
+    eq(await b.pg.evaluate(() => window.__dtWent), new URL(PAGE).host ? 'googlechromes://' + new URL(PAGE).host + '/?api=' + encodeURIComponent(base) + '&posInterval=0&source=pwa-chrome' : '', 'the Home Screen icon hands over to Chrome (path + query kept, via dropped)');
+    eq(await b.pg.evaluate(() => sessionStorage.getItem('dt_to_chrome')), '1', 'only once per launch'); await b.ctx.close();
+    const c = await page(null, base, { ua: SAFARI, noGeo: true, init: solo, query: '&source=pwa' });
+    eq(JSON.stringify(await c.pg.evaluate(() => [window.__dtChromeURL || null, document.querySelector('link[rel="manifest"]').getAttribute('href')])), '[null,"/dino.webmanifest"]', 'added from Safari: stays, usual manifest'); await c.ctx.close();
+  });
   await t('DT-167 Halloween theme (Kelvin 28 Oct; ended 1 Nov, Kelvin 2 Nov): 28 Oct–1 Nov Bangkok time or ?theme=halloween (cute: Kelvin "แบบ halloween น่ารักๆ") → soft plum + candy orange, smiling pumpkins, ghosts, round-eyed bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
     const fresh = spawnSync('python3', [join(root, '..', 'scripts', 'make-halloween.py'), '--check'], { encoding: 'utf8' });
     eq(fresh.status, 0, 'run python3 scripts/make-halloween.py after editing dino.css/look.css: ' + fresh.stdout + fresh.stderr);

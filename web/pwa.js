@@ -102,7 +102,7 @@
       : deferred
       ? `${ICON}<div class="tx"><b>ติดตั้งแอป ${NAME}</b><span>เปิดเร็ว เต็มจอ ไม่ต้องพิมพ์เว็บ</span></div><button type="button" class="go">ติดตั้ง</button><button type="button" class="x" aria-label="ปิด">×</button>`
       : isIOS
-      ? `${ICON}<div class="tx"><b>เพิ่ม ${NAME} ลงหน้าจอโฮม</b><span>แตะ ${SHARE} แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”</span></div><button type="button" class="x" aria-label="ปิด">×</button>`
+      ? `${ICON}<div class="tx"><b>เพิ่ม ${NAME} ลงหน้าจอโฮม</b><span>${/CriOS/i.test(ua) ? `แตะ ${SHARE} ที่แถบที่อยู่ด้านบน แล้วเลือก “เพิ่มลงในหน้าจอโฮม” — เปิดจากไอคอนจะเข้า Chrome` : `แตะ ${SHARE} แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”`}</span></div><button type="button" class="x" aria-label="ปิด">×</button>`
       : `${ICON}<div class="tx"><b>ติดตั้ง ${NAME}</b><span>แตะ ${DOTS} มุมขวาบนของ ${android ? 'Chrome' : 'เบราว์เซอร์'} แล้วเลือก “ติดตั้งแอป” หรือ “เพิ่มลงในหน้าจอหลัก”</span></div><button type="button" class="x" aria-label="ปิด">×</button>`;
     banner.querySelector('.x').onclick = () => { snooze(); hide(); };
     const go = banner.querySelector('.go'); if(go) go.onclick = install;
