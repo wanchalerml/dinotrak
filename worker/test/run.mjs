@@ -1654,7 +1654,7 @@ else {
     eq(await pg.isVisible('#dt-google'), true, 'fallback Google button'); eq(errors.length, 0, 'page errors ' + errors.join(' | '));
     await pg.screenshot({ path: `${OUT}/p0-logged-out.png` }); await ctx.close();
   });
-  await t('DT-167 Halloween theme (Kelvin 28 Oct): 28 Oct–9 Nov Bangkok time or ?theme=halloween (cute: Kelvin "แบบ halloween น่ารักๆ") → soft plum + candy orange, smiling pumpkins, ghosts, round-eyed bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
+  await t('DT-167 Halloween theme (Kelvin 28 Oct; ended 1 Nov, Kelvin 2 Nov): 28 Oct–1 Nov Bangkok time or ?theme=halloween (cute: Kelvin "แบบ halloween น่ารักๆ") → soft plum + candy orange, smiling pumpkins, ghosts, round-eyed bats, badge on the first screen · ?theme=off = the usual neon · halloween.css is up to date with look.css', async () => {
     const fresh = spawnSync('python3', [join(root, '..', 'scripts', 'make-halloween.py'), '--check'], { encoding: 'utf8' });
     eq(fresh.status, 0, 'run python3 scripts/make-halloween.py after editing dino.css/look.css: ' + fresh.stdout + fresh.stderr);
     const look = async (q, sess) => {

@@ -84,18 +84,18 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap"></noscript>
 <script>
-// ธีมฮาโลวีน (Kelvin 28 ต.ค. 2569 "ปรับธีมในเกมและหน้าแรกที่ยังไม่ได้ login เป็นธีม halloween"): 28 ต.ค.–9 พ.ย. 2569 เวลาไทย แล้วกลับเป็นธีมเดิมเอง
+// ธีมฮาโลวีน (Kelvin 28 ต.ค. 2569 "ปรับธีมในเกมและหน้าแรกที่ยังไม่ได้ login เป็นธีม halloween"): 28 ต.ค.–1 พ.ย. 2569 เวลาไทย แล้วกลับเป็นธีมเดิมเอง
 // สีทั้งหมด = halloween.css (สร้างจาก look.css ด้วย scripts/make-halloween.py) · ?theme=halloween บังคับเปิด · ?theme=off ปิด
 (function () { try {
   var q = (location.search.match(/[?&]theme=(\w+)/) || [])[1], t = Date.now();
-  if (q ? q !== 'halloween' : t < Date.UTC(2026, 9, 27, 17) || t >= Date.UTC(2026, 10, 9, 17)) return; // Kelvin 29 ต.ค. #อนุมัติ: ยืดถึง 9 พ.ย. 23:59 (คลิปที่โพสต์หลัง 2 พ.ย. ยังตรงกับเกม)
+  if (q ? q !== 'halloween' : t < Date.UTC(2026, 9, 27, 17) || t >= Date.UTC(2026, 10, 1, 17)) return; // Kelvin 2 พ.ย. "เปลี่ยน halloween กลับเป็นปกติ": จบ 1 พ.ย. 23:59 (เดิมยืดถึง 9 พ.ย.) · ?theme=halloween ยังเปิดดูได้
   document.documentElement.classList.add('hw');
   var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = '#2a1a3c';
 } catch (e) {} })();
 </script>
 <link rel="stylesheet" href="/dino.css?v=d5a6cee3">
 <link rel="stylesheet" href="/look.css?v=99ea7749">
-<link rel="stylesheet" href="/halloween.css?v=951055b6">
+<link rel="stylesheet" href="/halloween.css?v=cce934c6">
 </head>
 <body>
 <noscript><main data-noi18n style="max-width:640px;margin:0 auto;padding:24px 16px;color:#eef1ff;font:17px/1.7 system-ui,sans-serif"><h1>DinoTrak — เกมตามรอยไดโนเสาร์บนแผนที่จริง</h1><p>เกมเดินสำรวจโลกจริงด้วย GPS ตามรอยไดโนเสาร์ที่หลุดมาจากรอยแยกเวลา ขุดฟอสซิล และสะสมไดโนเสาร์ไทย 15 ชนิดกับไดโนเสาร์ทั่วโลก 20 ชนิด · อยู่ระหว่างพัฒนา</p><p>เกมต้องเปิด JavaScript ถึงจะเล่นได้ · อ่านเรื่องไดโนเสาร์ไทยได้ที่ <a href="/learn/thai-dinosaurs/" style="color:#35f2ff">ไดโนเสาร์ไทยมีกี่ชนิด</a> และ <a href="/learn/" style="color:#35f2ff">ความรู้ไดโนเสาร์</a></p></main></noscript>

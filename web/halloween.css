@@ -435,6 +435,7 @@
 :where(html.hw) .dt-target { border-radius: 50%; border: 3px solid var(--ol); background: radial-gradient(circle at 50% 40%, #fffbe8 0 50%, #ffd36e 51% 100%); box-shadow: 0 4px 0 var(--ol), 0 0 18px rgba(255, 211, 110, .7); }
 :where(html.hw) .dt-target .dt-ring { border-color: var(--bossc, #c48cff); }
 :where(html.hw) .dt-arrow { color: #fff; text-shadow: 0 0 14px var(--bossc, #c48cff), 0 3px 0 var(--ol); }
+:where(html.hw) .dt-arrow > i { filter: drop-shadow(0 0 10px var(--bossc, #c48cff)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
 :where(html.hw) .dt-heart.holding { box-shadow: 0 0 0 6px var(--bossc, #c48cff), 0 0 34px var(--bossc, #c48cff); }
 :where(html.hw) .dt-diggrid .bone { background: radial-gradient(circle at 50% 45%, #d9b98a, #a97c50); }
 :where(html.hw) .dt-diggrid .dt-bonei .dt-art { filter: drop-shadow(0 2px 0 #6b4a2a); }
