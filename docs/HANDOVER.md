@@ -2,7 +2,7 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
-## 2a) 📱 พร้อมเพย์ QR เข้าบัญชีบริษัท ผ่าน Bisedd + 💳 บัตรผ่าน Stripe (Kelvin 5 พ.ย. "รับบัตรผ่าน stripe รับ qr payment ผ่าน promptpay บริษัท ออกบิลผ่าน bisedd.com") — DT-193 · Worker p24
+## 2a) 📱 พร้อมเพย์ QR เข้าบัญชีบริษัท ผ่าน Bisedd + 💳 บัตรผ่าน Stripe (Kelvin 5 พ.ย. "รับบัตรผ่าน stripe รับ qr payment ผ่าน promptpay บริษัท ออกบิลผ่าน bisedd.com") — DT-193 · Worker p24 **ขึ้นจริง 5 พ.ย. 19:42 (run 75 · หน้าเว็บ e223cc7) · ปุ่มพร้อมเพย์ขึ้นเมื่อใส่คีย์ #dino-promptpay**
 - Kelvin เลือก (5 พ.ย.): พร้อมเพย์เข้าบัญชีธนาคารบริษัทตรง · ใช้ระบบ checkout ของ bisedd.com เช็กยอดและออกใบเสร็จ · พร้อมเพย์ = เลขผู้เสียภาษีบริษัท (แฮชบีเอ็กซ์ 0205553018658) · บัตร = Stripe บัญชี RRevX เดิม
 - ทำแบบเดียวกับ Token ตลาดรถของ rrevx (`supabase/functions/listing-pay` ใน repo rrevx · คู่มือ https://api.bisedd.com/docs.md) · ผู้ขาย = องค์กร Bisedd **RREVX** (บจก. แฮชบีเอ็กซ์ โกลบอล, จด VAT, ใบกำกับภาษีอย่างย่อ) · Pay API ขององค์กรนี้เปิดแล้ว (แชทตลาดรถ 5 พ.ย.)
 - Worker: `worker/src/shop.ts` `checkout` (method promptpay → Bisedd session, ≤6 ค้างต่อชม.) · `verify` ถาม Bisedd ตาม `purchases.provider` · `biseddWebhook` (`/v1/bisedd/webhook`: payment.succeeded / payment.expired / credit_note.issued; ขายอื่นขององค์กรเดียวกัน เช่น Token ตลาดรถ = ข้าม) · `GET /v1/shop` ส่ง `methods {card, promptpay}` · migration **0033** · secrets `BISEDD_PAY_KEY` + `BISEDD_WEBHOOK_SECRET` จาก GitHub secrets `DINO_BISEDD_PAY_KEY` / `DINO_BISEDD_WEBHOOK_SECRET` (api.yml) · `BISEDD_TEST_CREDIT=1` = คีย์ทดสอบก็ได้อำพัน (ใช้ตอนทดสอบเท่านั้น)
