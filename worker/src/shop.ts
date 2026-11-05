@@ -5,6 +5,9 @@
 // Full refund (charge.refunded) takes the gems back (the balance may go below 0).
 // The Stripe account is RRevX's (shared with rrevx.com): every session carries metadata game=dinotrak and the webhook
 // ignores everything else; rrevx.com's own webhook ignores ours (no metadata it knows).
+// DT-193 (Kelvin 5 พ.ย.): 📱 PromptPay QR = Bisedd Pay API (POST /v1/checkout/sessions of the Bisedd org RREVX = บจก. แฮชบีเอ็กซ์ โกลบอล):
+// the tracker pays the company's PromptPay on Bisedd's page, Bisedd's checker sees the money arrive, issues the receipt and calls
+// POST /v1/bisedd/webhook (payment.succeeded → gems · payment.expired · credit_note.issued = refunded → gems back). 💳 card stays Stripe.
 import type { Env } from './env';
 import { HttpError } from './env';
 import { isAdmin } from './stats';
@@ -21,7 +24,21 @@ export async function cfg(env: Env, key: string): Promise<string | null> {
 /** '1' = open to everyone · 'admin' = only ADMIN_IDS (a test purchase first, Kelvin 24 ต.ค.) · anything else closed · no key = closed */
 export async function shopOpen(env: Env, player: string) {
   const v = await cfg(env, 'shop_open');
-  return !!env.STRIPE_SECRET_KEY && (v === '1' || (v === 'admin' && isAdmin(env, player)));
+  return (!!env.STRIPE_SECRET_KEY || !!env.BISEDD_PAY_KEY) && (v === '1' || (v === 'admin' && isAdmin(env, player)));
+}
+/** how the tracker can pay: card (Stripe) and/or PromptPay QR (Bisedd) — whichever has its key */
+export const payMethods = (env: Env) => ({ card: !!env.STRIPE_SECRET_KEY, promptpay: !!env.BISEDD_PAY_KEY });
+
+const BISEDD_SESSION = /^cs_[0-9a-f]{32}$/;
+async function bisedd(env: Env, path: string, body?: Record<string, unknown>, idem?: string): Promise<Record<string, any>> {
+  const r = await fetch((env.BISEDD_API ?? 'https://api.bisedd.com') + '/v1/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + env.BISEDD_PAY_KEY, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(idem ? { 'Idempotency-Key': idem } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json<Record<string, any>>().catch(() => ({}));
+  if (!r.ok) { console.error('bisedd', path, r.status, JSON.stringify(j).slice(0, 300)); throw new HttpError(502, 'bisedd_error'); }
+  return j;
 }
 // Kelvin 24 ต.ค. "เปิดให้ไดโนเสาร์ปรากฏทั่วไทยและลาว": the game is open in Laos, amber is sold only where config shop_countries
 // lists (TH; '*' = everywhere) — selling digital goods across borders needs each country's tax rules first (QUESTIONS Q20).
@@ -60,8 +77,10 @@ function back(env: Env, req: Request): string {
 export async function checkout(env: Env, req: Request, player: string) {
   if (!(await shopOpen(env, player))) throw new HttpError(503, 'shop_closed');
   if (!(await shopCountryOk(env, req, player))) throw new HttpError(403, 'shop_country');
-  let b: { pack?: unknown; guardian_ok?: unknown };
+  let b: { pack?: unknown; guardian_ok?: unknown; method?: unknown };
   try { b = await req.json(); } catch { throw new HttpError(400, 'bad_json'); }
+  const method = b.method === 'promptpay' ? 'promptpay' : 'card', pm = payMethods(env);
+  if (!pm[method]) throw new HttpError(503, method === 'promptpay' ? 'promptpay_closed' : 'card_closed');
   const pack = (await packs(env)).find((p) => p.id === b.pack);
   if (!pack) throw new HttpError(404, 'no_pack');
   const p = await env.DB.prepare('select age_band, consent_at from players where id = ?').bind(player).first<{ age_band: string | null; consent_at: string | null }>();
@@ -77,6 +96,22 @@ export async function checkout(env: Env, req: Request, player: string) {
     if ((row?.s ?? 0) + pack.price_satang > cap) throw new HttpError(409, 'daily_cap');
   }
   const home = back(env, req), name = `${pack.name_th} · DinoTrak`;
+  if (method === 'promptpay') {
+    // a 📱 PromptPay order: Bisedd's page shows the company's QR · the receipt is Bisedd's (ใบกำกับภาษีอย่างย่อ of RREVX)
+    const pending = await env.DB.prepare("select count(*) as n from purchases where player_id = ? and provider = 'bisedd' and status = 'open' and created_at >= ?")
+      .bind(player, new Date(Date.now() - 3600_000).toISOString()).first<{ n: number }>();
+    if ((pending?.n ?? 0) >= 6) throw new HttpError(429, 'too_many_pending');
+    const s = await bisedd(env, 'checkout/sessions', {
+      line_items: [{ name: `${name} (ใช้ในเกมเท่านั้น · ไม่มีการสุ่ม)`, amount: pack.price_satang, quantity: 1 }],
+      client_reference_id: player,
+      metadata: { game: 'dinotrak', dino_pack: pack.id, player },
+      success_url: home + '?paid={CHECKOUT_SESSION_ID}', cancel_url: home + '?paid=cancel', expires_in: 3600,
+    }, crypto.randomUUID());
+    if (!BISEDD_SESSION.test(String(s.id)) || typeof s.url !== 'string') throw new HttpError(502, 'bisedd_error');
+    await env.DB.prepare("insert into purchases (id, player_id, pack_id, gems, amount_satang, status, age_band, guardian, created_at, provider, livemode) values (?, ?, ?, ?, ?, 'open', ?, ?, ?, 'bisedd', ?)")
+      .bind(s.id, player, pack.id, pack.gems, pack.price_satang, p.age_band, minor ? 1 : 0, new Date().toISOString(), s.livemode === false ? 0 : 1).run();
+    return { url: s.url, session: s.id, method, test: s.livemode === false };
+  }
   const s = await stripe(env, 'checkout/sessions', {
     mode: 'payment', locale: 'th', client_reference_id: player,
     success_url: home + '?paid={CHECKOUT_SESSION_ID}', cancel_url: home + '?paid=cancel',
@@ -92,15 +127,16 @@ export async function checkout(env: Env, req: Request, player: string) {
   if (typeof s.id !== 'string' || typeof s.url !== 'string') throw new HttpError(502, 'stripe_error');
   await env.DB.prepare("insert into purchases (id, player_id, pack_id, gems, amount_satang, status, age_band, guardian, created_at) values (?, ?, ?, ?, ?, 'open', ?, ?, ?)")
     .bind(s.id, player, pack.id, pack.gems, pack.price_satang, p.age_band, minor ? 1 : 0, new Date().toISOString()).run();
-  return { url: s.url, session: s.id };
+  return { url: s.url, session: s.id, method };
 }
 
-interface Purchase { id: string; player_id: string; pack_id: string; gems: number; amount_satang: number; status: string; payment_intent: string | null }
+interface Purchase { id: string; player_id: string; pack_id: string; gems: number; amount_satang: number; status: string; payment_intent: string | null; provider?: string }
 const playerObj = (env: Env, id: string) => env.PLAYER.get(env.PLAYER.idFromName(id));
 
 /** a paid session → gems into the tracker's Player object (once per session) → the row marked paid */
 async function applyPaid(env: Env, row: Purchase, s: Record<string, any>) {
   if (s.payment_status !== 'paid') return false;
+  if (row.provider === 'bisedd' && s.livemode === false && env.BISEDD_TEST_CREDIT !== '1') return false; // a sk_test_ payment: no gems unless asked
   if (s.amount_total !== row.amount_satang || String(s.currency).toLowerCase() !== 'thb' || s.metadata?.player !== row.player_id) {
     console.error('dino purchase mismatch', row.id); return false;
   }
@@ -108,7 +144,7 @@ async function applyPaid(env: Env, row: Purchase, s: Record<string, any>) {
   const r = await playerObj(env, row.player_id).fetch('https://player/gems/credit', { method: 'POST', body: JSON.stringify({ id: row.id, gems: row.gems }) });
   if (!r.ok) throw new HttpError(500, 'credit_failed');
   await env.DB.prepare("update purchases set status = 'paid', paid_at = coalesce(paid_at, ?), payment_intent = coalesce(payment_intent, ?) where id = ? and status in ('open', 'expired', 'paid')")
-    .bind(new Date().toISOString(), typeof s.payment_intent === 'string' ? s.payment_intent : null, row.id).run();
+    .bind(new Date().toISOString(), typeof s.payment_intent === 'string' ? s.payment_intent : typeof s.payment === 'string' ? s.payment : null, row.id).run();
   return true;
 }
 
@@ -122,8 +158,15 @@ export async function verify(env: Env, req: Request, player: string) {
   if (!row || row.player_id !== player) throw new HttpError(404, 'no_purchase');
   let paid = row.status === 'paid';
   if (!paid && row.status !== 'refunded') {
-    if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, 'shop_closed');
-    paid = await applyPaid(env, row, await stripe(env, 'checkout/sessions/' + encodeURIComponent(id)));
+    if (row.provider === 'bisedd') {
+      if (!env.BISEDD_PAY_KEY) throw new HttpError(503, 'shop_closed');
+      const s = await bisedd(env, 'checkout/sessions/' + encodeURIComponent(id));
+      paid = await applyPaid(env, row, s);
+      if (!paid && s.status === 'expired') await env.DB.prepare("update purchases set status = 'expired' where id = ? and status = 'open'").bind(id).run();
+    } else {
+      if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, 'shop_closed');
+      paid = await applyPaid(env, row, await stripe(env, 'checkout/sessions/' + encodeURIComponent(id)));
+    }
   }
   const g = await (await playerObj(env, player).fetch('https://player/gems')).json<{ gems: number }>();
   return { paid, status: paid ? 'paid' : row.status, gems: row.gems, balance: g.gems };
@@ -172,6 +215,36 @@ export async function webhook(env: Env, req: Request): Promise<{ received: boole
   return { received: true };
 }
 
+// DT-193: Bisedd Pay API webhook (endpoint of the org RREVX › ตั้งค่า › API › Webhook) — every sale of that org comes here
+// (also the car Tokens of rrevx.com): only sessions with metadata game=dinotrak count. Bisedd-Signature = t=…,v1=HMAC-SHA256(t.body).
+// Sent at least once: payment.succeeded twice credits once (Player object + row status).
+export async function biseddWebhook(env: Env, req: Request): Promise<{ received: boolean; handled?: string }> {
+  const body = await req.text();
+  if (!env.BISEDD_WEBHOOK_SECRET || !(await signatureOk(env.BISEDD_WEBHOOK_SECRET, req.headers.get('Bisedd-Signature') ?? '', body)))
+    throw new HttpError(400, 'bad_signature');
+  let ev: { type?: string; data?: { object?: Record<string, any> } };
+  try { ev = JSON.parse(body); } catch { throw new HttpError(400, 'bad_json'); }
+  const o = ev.data?.object ?? {}, type = ev.type ?? '';
+  if (o.metadata?.game !== 'dinotrak' && type !== 'credit_note.issued') return { received: true };
+  if ((type === 'payment.succeeded' || type === 'payment.expired') && BISEDD_SESSION.test(String(o.id))) {
+    const row = await env.DB.prepare("select * from purchases where id = ? and provider = 'bisedd'").bind(o.id).first<Purchase>();
+    if (!row) return { received: true, handled: 'unknown_session' };
+    if (type === 'payment.succeeded') return { received: true, handled: (await applyPaid(env, row, o)) ? 'paid' : 'not_paid' };
+    await env.DB.prepare("update purchases set status = 'expired' where id = ? and status = 'open'").bind(o.id).run();
+    return { received: true, handled: 'expired' };
+  }
+  // the company transferred the money back and recorded it in Bisedd → the credit note → the gems go back (balance may go below 0)
+  if (type === 'credit_note.issued' && /^py_[0-9a-f]{32}$/.test(String(o.id)) && o.status === 'refunded') {
+    const row = await env.DB.prepare("select * from purchases where payment_intent = ? and provider = 'bisedd' and status = 'paid'").bind(o.id).first<Purchase>();
+    if (!row) return { received: true };
+    const r = await playerObj(env, row.player_id).fetch('https://player/gems/debit', { method: 'POST', body: JSON.stringify({ id: row.id, gems: row.gems }) });
+    if (!r.ok) throw new HttpError(500, 'debit_failed');
+    await env.DB.prepare("update purchases set status = 'refunded', refunded_at = ? where id = ?").bind(new Date().toISOString(), row.id).run();
+    return { received: true, handled: 'refunded' };
+  }
+  return { received: true };
+}
+
 // what the shop shows: open or not, packs (web only), items, the tracker's gems and upgrades, the age rule
 export async function shop(env: Env, player: string, req: Request) {
   const [open, ps, its, p, g, countryOk] = await Promise.all([
@@ -181,7 +254,7 @@ export async function shop(env: Env, player: string, req: Request) {
     shopCountryOk(env, req, player),
   ]);
   const band = p?.age_band ?? null;
-  return { open, country_ok: countryOk, packs: ps, items: its.map(({ grants, ...i }) => ({ ...i, grants: JSON.parse(grants) })), ...g,
+  return { open, methods: payMethods(env), country_ok: countryOk, packs: ps, items: its.map(({ grants, ...i }) => ({ ...i, grants: JSON.parse(grants) })), ...g,
     age_band: band, can_buy: band !== 'u10' && !!band, guardian_needed: band === '10_19',
     minor_daily_cap_satang: +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000), stickers_on: (await cfg(env, 'stickers_on')) === '1' };
 }

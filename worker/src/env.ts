@@ -58,6 +58,13 @@ export interface Env {
   STRIPE_WEBHOOK_SECRET?: string;
   /** tests point this at a fake Stripe */
   STRIPE_API?: string;
+  /** DT-193 (Kelvin 5 พ.ย. "รับ QR payment ผ่าน PromptPay บริษัท ออกบิลผ่าน bisedd.com"): Bisedd Pay API of the Bisedd org RREVX
+   *  (บจก. แฮชบีเอ็กซ์ โกลบอล) — sk_live_/sk_test_ key + whsec_ of this Worker's webhook endpoint (Worker secrets, Kelvin adds them) */
+  BISEDD_PAY_KEY?: string;
+  BISEDD_WEBHOOK_SECRET?: string;
+  /** tests point this at a fake Bisedd · BISEDD_TEST_CREDIT=1 = test-mode (sk_test_) payments give gems too */
+  BISEDD_API?: string;
+  BISEDD_TEST_CREDIT?: string;
   /** comma-separated Supabase user ids who may open the numbers page (not secret) */
   ADMIN_IDS?: string;
   /** baht per US dollar for the cost estimate on the numbers page */

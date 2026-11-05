@@ -2,6 +2,30 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
+## 2a) 📱 พร้อมเพย์ QR เข้าบัญชีบริษัท ผ่าน Bisedd + 💳 บัตรผ่าน Stripe (Kelvin 5 พ.ย. "รับบัตรผ่าน stripe รับ qr payment ผ่าน promptpay บริษัท ออกบิลผ่าน bisedd.com") — DT-193 · Worker p24
+- Kelvin เลือก (5 พ.ย.): พร้อมเพย์เข้าบัญชีธนาคารบริษัทตรง · ใช้ระบบ checkout ของ bisedd.com เช็กยอดและออกใบเสร็จ · พร้อมเพย์ = เลขผู้เสียภาษีบริษัท (แฮชบีเอ็กซ์ 0205553018658) · บัตร = Stripe บัญชี RRevX เดิม
+- ทำแบบเดียวกับ Token ตลาดรถของ rrevx (`supabase/functions/listing-pay` ใน repo rrevx · คู่มือ https://api.bisedd.com/docs.md) · ผู้ขาย = องค์กร Bisedd **RREVX** (บจก. แฮชบีเอ็กซ์ โกลบอล, จด VAT, ใบกำกับภาษีอย่างย่อ) · Pay API ขององค์กรนี้เปิดแล้ว (แชทตลาดรถ 5 พ.ย.)
+- Worker: `worker/src/shop.ts` `checkout` (method promptpay → Bisedd session, ≤6 ค้างต่อชม.) · `verify` ถาม Bisedd ตาม `purchases.provider` · `biseddWebhook` (`/v1/bisedd/webhook`: payment.succeeded / payment.expired / credit_note.issued; ขายอื่นขององค์กรเดียวกัน เช่น Token ตลาดรถ = ข้าม) · `GET /v1/shop` ส่ง `methods {card, promptpay}` · migration **0033** · secrets `BISEDD_PAY_KEY` + `BISEDD_WEBHOOK_SECRET` จาก GitHub secrets `DINO_BISEDD_PAY_KEY` / `DINO_BISEDD_WEBHOOK_SECRET` (api.yml) · `BISEDD_TEST_CREDIT=1` = คีย์ทดสอบก็ได้อำพัน (ใช้ตอนทดสอบเท่านั้น)
+- หน้าเว็บ: ปุ่มเลือก 📱 พร้อมเพย์ QR (ค่าเริ่มต้น) / 💳 บัตร เหนือแพ็กอำพัน (แสดงเมื่อเปิดทั้งสองทาง) · ข้อความใต้แพ็กบอกว่าพร้อมเพย์เข้าบัญชีแฮชบีเอ็กซ์ ใบเสร็จออกโดย Bisedd
+- เทสต์: DT-193 (API: เปิด session, webhook ลายเซ็นผิด 400, ซ้ำได้ครั้งเดียว, verify, ยอดไม่ตรงไม่ให้, หมดเวลา, ใบลดหนี้ดึงคืน, ขายอื่นข้าม, วงเงินเด็ก) + DT-50/54/193 UI (จ่ายพร้อมเพย์บน Bisedd ปลอม + บัตรบน Stripe ปลอม) · ยังไม่ได้ทดสอบกับ Bisedd จริง/เงินจริง
+- **ยังไม่มี (ต้องให้แชท Bisedd ทำ): ใบเสร็จของยอดบัตร Stripe** — Bisedd ออกใบอัตโนมัติเฉพาะบัญชี Stripe ที่เชื่อมแบบลูกค้า แต่บัญชี RRevX เป็นบัญชีแม่ของ Bisedd (Kelvin เลือกใช้บัญชีเดิม 5 พ.ย.) → ต้องเพิ่มช่องทางใน Bisedd ให้ออกใบจากยอดขายในบัญชีแม่ (แบบที่ billing-webhook ออกใบค่าแพ็ก Token ของ Bisedd เอง) · ระหว่างนี้ใบเสร็จบัตร = อีเมลใบเสร็จของ Stripe
+- **รอ Kelvin `#dino-promptpay`** (คำสั่ง Cowork ด้านล่าง) · ขั้นตั้งพร้อมเพย์ + ตัวเช็กเงินเข้าขององค์กร RREVX ใช้ร่วมกับ `#bisedd-hashbx` ของแชทตลาดรถ (ทำครั้งเดียวพอ)
+  ```
+  งาน: เปิดรับพร้อมเพย์ QR ในร้านเกม DinoTrak ผ่าน Bisedd (รายงานกลับด้วย #dino-promptpay)
+  กติกา: ใช้ Claude in Chrome · ห้ามพิมพ์รหัสผ่าน/2FA แทน Kelvin · คีย์ sk_test_/sk_live_ และ whsec_ แสดงครั้งเดียว — ให้ Kelvin คัดลอก/วางเอง ห้ามพิมพ์ลงแชท ห้ามจดลงไฟล์ · ห้ามจ่ายเงินแทน Kelvin · เมนูไม่ตรงอย่าเดา ให้ถาม
+  1) Chrome เปิด https://app.bisedd.com → เลือกองค์กร "RREVX" (บริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด)
+  2) ตั้งค่า › PromptPay: ถ้ายังไม่ได้ทำใน #bisedd-hashbx → Kelvin กรอกพร้อมเพย์ของบริษัท (เลขผู้เสียภาษีบริษัท) + ติดตั้งตัวเช็กเงินเข้าตามขั้นในหน้า (ถ้าทำแล้ว ข้ามข้อนี้ ถ่ายภาพหน้าให้เห็นว่าตั้งแล้ว)
+  3) ตั้งค่า › API → สร้างคีย์ "ใช้จริง" (sk_live_) ชื่อ "dinotrak-shop" → Kelvin คัดลอกเก็บชั่วคราว
+  4) ตั้งค่า › API › Webhook → เพิ่ม endpoint โหมดใช้จริง: https://dino-api.rrevx.com/v1/bisedd/webhook · event: payment.succeeded, payment.expired, credit_note.issued · คำอธิบาย "DinoTrak ร้านอำพัน" → Kelvin คัดลอก signing secret (whsec_…)
+  5) เปิด https://github.com/wanchalerml/dinotrak/settings/secrets/actions → New repository secret: DINO_BISEDD_PAY_KEY = คีย์ข้อ 3 · DINO_BISEDD_WEBHOOK_SECRET = secret ข้อ 4 (Kelvin วางเอง)
+  6) GitHub › Actions › "DinoTrak API" › Run workflow (deploy = true) → รอเขียว ~35 นาที (หรือบอกแชท dino ให้ run)
+  7) Bisedd › Webhook endpoint ใหม่ → "ส่ง event ทดสอบ" → ประวัติต้องได้ 200 (ถ่ายภาพ)
+  8) https://dinotrak.com → ล็อกอินบัญชี Kelvin → 🔶 ร้าน → 📱 พร้อมเพย์ QR → อำพัน 60 ก้อน (฿35) → หน้า Bisedd ต้องขึ้นชื่อผู้รับเป็นแฮชบีเอ็กซ์ → "ชำระทันที" → Kelvin สแกนจ่ายเอง
+  9) รอกลับ dinotrak.com (หรือรีเฟรช 2–3 นาที) → อำพันต้องเพิ่ม 60 · Bisedd องค์กร RREVX › ขาย ต้องมีใบกำกับภาษีอย่างย่อใบใหม่ (ถ่ายภาพ)
+  10) รายงาน "#dino-promptpay" + ภาพทั้งหมด + เวลาที่โอน
+  ```
+- ร้านยังเปิดขายเฉพาะบัญชี Kelvin (`shop_open = admin`) จนผู้เล่นใน 7 วันครบ 1,000 (เดิม)
+
 ## 1z) ✕ ปุ่มปิดหายบน iPhone (Kelvin 2 พ.ย. ภาพหน้าจอหน้าคู่หู "แก้ปุ่มปิดหาย") — DT-192 **ขึ้นจริง 2 พ.ย. (หน้าเว็บ 16fcbaf)**
 - สาเหตุ: หน้าต่างเต็มจอ (`.dt-dialog`) แถบหัวใช้ `margin-top` ติดลบ + `position: sticky; top` ติดลบ — Chromium ชดเชย margin ให้ แต่ WebKit (iPhone) ไม่ → เลื่อนลงแล้วแถบหัวและปุ่ม ✕ ไปอยู่ใต้ขอบจอบน · เนื้อหายังเลื่อนซ้ายขวาได้ (ตัวหนังสือหลุดขอบซ้าย)
 - แก้ `web/look.css`: `.dt-dialog:has(> .dt-rifthead) { padding-top: 0 }` + แถบหัว `top: 0` margin ไม่ติดลบ + `overflow-x: hidden` · มีผลทุกหน้าต่าง · วัดใน Chromium จำลองขอบจอ iPhone (safe-area 47 px): ✕ อยู่ในจอหลังเลื่อน · เทสต์ UI 52 ข้อผ่าน · ยังไม่ได้ลองบน iPhone จริง

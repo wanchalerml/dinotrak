@@ -756,3 +756,7 @@ body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glo
 .dt-calm.arena .dt-cplay { margin-top: max(30vh, 190px); background: transparent; }
 .dt-calm.arena .dt-heart { box-shadow: 0 0 0 4px rgba(255, 255, 255, .25), 0 0 34px var(--bossc, #35f2ff), 0 10px 0 rgba(0, 0, 0, .35); }
 .dt-calm.arena .dt-calmresult:not(:empty) { background: rgba(14, 8, 34, .7); border-radius: 14px; padding: 8px 10px; }
+/* DT-193: เลือกวิธีจ่าย (พร้อมเพย์ QR / บัตร) เหนือแพ็กอำพัน */
+.dt-paywith { margin: 4px 0 8px; }
+.dt-paywith button { flex: 1; min-height: 40px; font-weight: 700; }
+.dt-paywith[hidden], .dt-paywith button[hidden] { display: none; }

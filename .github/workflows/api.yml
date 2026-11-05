@@ -81,6 +81,17 @@ jobs:
         run: |
           if [ -n "$DINO_RESEND_API_KEY" ]; then printf '%s' "$DINO_RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY >/dev/null && echo "RESEND_API_KEY set"; else echo "::notice::DINO_RESEND_API_KEY not set: no email sign-in"; fi
 
+      # DT-193: 📱 PromptPay QR via Bisedd Pay API of the org RREVX (Kelvin adds DINO_BISEDD_PAY_KEY + DINO_BISEDD_WEBHOOK_SECRET, Cowork #dino-promptpay).
+      # Not set = no PromptPay button (card only).
+      - name: Bisedd PromptPay keys (when set)
+        if: steps.go.outputs.deploy == 'yes'
+        env:
+          DINO_BISEDD_PAY_KEY: ${{ secrets.DINO_BISEDD_PAY_KEY }}
+          DINO_BISEDD_WEBHOOK_SECRET: ${{ secrets.DINO_BISEDD_WEBHOOK_SECRET }}
+        run: |
+          if [ -n "$DINO_BISEDD_PAY_KEY" ]; then printf '%s' "$DINO_BISEDD_PAY_KEY" | npx wrangler secret put BISEDD_PAY_KEY >/dev/null && echo "BISEDD_PAY_KEY set"; else echo "::notice::DINO_BISEDD_PAY_KEY not set: no PromptPay"; fi
+          if [ -n "$DINO_BISEDD_WEBHOOK_SECRET" ]; then printf '%s' "$DINO_BISEDD_WEBHOOK_SECRET" | npx wrangler secret put BISEDD_WEBHOOK_SECRET >/dev/null && echo "BISEDD_WEBHOOK_SECRET set"; else echo "::notice::DINO_BISEDD_WEBHOOK_SECRET not set"; fi
+
       - name: Check https://dino-api.rrevx.com
         if: steps.go.outputs.deploy == 'yes'
         run: |

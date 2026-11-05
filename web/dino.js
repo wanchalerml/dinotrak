@@ -1288,7 +1288,7 @@
     $('dt-stickerall').href = STICKER_AUTHOR;
   }
   // ── ร้านค้า (DT-50): อำพัน → ของที่เขียนไว้บนปุ่ม (ไม่มีสุ่ม) · เติมอำพันด้วยเงินบนเว็บเท่านั้น (ในแอป Play ซ่อน: data-noapp) ──
-  var sh = { data: null, busy: false };
+  var sh = { data: null, busy: false, method: 'promptpay' };
   var GRANT = { incubators: 'ตู้ฟัก', egg_slots: 'ช่องไข่' };
   function setGems(n) { $('dt-gems').textContent = n; $('dt-shopgems').textContent = n; if (sh.data) sh.data.gems = n; }
   function refreshShop(quiet) {
@@ -1316,6 +1316,11 @@
     $('dt-shopclosed').hidden = j.open; $('dt-shopage').hidden = !j.open || j.age_band !== 'u10';
     var here = j.country_ok !== false; $('dt-shopcountry').hidden = !j.open || here; // เปิดเล่นในลาวแล้ว แต่ขายอำพันเฉพาะในไทย
     $('dt-shopguard').hidden = !j.open || !j.guardian_needed || !here;
+    // DT-193: 📱 PromptPay QR (Bisedd, เข้าบัญชีบริษัท) หรือ 💳 บัตร (Stripe) — แสดงเฉพาะทางที่เปิด · ค่าเริ่มต้น = พร้อมเพย์
+    var m = j.methods || { card: true }, pw = $('dt-paywith');
+    if (!m[sh.method]) sh.method = m.promptpay ? 'promptpay' : 'card';
+    pw.hidden = !(j.open && j.can_buy && here && m.promptpay && m.card);
+    Array.prototype.forEach.call(pw.querySelectorAll('[data-pay]'), function (x) { x.setAttribute('aria-checked', String(x.getAttribute('data-pay') === sh.method)); x.hidden = !m[x.getAttribute('data-pay')]; });
     if (j.open && j.can_buy && here) j.packs.forEach(function (p) {
       var li = el('li'), info = li.appendChild(el('div'));
       info.appendChild(el('b', '', '🔶 ' + p.name_th)); info.appendChild(el('small', '', 'ได้อำพัน ' + p.gems + ' ก้อน'));
@@ -1337,7 +1342,7 @@
     var j = sh.data;
     if (j.guardian_needed && !$('dt-shopguardok').checked) { $('dt-shopmsg').textContent = calmErr({ code: 'guardian_required' }); return; }
     sh.busy = true; renderShop(); $('dt-shopmsg').textContent = 'กำลังไปหน้าชำระเงิน…';
-    token().then(function (t) { return api('/v1/shop/checkout', t, { pack: p.id, guardian_ok: !!$('dt-shopguardok').checked }); }).then(function (r) {
+    token().then(function (t) { return api('/v1/shop/checkout', t, { pack: p.id, guardian_ok: !!$('dt-shopguardok').checked, method: sh.method || 'promptpay' }); }).then(function (r) {
       location.href = r.url;
     }).catch(function (e) { sh.busy = false; $('dt-shopmsg').textContent = calmErr(e); renderShop(); });
   }
@@ -1346,8 +1351,9 @@
     $('dt-shopmsg').textContent = ''; $('dt-shopguardok').checked = false; renderShop(); refreshShop();
   }
   $('dt-shopbtn').addEventListener('click', openShop);
+  $('dt-paywith').addEventListener('click', function (e) { var b = e.target.closest('[data-pay]'); if (!b || sh.busy) return; sh.method = b.getAttribute('data-pay'); renderShop(); });
   $('dt-shopclose').addEventListener('click', function () { $('dt-shop').close(); });
-  // กลับจาก Stripe: ?paid=cs_… → ถามเซิร์ฟเวอร์ (webhook อาจยังไม่มา) · ?paid=cancel = ยกเลิก · ลบพารามิเตอร์ออกจาก URL
+  // กลับจาก Stripe / Bisedd: ?paid=cs_… → ถามเซิร์ฟเวอร์ (webhook อาจยังไม่มา) · ?paid=cancel = ยกเลิก · ลบพารามิเตอร์ออกจาก URL
   function paidBack(tok) {
     var q = new URLSearchParams(location.search), id = q.get('paid');
     if (!id) return;

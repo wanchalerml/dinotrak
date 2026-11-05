@@ -40,6 +40,8 @@ const calls = { jwks: 0, user: 0 };
 // fake Stripe (P5): Checkout sessions in memory · GET /stripe/pay/<id> = the tracker pays → back to success_url
 const stripeSessions = new Map(); let stripeN = 0;
 const WHSEC = 'whsec_test_dino';
+// DT-193: fake Bisedd Pay API (JSON) · POST /bisedd/v1/checkout/sessions · GET …/cs_<32hex>
+const biseddSessions = new Map(); let biseddN = 0; const BWHSEC = 'whsec_test_bisedd';
 const mails = []; // DT-166 emails the fake Resend got
 const lineStoreUp = new Set(); // #dino-line-store: sticker sets whose fake LINE STORE page is up
 const codeFor = (to) => { const m = [...mails].reverse().find((x) => x.to[0] === to); return m && /(\d{6})/.exec(m.subject)[1]; };
@@ -55,6 +57,23 @@ const mock = createServer((req, res) => {
       const m = JSON.parse(raw); mails.push(m); send(200, { id: 'em_' + mails.length });
     });
     return;
+  }
+  if (req.url.startsWith('/bisedd/')) {
+    if ((req.headers.authorization ?? '') !== 'Bearer sk_test_bisedd') return send(401, { error: { message: 'bad key' } });
+    if (req.method === 'POST' && req.url === '/bisedd/v1/checkout/sessions') {
+      let raw = ''; req.on('data', (d) => { raw += d; }); req.on('end', () => {
+        const b = JSON.parse(raw), id = 'cs_' + String(++biseddN).padStart(32, '0');
+        const li = b.line_items[0], sx = { id, object: 'checkout.session', livemode: true, status: 'open', payment_status: 'unpaid', currency: 'thb',
+          amount_total: li.amount * (li.quantity ?? 1), amount_due: li.amount * (li.quantity ?? 1), client_reference_id: b.client_reference_id, metadata: b.metadata,
+          url: `https://app.bisedd.test/pay/${id}`, success_url: b.success_url, cancel_url: b.cancel_url, payment: null, expires_in: b.expires_in,
+          idem: req.headers['idempotency-key'] ?? null, name: li.name };
+        biseddSessions.set(id, sx); send(200, sx);
+      });
+      return;
+    }
+    const m = /^\/bisedd\/v1\/checkout\/sessions\/(cs_[0-9a-f]{32})$/.exec(req.url);
+    if (req.method === 'GET' && m) return biseddSessions.has(m[1]) ? send(200, biseddSessions.get(m[1])) : send(404, { error: { message: 'no such session' } });
+    return send(404, {});
   }
   if (req.url.startsWith('/stripe/')) {
     if ((req.headers.authorization ?? '') !== 'Bearer sk_test_fake' && !req.url.startsWith('/stripe/pay/')) return send(401, { error: { message: 'bad key' } });
@@ -129,7 +148,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
   // P4: the walking mission is 10 m here (1 km in the game)
   '--var', 'MISSION_WALK_M:10',
   // P5: a fake Stripe on the mock server · the numbers page for user-admin
-  '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'ADMIN_IDS:user-admin',
+  '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'BISEDD_PAY_KEY:sk_test_bisedd', '--var', `BISEDD_WEBHOOK_SECRET:${BWHSEC}`, '--var', `BISEDD_API:http://127.0.0.1:${MOCK}/bisedd`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
   '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `LINE_STORE_URL:http://127.0.0.1:${MOCK}/linestore`, '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
@@ -786,6 +805,47 @@ await t('DT-51 full refund: gems taken back once (balance may go below 0) · pur
   eq((await (await get('/v1/shop', tok)).json()).gems, -40);
   eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).status, 'refunded');
   eq((await (await rawPost('/v1/shop/buy', tok, { item: 'food_pack' })).json()).error, 'not_enough_gems');
+});
+const bhook = (event, secret = BWHSEC, at = now()) => {
+  const body = JSON.stringify(event), sig = createHmac('sha256', secret).update(`${at}.${body}`).digest('hex');
+  return fetch(base + '/v1/bisedd/webhook', { method: 'POST', headers: { 'Bisedd-Signature': `t=${at},v1=${sig}`, 'Content-Type': 'application/json' }, body });
+};
+const bPay = (id, n) => { const sx = biseddSessions.get(id); sx.status = 'complete'; sx.payment_status = 'paid'; sx.payment = 'py_' + String(n).padStart(32, 'a'); sx.paid_at = now(); return sx; };
+await t('DT-193 📱 PromptPay QR via Bisedd Pay API (Kelvin 5 Nov "รับ qr payment ผ่าน promptpay บริษัท ออกบิลผ่าน bisedd.com"): the shop lists card + PromptPay · checkout(method promptpay) → a Bisedd session (satang, metadata game, back to dinotrak.com, 1 h) · paid by the signed webhook once · verify asks Bisedd · other sales of the org ignored · bad signature 400 · amount mismatch no gems · expired · credit note = gems back', async () => {
+  const tok = await adult('user-pp-1');
+  eq(JSON.stringify((await (await get('/v1/shop', tok)).json()).methods), JSON.stringify({ card: true, promptpay: true }), 'both ways to pay');
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+  eq(c.method, 'promptpay'); eq(/^https:\/\/app\.bisedd\.test\/pay\//.test(c.url), true, 'to Bisedd\'s page ' + c.url);
+  const sx = biseddSessions.get(c.session); eq(sx.amount_total, 3500); eq(sx.metadata.game, 'dinotrak'); eq(sx.metadata.player, 'user-pp-1'); eq(sx.metadata.dino_pack, 'gems_60');
+  eq(sx.success_url, 'https://dinotrak.com/?paid={CHECKOUT_SESSION_ID}'); eq(sx.expires_in, 3600); eq(!!sx.idem, true, 'Idempotency-Key'); eq(/DinoTrak/.test(sx.name), true, 'receipt line names the game');
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).paid, false, 'not paid yet');
+  eq((await bhook({ type: 'payment.succeeded', data: { object: bPay(c.session, 1) } }, 'whsec_wrong')).status, 400, 'bad signature');
+  const w = await (await bhook({ type: 'payment.succeeded', data: { confirmed_by: 'checker', object: biseddSessions.get(c.session) } })).json(); eq(w.handled, 'paid');
+  eq((await (await bhook({ type: 'payment.succeeded', data: { object: biseddSessions.get(c.session) } })).json()).handled, 'paid', 'sent again');
+  eq((await (await get('/v1/shop', tok)).json()).gems, 60, 'credited once');
+  const v = await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json(); eq(v.paid, true); eq(v.balance, 60);
+  const other = await (await bhook({ type: 'payment.succeeded', data: { object: { id: 'cs_' + 'f'.repeat(32), metadata: { listing_tokens: '1' }, payment_status: 'paid' } } })).json();
+  eq(other.received, true); eq(other.handled, undefined, 'the car Tokens of rrevx.com are not ours');
+  // verify alone (webhook late) · amount mismatch · expired
+  const c2 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_330', method: 'promptpay' })).json(); bPay(c2.session, 2);
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c2.session })).json()).balance, 390, 'verify asks Bisedd and credits');
+  const c3 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+  eq((await (await bhook({ type: 'payment.succeeded', data: { object: { ...bPay(c3.session, 3), amount_total: 100 } } })).json()).handled, 'not_paid', 'amount mismatch');
+  const c4 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json(); const s4 = biseddSessions.get(c4.session); s4.status = 'expired';
+  eq((await (await bhook({ type: 'payment.expired', data: { reason: 'expired', object: s4 } })).json()).handled, 'expired');
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c4.session })).json()).status, 'expired');
+  // the company transfers back + records the refund in Bisedd → credit_note.issued → the 60 gems go back
+  const ev = { type: 'credit_note.issued', data: { credit_note_for: 'RV102600012', object: { id: 'py_' + String(1).padStart(32, 'a'), object: 'payment', status: 'refunded' } } };
+  eq((await (await bhook(ev)).json()).handled, 'refunded'); eq((await (await bhook(ev)).json()).handled, undefined, 'once');
+  eq((await (await get('/v1/shop', tok)).json()).gems, 330, '390 − 60');
+  // card still Stripe
+  const cc = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'card' })).json(); eq(cc.method, 'card'); eq(stripeSessions.has(cc.session), true);
+  // a minor's daily cap counts PromptPay orders too
+  cfgSet('minor_daily_cap_satang', '5000');
+  const teen = await adult('user-pp-teen', '10_19');
+  eq((await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true, method: 'promptpay' })).status, 200);
+  eq((await (await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true, method: 'promptpay' })).json()).error, 'daily_cap');
+  cfgSet('minor_daily_cap_satang', '300000');
 });
 await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
   const tok = await adult('user-shop-8');
@@ -2214,7 +2274,7 @@ else {
     const me = await (await get('/v1/me', sessionOf('user-ui-p4').access_token)).json(); eq(me.consent.needed, true, 'consent gone'); eq(me.pos, null, 'position gone');
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
-  await t('DT-50/54 UI: 💎 shop → pay on (fake) Stripe → back → gems in → item for gems · installable (manifest + icons)', async () => {
+  await t('DT-50/54/193 UI: 💎 shop → 📱 PromptPay on (fake) Bisedd and 💳 card on (fake) Stripe → back → gems in → item for gems · installable (manifest + icons)', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-shop'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
     await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
     // CI runners are slower than the dev box (25 Oct: this wait ran out once at 10 s) → 20 s, and say what the shop showed
@@ -2222,13 +2282,23 @@ else {
     await pg.click('#dt-shopbtn'); await shopWait('#dt-packs button[data-pack="gems_60"]');
     eq(await pg.locator('#dt-shopitems li').count(), 5, 'five items'); eq(await pg.isDisabled('#dt-shopitems button[data-item="food_pack"]'), true, 'no gems yet');
     eq(await pg.textContent('#dt-packs button[data-pack="gems_60"]'), '฿35');
+    // DT-193: 📱 PromptPay QR first (default) → Bisedd's page (faked: pays at once and goes back) → +60
+    eq(await pg.isVisible('#dt-paywith'), true, 'pay with: PromptPay / card'); eq(await pg.getAttribute('#dt-paywith [data-pay="promptpay"]', 'aria-checked'), 'true', 'PromptPay by default');
     await pg.screenshot({ path: `${OUT}/p5-shop.png` });
+    let nPay = 0;
+    await ctx.route('https://app.bisedd.test/pay/**', (r) => { const id = r.request().url().split('/').pop(); const sx = bPay(id, 900 + (++nPay)); r.fulfill({ status: 302, headers: { Location: sx.success_url.replace('{CHECKOUT_SESSION_ID}', id) } }); });
     await Promise.all([pg.waitForURL(/127\.0\.0\.1:8800\/(\?|$)/, { timeout: 15000 }), pg.click('#dt-packs button[data-pack="gems_60"]')]);
     await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '60', null, { timeout: 15000 });
+    eq(nPay, 1, 'went through Bisedd'); eq([...biseddSessions.values()].some((x) => x.metadata.player === 'user-ui-shop'), true);
+    // 💳 card = Stripe as before
+    await pg.click('#dt-shopbtn'); await shopWait('#dt-paywith [data-pay="card"]'); await pg.click('#dt-paywith [data-pay="card"]');
+    eq(await pg.getAttribute('#dt-paywith [data-pay="card"]', 'aria-checked'), 'true');
+    await Promise.all([pg.waitForURL(/127\.0\.0\.1:8800\/(\?|$)/, { timeout: 15000 }), pg.click('#dt-packs button[data-pack="gems_60"]')]);
+    await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '120', null, { timeout: 15000 });
     eq(/paid=/.test(pg.url()), false, 'paid= removed from the address'); eq(/อำพัน 60/.test(await pg.textContent('#dt-msg')), true, 'thank-you message');
     await pg.click('#dt-shopbtn'); await shopWait('#dt-shopitems button[data-item="food_pack"]:not([disabled])');
     await pg.click('#dt-shopitems button[data-item="food_pack"]');
-    await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '20', null, { timeout: 10000 });
+    await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '80', null, { timeout: 10000 });
     await pg.screenshot({ path: `${OUT}/p5-shop-bought.png` });
     const man = await pg.evaluate(() => fetch(document.querySelector('link[rel="manifest"]').href).then((r) => r.json()));
     eq(man.scope, '/'); eq(man.icons.length, 4);

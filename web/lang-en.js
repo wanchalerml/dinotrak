@@ -4,6 +4,11 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "📱 พร้อมเพย์ QR": "📱 PromptPay QR",
+ "💳 บัตร": "💳 Card",
+ "จ่ายด้วย": "Pay with",
+ "ราคารวม VAT · 📱 พร้อมเพย์ QR เข้าบัญชีบริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด ใบเสร็จออกโดย Bisedd · 💳 บัตรผ่าน Stripe · อำพันใช้ในเกมนี้เท่านั้น แลกคืนเป็นเงินไม่ได้": "Prices include VAT · 📱 PromptPay QR goes to HASHBX GLOBAL COMPANY LIMITED, receipt issued by Bisedd · 💳 card via Stripe · amber is for this game only and cannot be exchanged for money",
+ "{0} (ใช้ในเกมเท่านั้น · ไม่มีการสุ่ม)": "{0} (in-game only · no random draws)",
  "รอยเท้าใกล้สุด {0} ม.{1}": "Nearest footprint {0} m{1}",
  "· เดินอีก {0} ม.": "· walk {0} m more",
  "· เดินอีก": "· walk",
