@@ -811,9 +811,18 @@
   var CGAME = {
     heart: { name: '💓 แตะหัวใจ', tip: 'แตะหัวใจตอนที่วงแหวนหดลงมาพอดี' },
     target: { name: '🎯 แตะเป้า', tip: 'แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี' },
-    hold: { name: '✊ กดค้างแล้วปล่อย', tip: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' },
-    swipe: { name: '👆 ปัดตามลูกศร', tip: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี' }
+    swipe: { name: '👆 ปัดตามลูกศร', tip: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี' },
+    // DT-195 (Kelvin 6 พ.ย. ภาพหน้าจอเกมกดค้าง "เปลี่ยนเกมส์นี้ออก หาเกมส์อื่นใส่แทน และเพิ่มเกมส์มาใหม่อีก 5 รูปแบบ ที่เล่นง่าย สนุกและเพลินๆ อยากเล่นซ้ำ"):
+    // ✊ กดค้าง ออก → 🍖 ป้อนอาหาร แทน + ใหม่ 5 เกม · ทุกเกมยังเป็น 1 การกระทำต่อ 1 จังหวะ เซิร์ฟเวอร์ตัดสินจากเวลาเหมือนเดิม
+    feed: { name: '🍖 ป้อนอาหาร', tip: 'แตะหัวใจตอนอาหารตกถึงปากพอดี' },
+    drum: { name: '🥁 ตีกลอง', tip: 'ตีกลองข้างที่สว่าง ตอนวงแหวนหดลงพอดี' },
+    stars: { name: '⭐ เก็บดาว', tip: 'แตะช่องที่ดาวตกลงมา ตอนดาวถึงเส้นพอดี' },
+    bubble: { name: '🫧 ป๊อปฟองสบู่', tip: 'แตะฟองที่ลอยขึ้นมา ตอนวงแหวนหดลงพอดี' },
+    color: { name: '🎨 จับคู่สี', tip: 'แตะปุ่มสีเดียวกับวงกลาง ตอนวงแหวนหดลงพอดี' },
+    pet: { name: '🤚 ลูบหัว', tip: 'ลูบนิ้วบนหัวใจ (ลากสั้น ๆ ทางไหนก็ได้) ตอนวงแหวนหดลงพอดี' }
   };
+  // DT-195: เกมปุ่มเลือก (ตีกลอง 2 ปุ่ม · เก็บดาว 3 ช่อง · จับคู่สี 3 สี) — ปุ่มที่ถูกของแต่ละจังหวะมาจากรหัสรอบ (เหมือนทิศของเกมปัด)
+  var PADS = { drum: ['🥁', '🥁'], stars: ['', '', ''], color: ['#ff5d8f', '#35c2ff', '#ffd23f'] }, PADN = { drum: 2, stars: 3, color: 3 }, FOODS = ['🍖', '🍗', '🥩', '🍓', '🍉', '🥬'];
   var DIRS = ['up', 'right', 'down', 'left'];
   // DT-190 (Kelvin 2 พ.ย. ภาพหน้าจอ "แก้ให้ลูกศรในเกมส์ขนาดใหญ่เท่ากัน"): ⬆➡⬇⬅ เป็นอีโมจิคนละแบบบน Android ขนาดไม่เท่ากัน → ลูกศรวาดเองแบบเดียว หมุนตามทิศ (look.css .d-*)
   var ARROW_SVG = '<svg viewBox="0 0 100 100" width="100%" height="100%"><path d="M50 8 L90 50 L66 50 L66 92 L34 92 L34 50 L10 50 Z" fill="#fff" stroke="#2b1f3a" stroke-width="7" stroke-linejoin="round"/></svg>';
@@ -833,8 +842,31 @@
     $('dt-calm').setAttribute('data-game', g); $('dt-heart').classList.remove('holding'); $('dt-heart').setAttribute('aria-label', CGAME[g].name);
     var bg = $('dt-bossgame'); bg.hidden = st.phases.length < 2 && g === 'heart'; bg.textContent = CGAME[g].name;
     if (tip !== false) $('dt-calmtip').textContent = CGAME[g].tip;
+    var old = $('dt-pads'); if (old) old.remove();
+    if (PADS[g]) { // ปุ่มเลือกใต้/แทนหัวใจ
+      var pads = el('div', 'dt-pads g-' + g); pads.id = 'dt-pads';
+      if (g === 'color') { var sw = pads.appendChild(el('div', 'dt-swatch')); sw.id = 'dt-swatch'; }
+      var row = pads.appendChild(el('div', 'dt-padrow'));
+      PADS[g].forEach(function (v, i) {
+        var b = el('button', 'dt-pad'); b.type = 'button'; b.setAttribute('data-pad', String(i)); b.setAttribute('aria-label', CGAME[g].name + ' ' + (i + 1));
+        if (g === 'color') b.style.setProperty('--pc', v); else if (v) b.innerHTML = '<span aria-hidden="true">' + v + '</span>';
+        if (g === 'stars') b.appendChild(el('i', 'dt-lane'));
+        b.addEventListener('pointerdown', function (ev) { if (ev.cancelable) ev.preventDefault(); picked(ev, i, b); });
+        row.appendChild(b);
+      });
+      $('dt-cplay').appendChild(pads);
+    }
   }
-  function clearTargets() { Array.prototype.forEach.call(document.querySelectorAll('#dt-cplay .dt-target, #dt-heart .dt-arrow'), function (x) { x.remove(); }); }
+  // DT-195: กดปุ่มเลือก → ถูกปุ่ม = ส่งเวลาแตะ (เซิร์ฟเวอร์ตัดสิน) · ผิดปุ่ม = พลาด ไม่ส่ง
+  function wantPick(st) { var t = performance.now() - st.t0, best = null; Object.keys(st.pick).forEach(function (b) { b = +b; if (!st.hit[b] && (best == null || Math.abs(b - t) < Math.abs(best - t))) best = b; }); return best; }
+  function picked(ev, i, btn) {
+    var st = rf.calm; if (!st || st.done || !PADS[st.game]) return;
+    var b = wantPick(st); if (b == null) return;
+    btn.classList.remove('press'); void btn.offsetWidth; btn.classList.add('press');
+    if (st.pick[b] === i) { tap(ev, btn); if (st.game === 'stars') FX.float(btn, '⭐', '#ffe680'); }
+    else { st.combo = 0; var fb = $('dt-feedback'); fb.textContent = st.game === 'color' ? 'ผิดสี' : st.game === 'drum' ? 'ผิดข้าง' : 'ผิดช่อง'; fb.className = 'dt-feedback miss'; FX.sfx('miss'); FX.rumble('miss'); FX.shake(btn); calm3.miss(st.c.beats.length); bossHud(st); }
+  }
+  function clearTargets() { Array.prototype.forEach.call(document.querySelectorAll('#dt-cplay .dt-target, #dt-heart .dt-arrow, #dt-cplay .dt-food, #dt-heart .dt-petcue, #dt-cplay .dt-star, #dt-cplay .dt-ring'), function (x) { x.remove(); }); Array.prototype.forEach.call(document.querySelectorAll('#dt-pads .lit'), function (x) { x.classList.remove('lit'); }); }
   var BOSS_PH = ['สบตา', 'คลื่นคำราม', 'พายุอารมณ์', 'หัวใจเต้นรัว', 'ฝ่ารอยแยกเวลา', 'ใจต่อใจ'];
   var BOSS_COL = ['#35f2ff', '#ffc94d', '#ff7a45', '#ff4fb8', '#b07cff', '#7cf2b0'];
   function bossHud(st) {
@@ -852,7 +884,7 @@
     if (c.near) $('dt-calmtip').textContent = 'คุณอยู่ใกล้มาก รอยแยกนิ่งขึ้น · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี';
     if (c.food === 'liked') $('dt-calmtip').textContent = 'มันชอบอาหารที่ให้ จังหวะนิ่งขึ้น · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี'; else if (c.food === 'ignored') $('dt-calmtip').textContent = 'มันไม่สนอาหารนี้ · แตะหัวใจตอนที่วงแหวนหดลงมาพอดี';
     heart.querySelector('.dt-heartcore').innerHTML = alive(ART.sprite(r.species));
-    var st = rf.calm = { r: r, c: c, tok: tok, t0: performance.now(), taps: [], timers: [], done: false, hit: {}, hits: 0, combo: 0, best: 0, ph: -1, phases: phases, dir: {}, tgt: {} };
+    var st = rf.calm = { r: r, c: c, tok: tok, t0: performance.now(), taps: [], timers: [], done: false, hit: {}, hits: 0, combo: 0, best: 0, ph: -1, phases: phases, dir: {}, tgt: {}, pick: {} };
     st.games = calmGames(c, phases); clearTargets(); setGame(st, st.games[0], st.games[0] !== 'heart'); // ด่านแรกเป็นหัวใจ = คงคำแนะนำ (ใกล้มาก/อาหาร) ไว้
     calm3.start(r);
     if (TEST) window.__dtCalm = { beats: c.beats, t0: st.t0, tol: c.tol_ms, games: st.games, phases: phases, dir: st.dir }; // ทดสอบในเครื่องเท่านั้น (ข้อมูลเดียวกับที่ API ส่งมา)
@@ -878,18 +910,28 @@
       var lead = Math.min(LEAD, b);
       var g = gameAt(st, b);
       if (g === 'swipe') st.dir[b] = DIRS[hnum(c.attempt + ':' + b) % 4];
+      if (PADN[g]) st.pick[b] = hnum(c.attempt + '#' + b) % PADN[g];
       st.timers.push(setTimeout(function () {
         if (st.done) return;
         var ring = el('span', 'dt-ring'); ring.style.setProperty('--lead', lead + 'ms');
-        if (g === 'target') { // เป้าโผล่ที่สุ่ม (จากรหัสรอบ + จังหวะ) วงแหวนหดลงบนเป้า
-          var hh = hnum(c.attempt + '|' + b), tg = el('button', 'dt-target'); tg.type = 'button'; tg.setAttribute('data-beat', String(b)); tg.setAttribute('aria-label', 'เป้าที่ต้องแตะ');
-          tg.style.left = (12 + (hh % 1000) / 1000 * 76) + '%'; tg.style.top = (12 + ((hh >>> 10) % 1000) / 1000 * 76) + '%';
-          tg.innerHTML = '<span class="dt-tgcore" aria-hidden="true">🐾</span>'; tg.appendChild(ring); $('dt-cplay').appendChild(tg);
-          tg.addEventListener('pointerdown', function (ev) { if (tg.disabled) return; tg.disabled = true; tap(ev, tg); tg.classList.add('got'); setTimeout(function () { tg.remove(); }, 220); });
+        if (PADN[g]) { // DT-195 ตีกลอง / เก็บดาว / จับคู่สี
+          var pad = document.querySelector('#dt-pads [data-pad="' + st.pick[b] + '"]'); if (!pad) return;
+          if (g === 'stars') { var star = el('span', 'dt-star', '⭐'); star.style.setProperty('--lead', lead + 'ms'); star.setAttribute('data-beat', String(b)); pad.appendChild(star); pad.appendChild(ring); st.timers.push(setTimeout(function () { star.remove(); ring.remove(); }, lead + c.tol_ms + 80)); return; }
+          if (g === 'color') { var swc = $('dt-swatch'); if (swc) { swc.style.setProperty('--pc', PADS.color[st.pick[b]]); swc.classList.add('on'); swc.appendChild(ring); } st.timers.push(setTimeout(function () { ring.remove(); if (swc) swc.classList.remove('on'); }, lead + c.tol_ms)); return; }
+          pad.classList.add('lit'); pad.appendChild(ring); st.timers.push(setTimeout(function () { pad.classList.remove('lit'); ring.remove(); }, lead + c.tol_ms)); return;
+        }
+        if (g === 'target' || g === 'bubble') { // เป้าโผล่ที่สุ่ม (จากรหัสรอบ + จังหวะ) วงแหวนหดลงบนเป้า · ฟองสบู่ = ลอยขึ้นมาถึงตอนจังหวะ
+          var hh = hnum(c.attempt + '|' + b), tg = el('button', 'dt-target' + (g === 'bubble' ? ' dt-bubble' : '')); tg.type = 'button'; tg.setAttribute('data-beat', String(b)); tg.setAttribute('aria-label', g === 'bubble' ? 'ฟองที่ต้องแตะ' : 'เป้าที่ต้องแตะ');
+          tg.style.left = (12 + (hh % 1000) / 1000 * 76) + '%'; tg.style.top = (g === 'bubble' ? 18 + ((hh >>> 10) % 1000) / 1000 * 40 : 12 + ((hh >>> 10) % 1000) / 1000 * 76) + '%';
+          if (g === 'bubble') tg.style.setProperty('--lead', lead + 'ms');
+          tg.innerHTML = '<span class="dt-tgcore" aria-hidden="true">' + (g === 'bubble' ? '🫧' : '🐾') + '</span>'; tg.appendChild(ring); $('dt-cplay').appendChild(tg);
+          tg.addEventListener('pointerdown', function (ev) { if (tg.disabled) return; tg.disabled = true; tap(ev, tg); tg.classList.add('got'); if (g === 'bubble') FX.float(tg, 'POP!', '#9fe8ff'); setTimeout(function () { tg.remove(); }, 220); });
           st.timers.push(setTimeout(function () { if (!tg.disabled) { tg.disabled = true; tg.classList.add('gone'); setTimeout(function () { tg.remove(); }, 200); } }, lead + c.tol_ms + 60));
           return;
         }
         heart.appendChild(ring); st.timers.push(setTimeout(function () { ring.remove(); }, lead + 150));
+        if (g === 'feed') { var fd = el('span', 'dt-food', FOODS[hnum(c.attempt + '~' + b) % FOODS.length]); fd.style.setProperty('--lead', lead + 'ms'); fd.setAttribute('aria-hidden', 'true'); $('dt-cplay').appendChild(fd); st.timers.push(setTimeout(function () { fd.remove(); }, lead + 160)); }
+        if (g === 'pet') { var pc = el('span', 'dt-petcue', '🤚'); pc.setAttribute('aria-hidden', 'true'); heart.appendChild(pc); st.timers.push(setTimeout(function () { pc.remove(); }, lead + c.tol_ms)); }
         if (g === 'swipe') { var ar = el('span', 'dt-arrow d-' + st.dir[b]); ar.innerHTML = '<i>' + ARROW_SVG + '</i>'; ar.setAttribute('aria-hidden', 'true'); heart.appendChild(ar); st.timers.push(setTimeout(function () { ar.remove(); }, lead + c.tol_ms)); }
       }, b - lead));
       st.timers.push(setTimeout(function () { heart.classList.add('beat'); FX.sfx('beat'); calm3.beat(); st.timers.push(setTimeout(function () { heart.classList.remove('beat'); }, 120)); }, b));
@@ -917,6 +959,7 @@
       FX.float(heart, perfect ? 'PERFECT' : 'GREAT', perfect ? '#ffe680' : '#7cf2ff'); if (perfect && !inArena()) FX.flash('rgba(255,240,170,.45)', 220);
       if (st.combo % 10 === 0) { FX.sfx('combo'); FX.rumble('combo'); FX.banner('COMBO ×' + st.combo + ' 🔥', 'สกิล: คลื่นสงบใจ!', '#ffc94d', 1100); if (!inArena()) FX.confetti(30); }
       calm3.hit(st.c.beats.length, perfect, st.combo);
+      if (st.game === 'feed') FX.float(heart, '😋', '#ffd34d'); else if (st.game === 'pet') FX.float(heart, '💕', '#ff8ad0');
     } else {
       st.combo = 0;
       fb.textContent = diff < 0 ? 'เร็วไป' : 'ช้าไป'; fb.className = 'dt-feedback miss';
@@ -934,18 +977,19 @@
   var hEl = $('dt-heart');
   hEl.addEventListener('pointerdown', function (ev) {
     var st = rf.calm; if (!st || st.done) return; var g = st.game || 'heart';
-    if (g === 'heart') return tap(ev);
+    if (g === 'heart' || g === 'feed') return tap(ev);
+    if (PADS[g] || g === 'target' || g === 'bubble') return;
     if (ev.cancelable) ev.preventDefault();
-    if (g === 'hold') { st.hold = true; hEl.classList.add('holding'); FX.vib(10); }
-    else if (g === 'swipe') st.sw = { x: ev.clientX, y: ev.clientY };
+    if (g === 'swipe' || g === 'pet') st.sw = { x: ev.clientX, y: ev.clientY };
     try { hEl.setPointerCapture(ev.pointerId); } catch (e) {}
   });
   hEl.addEventListener('pointermove', function (ev) {
-    var st = rf.calm; if (!st || st.done || st.game !== 'swipe' || !st.sw) return;
-    var dx = ev.clientX - st.sw.x, dy = ev.clientY - st.sw.y; if (dx * dx + dy * dy < 30 * 30) return;
+    var st = rf.calm; if (!st || st.done || (st.game !== 'swipe' && st.game !== 'pet') || !st.sw) return;
+    var dx = ev.clientX - st.sw.x, dy = ev.clientY - st.sw.y; if (dx * dx + dy * dy < (st.game === 'pet' ? 24 * 24 : 30 * 30)) return;
+    if (st.game === 'pet') { st.sw = null; tap(ev); return; } // ลูบ = ลากสั้น ๆ ทางไหนก็ได้
     swiped(ev, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
   });
-  function letGo(ev, cancel) { var st = rf.calm; if (!st) return; if (st.game === 'hold' && st.hold) { st.hold = false; hEl.classList.remove('holding'); if (!cancel) tap(ev); } st.sw = null; }
+  function letGo() { var st = rf.calm; if (!st) return; st.sw = null; }
   hEl.addEventListener('pointerup', function (ev) { letGo(ev, false); });
   hEl.addEventListener('pointercancel', function (ev) { letGo(ev, true); });
   hEl.addEventListener('contextmenu', function (e) { if (rf.calm && !rf.calm.done) e.preventDefault(); }); // กดค้างบนมือถือไม่ให้เมนูเด้ง
@@ -953,10 +997,10 @@
     var st = rf.calm, g = (st && st.game) || 'heart', K = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
     if (g === 'swipe' && K[e.key]) { e.preventDefault(); if (!e.repeat && st && !st.done) swiped(e, K[e.key]); return; }
     if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); if (e.repeat || !st || st.done) return;
-    if (g === 'heart') tap(e); else if (g === 'hold') { st.hold = true; hEl.classList.add('holding'); }
-    else if (g === 'target') { var tg = document.querySelector('#dt-cplay .dt-target:not([disabled])'); if (tg) tg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }
+    if (g === 'heart' || g === 'feed' || g === 'pet') tap(e);
+    else if (g === 'target' || g === 'bubble') { var tg = document.querySelector('#dt-cplay .dt-target:not([disabled])'); if (tg) tg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }
   });
-  hEl.addEventListener('keyup', function (e) { if ((e.key === ' ' || e.key === 'Enter') && rf.calm && rf.calm.game === 'hold') { e.preventDefault(); letGo(e, false); } });
+  document.addEventListener('keydown', function (e) { var st = rf.calm; if (!st || st.done || !PADS[st.game] || !/^[1-3]$/.test(e.key) || e.repeat) return; var b = document.querySelector('#dt-pads [data-pad="' + (+e.key - 1) + '"]'); if (b) { e.preventDefault(); picked(e, +e.key - 1, b); } }); // ปุ่มเลือก: แป้น 1–3
   function finishCalm(st) {
     if (st.done) return;
     st.done = true; $('dt-heart').disabled = true; clearTargets(); $('dt-heart').classList.remove('holding');
