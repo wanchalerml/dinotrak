@@ -2311,6 +2311,22 @@ else {
     for (const ic of man.icons) eq((await fetch(PAGE + ic.src)).status, 200, ic.src);
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
+  await t('DT-196 UI back from the pay page (Kelvin 6 Nov "กดซื้อไม่ได้"): the page comes back from the browser cache → buy buttons unlocked, "tap buy again" · same when the app comes back to the front', async () => {
+    const init = () => { window.__dtGo = (u) => { window.__dtWent = u; }; };
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-shop-back'), base, { geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 }, init });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
+    for (const back of ['pageshow', 'visible']) {
+      await pg.evaluate(() => { window.__dtWent = null; }); if (!(await pg.evaluate(() => document.getElementById('dt-shop').open))) await pg.click('#dt-shopbtn');
+      await pg.waitForSelector('#dt-packs button[data-pack="gems_60"]:not([disabled])', { timeout: 20000 });
+      await pg.click('#dt-packs button[data-pack="gems_60"]'); await pg.waitForFunction(() => !!window.__dtWent, null, { timeout: 15000 });
+      eq(/bisedd/.test(await pg.evaluate(() => window.__dtWent)), true, 'off to the PromptPay page');
+      eq(await pg.isDisabled('#dt-packs button[data-pack="gems_60"]'), true, back + ': locked while leaving');
+      await pg.evaluate((b) => { if (b === 'pageshow') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); else document.dispatchEvent(new Event('visibilitychange')); }, back);
+      await pg.waitForSelector('#dt-packs button[data-pack="gems_60"]:not([disabled])', { timeout: 10000 });
+      eq(/กดซื้อใหม่ได้/.test(await pg.textContent('#dt-shopmsg')), true, back + ': says tap again');
+    }
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
   await t('DT-50 UI inside the RRevX Play app (?app=…): no paid packs (Play policy) · items for gems still there', async () => {
     const { pg, ctx, errors } = await page(sessionOf('user-ui-shop-app'), base, { query: '&app=com.rrevx.app' });
     await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });

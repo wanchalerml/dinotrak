@@ -1388,9 +1388,17 @@
     if (j.guardian_needed && !$('dt-shopguardok').checked) { $('dt-shopmsg').textContent = calmErr({ code: 'guardian_required' }); return; }
     sh.busy = true; renderShop(); $('dt-shopmsg').textContent = 'กำลังไปหน้าชำระเงิน…';
     token().then(function (t) { return api('/v1/shop/checkout', t, { pack: p.id, guardian_ok: !!$('dt-shopguardok').checked, method: sh.method || 'promptpay' }); }).then(function (r) {
-      location.href = r.url;
+      sh.leaving = true; ((TEST && window.__dtGo) || function (u) { location.href = u; })(r.url); // __dtGo = จุดดักในเทสต์
     }).catch(function (e) { sh.busy = false; $('dt-shopmsg').textContent = calmErr(e); renderShop(); });
   }
+  // DT-196 (Kelvin 6 พ.ย. "กดซื้อไม่ได้"): กลับจากหน้าจ่ายเงินด้วยปุ่มย้อนกลับ → เบราว์เซอร์คืนหน้าเดิมจากแคช (bfcache) ที่ปุ่มยังล็อกอยู่
+  // → ปลดล็อก บอกว่ากดซื้อใหม่ได้ และดึงอำพันใหม่ (ถ้าจ่ายแล้ว webhook เติมให้เอง)
+  function backFromPay() {
+    if (!sh.leaving) return; sh.leaving = false; sh.busy = false;
+    $('dt-shopmsg').textContent = 'ยังไม่ได้จ่ายใช่ไหม กดซื้อใหม่ได้ · ถ้าจ่ายแล้ว อำพันจะเข้าเองในไม่กี่วินาที'; renderShop(); refreshShop(true);
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) backFromPay(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') backFromPay(); });
   function openShop() {
     var d = $('dt-shop'); if (!d.open) d.showModal();
     $('dt-shopmsg').textContent = ''; $('dt-shopguardok').checked = false; renderShop(); refreshShop();
