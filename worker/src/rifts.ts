@@ -47,7 +47,7 @@ export interface Rift {
 
 export const cfg = (env: Env) => ({
   window: +(env.RIFT_WINDOW_MS ?? 15 * 60_000),
-  chance: +(env.RIFT_CHANCE ?? 0.08),
+  chance: +(env.RIFT_CHANCE ?? 0.8),  // DT-194 (Kelvin 6 พ.ย. "เพิ่มการปรากฏไดโนเสาร์มากขึ้น 10 เท่า สำหรับทุก level"): 0.08 → 0.8 per cell per window
   dig: +(env.DIG_CHANCE ?? 0.3),
   hot: +(env.HOT_BOOST ?? 3),          // Q10: malls / markets / shopping streets open rifts this many times as often
   night: +(env.NIGHT_FACTOR ?? 0.3),   // Q10: 20:00–06:00 Bangkok time, elsewhere only this share (quiet places stay quiet)
