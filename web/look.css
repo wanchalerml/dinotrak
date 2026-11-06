@@ -706,7 +706,30 @@ body.dt-iabaron .dt-calmfab { display: none; }
 #dt-calm[data-game="swipe"] .dt-heartcore { opacity: .35; }
 .dt-arrow { position: absolute; inset: 0; display: grid; place-items: center; font-size: 76px; line-height: 1; color: #fff; text-shadow: 0 0 14px var(--bossc, #ff4fb8), 0 3px 0 var(--ol); pointer-events: none; animation: dt-tgpop .15s ease-out; }
 /* DT-190: ลูกศรแบบเดียว (SVG) ทุกทิศขนาดเท่ากัน หมุนตามทิศ */
-.dt-arrow > i { display: block; width: 92px; height: 92px; filter: drop-shadow(0 0 10px var(--bossc, #ff4fb8)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+.dt-arrow > i { position: relative; display: block; width: 112px; height: 112px; }
+.dt-arrow .dt-face { transform-box: fill-box; transform-origin: center; }
+.dt-arrow.d-right .dt-face { transform: rotate(-90deg); } .dt-arrow.d-down .dt-face { transform: rotate(180deg); } .dt-arrow.d-left .dt-face { transform: rotate(90deg); }
+/* DT-198: ลูกศรน่ารัก + เอฟเฟกต์ — เด้งเข้า · ขยับชี้ทาง · แสงเรือง · ลูกศรเล็กวิ่งนำ · ประกาย · ถูก = พุ่งออก · ผิด = ส่าย */
+.dt-arrow { animation: dt-arrin .34s cubic-bezier(.3,1.7,.5,1) both; }
+@keyframes dt-arrin { from { transform: scale(.2) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.dt-arrow > i::before { content: ''; position: absolute; inset: -18px; border-radius: 50%; background: radial-gradient(circle, rgba(255,236,150,.75), rgba(255,111,191,.35) 45%, transparent 70%); animation: dt-arrglow .5s ease-in-out infinite alternate; }
+@keyframes dt-arrglow { from { transform: scale(.85); opacity: .55; } to { transform: scale(1.12); opacity: 1; } }
+.dt-arrow > i > u { position: absolute; inset: 0; display: block; filter: drop-shadow(0 0 8px var(--bossc, #ff4fb8)) drop-shadow(0 4px 0 rgba(0,0,0,.35)); animation: dt-arrnudge .32s .3s ease-in-out infinite alternate; }
+@keyframes dt-arrnudge { from { transform: translateY(2px) scale(1, .96); } to { transform: translateY(-9px) scale(.97, 1.04); } }
+.dt-chev { position: absolute; left: 50%; top: -46px; width: 40px; height: 56px; margin-left: -20px; pointer-events: none; }
+.dt-chev s { position: absolute; left: 9px; top: 26px; width: 22px; height: 22px; border-left: 7px solid #ffcf3d; border-top: 7px solid #ffcf3d; border-radius: 4px 0 0 0; transform: rotate(45deg); opacity: 0; filter: drop-shadow(0 2px 0 rgba(43,31,58,.7)) drop-shadow(0 0 6px #ff6fbf); animation: dt-chev .75s ease-out infinite; }
+.dt-chev s:nth-child(2) { animation-delay: .25s; } .dt-chev s:nth-child(3) { animation-delay: .5s; }
+@keyframes dt-chev { 0% { transform: translateY(18px) rotate(45deg) scale(.7); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateY(-22px) rotate(45deg) scale(1.05); opacity: 0; } }
+.dt-arrow em { position: absolute; font-style: normal; font-size: 22px; line-height: 1; color: #ffcf3d; text-shadow: 0 2px 0 rgba(43,31,58,.6), 0 0 8px #ff6fbf; pointer-events: none; animation: dt-twinkle .6s ease-in-out infinite alternate; }
+.dt-arrow em.s1 { left: -16px; top: 10px; } .dt-arrow em.s2 { right: -18px; top: 30px; font-size: 16px; animation-delay: .2s; } .dt-arrow em.s3 { left: -6px; bottom: -4px; font-size: 14px; color: #fff; animation-delay: .4s; }
+@keyframes dt-twinkle { from { transform: scale(.4) rotate(0); opacity: .2; } to { transform: scale(1.15) rotate(40deg); opacity: 1; } }
+.dt-arrow.fly > i > u { animation: dt-arrfly .38s cubic-bezier(.5,0,.9,.4) forwards; }
+@keyframes dt-arrfly { 0% { transform: scale(1.15); } 25% { transform: translateY(8px) scale(1.2, .85); } 100% { transform: translateY(-190px) scale(.8, 1.4); opacity: 0; } }
+.dt-arrow.fly > i::after { content: ''; position: absolute; left: 50%; bottom: 30%; width: 34px; height: 200px; margin-left: -17px; border-radius: 17px; transform-origin: 50% 100%; background: linear-gradient(to top, rgba(255,245,154,.9), rgba(255,111,191,.5) 50%, transparent); animation: dt-arrtrail .38s ease-out forwards; }
+@keyframes dt-arrtrail { from { transform: scaleY(.1); opacity: 1; } to { transform: scaleY(1); opacity: 0; } }
+.dt-arrow.fly .dt-chev, .dt-arrow.fly em, .dt-arrow.fly > i::before { animation: none; opacity: 0; transition: opacity .1s; }
+.dt-arrow.no > i > u { animation: dt-arrno .32s ease-in-out; }
+@keyframes dt-arrno { 20% { transform: translateX(-9px) rotate(-10deg); } 40% { transform: translateX(8px) rotate(8deg); } 60% { transform: translateX(-6px) rotate(-6deg); } 80% { transform: translateX(4px); } }
 .dt-arrow.d-right > i { transform: rotate(90deg); } .dt-arrow.d-down > i { transform: rotate(180deg); } .dt-arrow.d-left > i { transform: rotate(-90deg); }
 .dt-heart.holding { transform: scale(.92); box-shadow: 0 0 0 6px var(--bossc, #ff4fb8), 0 0 34px var(--bossc, #ff4fb8); }
 /* DT-195: เกมใหม่ 6 แบบ — 🍖 ป้อนอาหาร · 🥁 ตีกลอง · ⭐ เก็บดาว · 🫧 ป๊อปฟองสบู่ · 🎨 จับคู่สี · 🤚 ลูบหัว */
@@ -738,7 +761,7 @@ body.dt-iabaron .dt-calmfab { display: none; }
 .g-color .dt-pad { height: 96px; background: var(--pc); border-radius: 50%; max-width: 96px; }
 .dt-swatch { position: relative; width: 120px; height: 120px; border-radius: 50%; border: 4px dashed rgba(255,255,255,.35); background: rgba(255,255,255,.06); transition: background .1s; }
 .dt-swatch .dt-ring.dt-cring { inset: 6px; border-width: 10px; border-color: var(--pc); box-shadow: 0 0 16px var(--pc); }
-@media (prefers-reduced-motion: reduce) { .dt-target, .dt-arrow, .dt-food, .dt-star, .dt-bubble, .dt-petcue { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dt-target, .dt-arrow, .dt-food, .dt-star, .dt-bubble, .dt-petcue, .dt-arrow > i > u, .dt-arrow > i::before, .dt-chev s, .dt-arrow em { animation: none; } .dt-chev s { opacity: .8; } }
 /* ขุดฟอสซิล: ภาพกระดูกจริง (Kelvin 30 ต.ค. "เช็ครูปฟอสซิลไม่แสดง") + ปลุกชีพ */
 .dt-diggrid { position: relative; }
 .dt-diggrid .bone { background: radial-gradient(circle at 50% 45%, #d9b98a, #a97c50); }

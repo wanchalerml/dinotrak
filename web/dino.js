@@ -825,7 +825,14 @@
   var PADS = { drum: ['🥁', '🥁'], stars: ['', '', ''], color: ['#ff5d8f', '#35c2ff', '#ffd23f'] }, PADN = { drum: 2, stars: 3, color: 3 }, FOODS = ['🍖', '🍗', '🥩', '🍓', '🍉', '🥬'];
   var DIRS = ['up', 'right', 'down', 'left'];
   // DT-190 (Kelvin 2 พ.ย. ภาพหน้าจอ "แก้ให้ลูกศรในเกมส์ขนาดใหญ่เท่ากัน"): ⬆➡⬇⬅ เป็นอีโมจิคนละแบบบน Android ขนาดไม่เท่ากัน → ลูกศรวาดเองแบบเดียว หมุนตามทิศ (look.css .d-*)
-  var ARROW_SVG = '<svg viewBox="0 0 100 100" width="100%" height="100%"><path d="M50 8 L90 50 L66 50 L66 92 L34 92 L34 50 L10 50 Z" fill="#fff" stroke="#2b1f3a" stroke-width="7" stroke-linejoin="round"/></svg>';
+  // DT-198 (Kelvin 6 พ.ย. "ปรับรูปลูกศรน่ารักๆ ให้ลูกศรมีแอฟเฟคเพิ่ม"): ลูกศรตัวกลมมน สีลูกกวาด หน้ายิ้ม แก้มแดง + แสงเรือง ลูกศรเล็กวิ่งนำทาง ประกายดาว
+  //   ปัดถูก = ลูกศรพุ่งออกไปทางนั้น (ทิ้งแสง) · ปัดผิด = ส่ายหัว · ทุกทิศขนาดเท่ากัน (DT-190: หมุนทั้งชิ้น แต่หน้าหมุนกลับให้ตั้งตรงเสมอ)
+  var ARROW_SVG = '<svg viewBox="0 0 100 100" width="100%" height="100%"><defs><linearGradient id="dtArrG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff59a"/><stop offset=".45" stop-color="#ffb8e2"/><stop offset="1" stop-color="#ff6fbf"/></linearGradient></defs>' +
+    '<path d="M50 5Q54 5 57 8L91 43Q96 50 88 52L69 52L69 85Q69 94 60 94L40 94Q31 94 31 85L31 52L12 52Q4 50 9 43L43 8Q46 5 50 5Z" fill="url(#dtArrG)" stroke="#2b1f3a" stroke-width="6" stroke-linejoin="round"/>' +
+    '<path d="M43 17L21 40" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".85"/><path d="M38 60L38 82" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/>' +
+    '<g class="dt-face"><ellipse cx="42" cy="65" rx="4" ry="5.5" fill="#2b1f3a"/><ellipse cx="58" cy="65" rx="4" ry="5.5" fill="#2b1f3a"/><circle cx="43.3" cy="63" r="1.7" fill="#fff"/><circle cx="59.3" cy="63" r="1.7" fill="#fff"/>' +
+    '<ellipse cx="37" cy="74" rx="4" ry="2.4" fill="#ff4f9e" opacity=".55"/><ellipse cx="63" cy="74" rx="4" ry="2.4" fill="#ff4f9e" opacity=".55"/><path d="M45.5 74Q50 79 54.5 74" stroke="#2b1f3a" stroke-width="3" fill="none" stroke-linecap="round"/></g></svg>';
+  var ARROW_HTML = '<i><b class="dt-chev"><s></s><s></s><s></s></b><u>' + ARROW_SVG + '</u><em class="s1">✦</em><em class="s2">✦</em><em class="s3">✧</em></i>';
   function hnum(x) { var h = 2166136261; String(x).split('').forEach(function (ch) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }); return h; }
   function calmGames(c, phases) {
     var f = TEST && /[?&]calmgames=([a-z,]+)/.exec(location.search), list = f ? f[1].split(',') : null, out = []; // ?calmgames= เฉพาะเทสต์ในเครื่อง
@@ -933,7 +940,7 @@
         heart.appendChild(ring); st.timers.push(setTimeout(function () { ring.remove(); }, lead + 150));
         if (g === 'feed') { var fd = el('span', 'dt-food', FOODS[hnum(c.attempt + '~' + b) % FOODS.length]); fd.style.setProperty('--lead', lead + 'ms'); fd.setAttribute('aria-hidden', 'true'); $('dt-cplay').appendChild(fd); st.timers.push(setTimeout(function () { fd.remove(); }, lead + 160)); }
         if (g === 'pet') { var pc = el('span', 'dt-petcue', '🤚'); pc.setAttribute('aria-hidden', 'true'); heart.appendChild(pc); st.timers.push(setTimeout(function () { pc.remove(); }, lead + c.tol_ms)); }
-        if (g === 'swipe') { var ar = el('span', 'dt-arrow d-' + st.dir[b]); ar.innerHTML = '<i>' + ARROW_SVG + '</i>'; ar.setAttribute('aria-hidden', 'true'); heart.appendChild(ar); st.timers.push(setTimeout(function () { ar.remove(); }, lead + c.tol_ms)); }
+        if (g === 'swipe') { var ar = el('span', 'dt-arrow d-' + st.dir[b]); ar.innerHTML = ARROW_HTML; ar.setAttribute('aria-hidden', 'true'); heart.appendChild(ar); st.timers.push(setTimeout(function () { ar.remove(); }, lead + c.tol_ms)); }
       }, b - lead));
       st.timers.push(setTimeout(function () { heart.classList.add('beat'); FX.sfx('beat'); calm3.beat(); st.timers.push(setTimeout(function () { heart.classList.remove('beat'); }, 120)); }, b));
       st.timers.push(setTimeout(function () { if (!st.hit[b] && !st.done) { if (st.combo >= 5) FX.float($('dt-heart'), 'MISS', '#ff6b6b'); st.combo = 0; bossHud(st); } }, b + c.tol_ms + 30)); // ปล่อยหลุด = คอมโบขาด
@@ -974,7 +981,12 @@
     FX.sfx('miss'); FX.rumble('miss'); FX.shake($('dt-heart')); calm3.miss(st.c.beats.length); bossHud(st);
   }
   function wantDir(st) { var t = performance.now() - st.t0, best = null; Object.keys(st.dir).forEach(function (b) { b = +b; if (!st.hit[b] && (best == null || Math.abs(b - t) < Math.abs(best - t))) best = b; }); return best == null ? null : st.dir[best]; }
-  function swiped(ev, d) { var st = rf.calm, want = wantDir(st); st.sw = null; if (want === d) tap(ev); else if (want) wrongDir(want); }
+  function swiped(ev, d) {
+    var st = rf.calm, want = wantDir(st); st.sw = null;
+    var ar = document.querySelector('#dt-heart .dt-arrow:not(.fly)');
+    if (want === d) { var n = st.hits; tap(ev); if (ar && st.hits > n) { ar.classList.add('fly'); setTimeout(function () { ar.remove(); }, 420); } } // DT-198: ถูก = พุ่งไปทางนั้น
+    else if (want) { wrongDir(want); if (ar) { ar.classList.remove('no'); void ar.offsetWidth; ar.classList.add('no'); } } // ผิด = ส่ายหัว
+  }
   var hEl = $('dt-heart');
   hEl.addEventListener('pointerdown', function (ev) {
     var st = rf.calm; if (!st || st.done) return; var g = st.game || 'heart';

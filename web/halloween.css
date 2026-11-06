@@ -437,7 +437,12 @@
 :where(html.hw) .dt-target { border-radius: 50%; border: 3px solid var(--ol); background: radial-gradient(circle at 50% 40%, #fffbe8 0 50%, #ffd36e 51% 100%); box-shadow: 0 4px 0 var(--ol), 0 0 18px rgba(255, 211, 110, .7); }
 :where(html.hw) .dt-target .dt-ring { border-color: var(--bossc, #c48cff); }
 :where(html.hw) .dt-arrow { color: #fff; text-shadow: 0 0 14px var(--bossc, #c48cff), 0 3px 0 var(--ol); }
-:where(html.hw) .dt-arrow > i { filter: drop-shadow(0 0 10px var(--bossc, #c48cff)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+:where(html.hw) .dt-arrow > i::before { border-radius: 50%; background: radial-gradient(circle, rgba(255,236,150,.75), rgba(195,111,255,.35) 45%, transparent 70%); }
+:where(html.hw) .dt-arrow > i > u { filter: drop-shadow(0 0 8px var(--bossc, #c48cff)) drop-shadow(0 4px 0 rgba(0,0,0,.35)); }
+:where(html.hw) .dt-chev s { border-left: 7px solid #ffcf3d; border-top: 7px solid #ffcf3d; border-radius: 4px 0 0 0; filter: drop-shadow(0 2px 0 rgba(43,31,58,.7)) drop-shadow(0 0 6px #c36fff); }
+:where(html.hw) .dt-arrow em { color: #ffcf3d; text-shadow: 0 2px 0 rgba(43,31,58,.6), 0 0 8px #c36fff; }
+:where(html.hw) .dt-arrow em.s3 { color: #fff; }
+:where(html.hw) .dt-arrow.fly > i::after { border-radius: 17px; background: linear-gradient(to top, rgba(255,245,154,.9), rgba(195,111,255,.5) 50%, transparent); }
 :where(html.hw) .dt-heart.holding { box-shadow: 0 0 0 6px var(--bossc, #c48cff), 0 0 34px var(--bossc, #c48cff); }
 :where(html.hw) .dt-food { filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
 :where(html.hw) .dt-bubble { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95) 0 14%, rgba(255,215,180,.55) 15% 60%, rgba(255,183,120,.35) 61% 100%); border-color: #ffbb7f; box-shadow: 0 0 18px rgba(255,187,127,.7); }
