@@ -434,7 +434,7 @@ export class Player extends DurableObject<Env> {
     const meets = new Map(allMeets.filter(([, v]) => v.closes > now)), newMeets: Record<string, Meet> = {};
     const own = (await this.nearKid()) ? await beginnerRifts(this.env, player, pos.lat, pos.lng, now, await this.boost()) : []; // DT-176/184: levels 1–15 — more dinosaurs within 100 m
     const rifts = [...(await riftsNear(this.env, pos.lat, pos.lng, now)), ...own]
-      .filter((x) => x.wide || !hide.has(x.id.replace(/^b~/, '').split('.')[0]))
+      .filter((x) => x.wide || !(hide.has(x.id.replace(/^b~/, '').split('.')[0]) || hide.has(latLngToCell(x.lat, x.lng, 10)))) // DT-43: a rift may sit just across its cell's edge — the report's cell is where it stands
       .map((x) => {
         const d = metres(pos, x), m = marks.get('r:' + x.id);
         // DT-27: a rare one shows only its footprints until the tracker is within REVEAL_M — follow them to find it

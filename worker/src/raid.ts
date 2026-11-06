@@ -138,7 +138,7 @@ export class Raid extends DurableObject<Env> {
       const n = ((await this.ctx.storage.get<number>('round')) ?? 0) + 1;
       // the bar fills when the hits equal everyone hitting ~60 % of the beats — more players, easier; at least RAID_MIN of them
       const f: Fight = { n, start: now + c.countdown, beats: makeBeats(sp, c.fight), dur: c.fight, tol: RAID_TOL_MS, need: Math.max(c.min, Object.keys(members).length) * 0.6 };
-      if (await this.ctx.storage.get('preview')) (f as Fight & { bots?: number[][] }).bots = BOTS.map(() => f.beats.map((_, i) => i).filter(() => Math.random() < 0.7));
+      if (await this.ctx.storage.get('preview')) (f as Fight & { bots?: number[][] }).bots = BOTS.map(() => { const n = Math.ceil(f.beats.length * 0.7), idx = f.beats.map((_, i) => i).sort(() => Math.random() - 0.5); return idx.slice(0, n).sort((a, b) => a - b); }); // each bot hits exactly 70 % (random beats): with a good tracker the preview always calms it (was 70 % each beat, a short fight could fall short)
       await this.ctx.storage.put({ fight: f, phase: 'fight', round: n, hits: {} });
       await this.ctx.storage.setAlarm(f.start + f.dur + 1500);
       this.broadcast({ type: 'fight', n, start_in_ms: c.countdown, beats: f.beats, duration_ms: f.dur, tol_ms: f.tol });
