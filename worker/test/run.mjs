@@ -1376,7 +1376,7 @@ await t('DT-140…145 AaiixZ partner shops + Dino Day: admin only · a shop spot
   const dr = (await (await get('/v1/rifts', b)).json()).rifts.find((r) => r.shop && r.shop.name === 'ร้านขุด'); eq(dr && dr.mode, 'dig');
   // Dino Day
   eq((await rawPost('/v1/admin/partners', adm, { action: 'dinoday', name: 'วันไดโนห้าแยก', lat: LP.lat, lng: LP.lng, radius_m: 800, starts_at: new Date(Date.now() - 3600_000).toISOString(), ends_at: new Date(Date.now() + 3600_000).toISOString(), rare_mult: 5 })).status, 200);
-  const dd = await (await get(`/v1/dinodays?lat=${LP.lat}&lng=${LP.lng}`, a)).json(); eq(dd.days[0].name, 'วันไดโนห้าแยก'); eq(dd.days[0].inside, true);
+  const dd = await (await get(`/v1/dinodays?lat=${LP.lat}&lng=${LP.lng}`, a)).json(); const d0 = dd.days.find((d) => d.name === 'วันไดโนห้าแยก'); eq(!!d0, true, 'the test Dino Day is listed ' + JSON.stringify(dd.days.map((d) => d.name))); eq(d0.inside, true); // the real 7 Nov Lat Phrao day (migration) may be listed too, in any order
   const r2 = (await (await get('/v1/rifts', a)).json()).rifts.filter((r) => r.kind === 'rift' && !r.tutorial);
   eq(r2.some((r) => r.dinoday && r.dinoday.rare_mult === 5), true, 'rifts in the circle carry the Dino Day');
   eq((await save({ id: shop.id, name: 'คาเฟ่ไดโน', tier: 'center', lat: LP.lat, lng: LP.lng, active: false })).ok, true);
