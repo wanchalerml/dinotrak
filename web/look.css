@@ -57,6 +57,9 @@ body { font-family: var(--f-body); background: #0b1026; color: var(--ink); }
 .dt-shoplist li, .dt-misslist li { background: #212a62; border: 2.5px solid #4a5bd6; border-radius: 14px; box-shadow: 0 3px 0 var(--ol); }
 .dt-shoplist button, .dt-misslist .claim, .dt-stationlist li > button { border: 2.5px solid var(--leafd); background: linear-gradient(var(--leaf1), var(--leaf2)); box-shadow: 0 3px 0 var(--leafd); color: #04203a; text-shadow: none; }
 .dt-packs button, .dt-misslist .claim { border-color: #6b3d06; background: linear-gradient(var(--amb1), var(--amb2)); color: #4a2c06; text-shadow: none; box-shadow: 0 3px 0 #6b3d06; }
+.dt-packs button.going:disabled { border-color: #6b3d06; background: linear-gradient(var(--amb1), var(--amb2)); color: #4a2c06; box-shadow: 0 3px 0 #6b3d06; animation: dt-going 1s ease-in-out infinite alternate; }
+@keyframes dt-going { to { opacity: .55; } }
+.dt-paystatus { margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--amb2); background: rgba(255,170,40,.14); color: #ffe2b0; font-weight: 600; }
 .dt-shoplist button:disabled, .dt-misslist .claim:disabled, .dt-stationlist li > button:disabled { border-color: #1a1f3f; background: linear-gradient(#3a4270, #2c335c); box-shadow: 0 3px 0 #1a1f3f; color: #8d96c4; }
 .dt-shoplist button:not(:disabled):active, .dt-misslist .claim:not(:disabled):active, .dt-stationlist li > button:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--leafd); }
 .dt-raidrow { background: linear-gradient(#4a1b3d, #351236); border: 2px solid var(--pink); color: #ffe3f3; }

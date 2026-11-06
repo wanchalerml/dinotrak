@@ -178,6 +178,8 @@
 :where(html.hw) .dt-shoplist li, :where(html.hw) .dt-misslist li { background: #4a2162; border: 2.5px solid #9a6cc8; border-radius: 14px; box-shadow: 0 3px 0 var(--ol); }
 :where(html.hw) .dt-shoplist button, :where(html.hw) .dt-misslist .claim, :where(html.hw) .dt-stationlist li > button { border: 2.5px solid var(--leafd); background: linear-gradient(var(--leaf1), var(--leaf2)); box-shadow: 0 3px 0 var(--leafd); color: #3a1400; text-shadow: none; }
 :where(html.hw) .dt-packs button, :where(html.hw) .dt-misslist .claim { border-color: #6b3d06; background: linear-gradient(var(--amb1), var(--amb2)); color: #4a2c06; text-shadow: none; box-shadow: 0 3px 0 #6b3d06; }
+:where(html.hw) .dt-packs button.going:disabled { border-color: #6b3d06; background: linear-gradient(var(--amb1), var(--amb2)); color: #4a2c06; box-shadow: 0 3px 0 #6b3d06; }
+:where(html.hw) .dt-paystatus { border-radius: 12px; border: 2px solid var(--amb2); background: rgba(255,170,40,.14); color: #ffe2b0; }
 :where(html.hw) .dt-shoplist button:disabled, :where(html.hw) .dt-misslist .claim:disabled, :where(html.hw) .dt-stationlist li > button:disabled { border-color: #2a1a3c; background: linear-gradient(#5a3d78, #4a2c5c); box-shadow: 0 3px 0 #2a1a3c; color: #bba6cc; }
 :where(html.hw) .dt-shoplist button:not(:disabled):active, :where(html.hw) .dt-misslist .claim:not(:disabled):active, :where(html.hw) .dt-stationlist li > button:not(:disabled):active { box-shadow: 0 1px 0 var(--leafd); }
 :where(html.hw) .dt-raidrow { background: linear-gradient(#361b4a, #271236); border: 2px solid var(--pink); color: #f3e3ff; }

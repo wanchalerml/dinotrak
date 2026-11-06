@@ -1369,7 +1369,7 @@
     if (j.open && j.can_buy && here) j.packs.forEach(function (p) {
       var li = el('li'), info = li.appendChild(el('div'));
       info.appendChild(el('b', '', '🔶 ' + p.name_th)); info.appendChild(el('small', '', 'ได้อำพัน ' + p.gems + ' ก้อน'));
-      var b = li.appendChild(el('button', '', baht(p.price_satang))); b.type = 'button'; b.setAttribute('data-pack', p.id); b.disabled = sh.busy;
+      var b = li.appendChild(el('button', sh.going === p.id ? 'going' : '', sh.going === p.id ? '⏳ กำลังเปิด…' : baht(p.price_satang))); b.type = 'button'; b.setAttribute('data-pack', p.id); b.disabled = sh.busy;
       b.addEventListener('click', function () { buyPack(p); });
       pk.appendChild(li);
     });
@@ -1386,22 +1386,30 @@
     if (window.rrevApp) return; // ในแอป Play ซื้อด้วยเงินไม่ได้ (นโยบาย Play)
     var j = sh.data;
     if (j.guardian_needed && !$('dt-shopguardok').checked) { $('dt-shopmsg').textContent = calmErr({ code: 'guardian_required' }); return; }
-    sh.busy = true; renderShop(); $('dt-shopmsg').textContent = 'กำลังไปหน้าชำระเงิน…';
+    // DT-197 (Kelvin 6 พ.ย. "กดซื้อแล้ว นานมากกว่าจะขึ้นหน้าชำระเงิน"): สร้างรายการที่ Bisedd + เปิดหน้าของ Bisedd ใช้หลายวินาที
+    // → บอกทันทีที่ปุ่มที่กดและใต้รายการแพ็ก (ข้อความเดิมอยู่ท้ายหน้าต่าง มองไม่เห็น)
+    sh.busy = true; sh.going = p.id; renderShop(); payNote(sh.method === 'card' ? 'กำลังเปิดหน้าจ่ายด้วยบัตร (Stripe) รอสักครู่ ประมาณ 5–10 วินาที' : 'กำลังเปิดหน้าจ่ายพร้อมเพย์ของ Bisedd รอสักครู่ ประมาณ 5–10 วินาที');
     token().then(function (t) { return api('/v1/shop/checkout', t, { pack: p.id, guardian_ok: !!$('dt-shopguardok').checked, method: sh.method || 'promptpay' }); }).then(function (r) {
       sh.leaving = true; ((TEST && window.__dtGo) || function (u) { location.href = u; })(r.url); // __dtGo = จุดดักในเทสต์
-    }).catch(function (e) { sh.busy = false; $('dt-shopmsg').textContent = calmErr(e); renderShop(); });
+    }).catch(function (e) { sh.busy = false; sh.going = null; payNote(calmErr(e)); renderShop(); });
   }
+  function payNote(t) { var n = $('dt-paystatus'); n.textContent = t || ''; n.hidden = !t; $('dt-shopmsg').textContent = t || ''; }
   // DT-196 (Kelvin 6 พ.ย. "กดซื้อไม่ได้"): กลับจากหน้าจ่ายเงินด้วยปุ่มย้อนกลับ → เบราว์เซอร์คืนหน้าเดิมจากแคช (bfcache) ที่ปุ่มยังล็อกอยู่
   // → ปลดล็อก บอกว่ากดซื้อใหม่ได้ และดึงอำพันใหม่ (ถ้าจ่ายแล้ว webhook เติมให้เอง)
   function backFromPay() {
-    if (!sh.leaving) return; sh.leaving = false; sh.busy = false;
-    $('dt-shopmsg').textContent = 'ยังไม่ได้จ่ายใช่ไหม กดซื้อใหม่ได้ · ถ้าจ่ายแล้ว อำพันจะเข้าเองในไม่กี่วินาที'; renderShop(); refreshShop(true);
+    if (!sh.leaving) return; sh.leaving = false; sh.busy = false; sh.going = null;
+    payNote('ยังไม่ได้จ่ายใช่ไหม กดซื้อใหม่ได้ · ถ้าจ่ายแล้ว อำพันจะเข้าเองในไม่กี่วินาที'); renderShop(); refreshShop(true);
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) backFromPay(); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') backFromPay(); });
+  // DT-197: ต่อสายไปหน้าจ่ายเงินไว้ก่อนตั้งแต่เปิดร้าน (DNS + TLS) ให้หน้าของ Bisedd / Stripe ขึ้นเร็วขึ้นตอนกดซื้อ
+  function warmPay() {
+    if (sh.warm || !loggedIn || window.rrevApp) return; sh.warm = true;
+    ['https://app.bisedd.com', 'https://checkout.stripe.com'].forEach(function (h) { var l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; document.head.appendChild(l); });
+  }
   function openShop() {
     var d = $('dt-shop'); if (!d.open) d.showModal();
-    $('dt-shopmsg').textContent = ''; $('dt-shopguardok').checked = false; renderShop(); refreshShop();
+    if (!sh.busy) payNote(''); warmPay(); $('dt-shopguardok').checked = false; renderShop(); refreshShop();
   }
   $('dt-shopbtn').addEventListener('click', openShop);
   $('dt-paywith').addEventListener('click', function (e) { var b = e.target.closest('[data-pay]'); if (!b || sh.busy) return; sh.method = b.getAttribute('data-pay'); renderShop(); });

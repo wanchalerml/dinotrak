@@ -4,6 +4,9 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "⏳ กำลังเปิด…": "⏳ Opening…",
+ "กำลังเปิดหน้าจ่ายด้วยบัตร (Stripe) รอสักครู่ ประมาณ 5–10 วินาที": "Opening the card payment page (Stripe), please wait about 5–10 seconds",
+ "กำลังเปิดหน้าจ่ายพร้อมเพย์ของ Bisedd รอสักครู่ ประมาณ 5–10 วินาที": "Opening Bisedd's PromptPay page, please wait about 5–10 seconds",
  "ยังไม่ได้จ่ายใช่ไหม กดซื้อใหม่ได้ · ถ้าจ่ายแล้ว อำพันจะเข้าเองในไม่กี่วินาที": "Not paid yet? You can tap buy again · If you did pay, the amber arrives by itself in a few seconds",
  "🍖 ป้อนอาหาร": "🍖 Feed it",
  "แตะหัวใจตอนอาหารตกถึงปากพอดี": "Tap the heart just as the food reaches its mouth",
