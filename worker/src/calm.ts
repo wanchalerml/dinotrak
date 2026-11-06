@@ -28,7 +28,11 @@ export const phaseCount = (r: Rarity, rand: () => number = Math.random) => PHASE
 // four games, but all of them are the same thing to the server — one action at each beat, judged by its time (scoreTaps):
 // heart = tap the heart · target = tap the target that pops up · hold = hold the heart, let go on the beat · swipe = swipe the arrow's way.
 // Phase 1 is always the heart (the one the tutorial teaches); later phases are drawn, never the same game twice in a row.
-export const GAMES = ['heart', 'target', 'hold', 'swipe'] as const;
+// DT-195 (Kelvin 6 พ.ย. "เปลี่ยนเกมส์นี้ออก [กดค้าง] หาเกมส์อื่นใส่แทน และเพิ่มเกมส์มาใหม่อีก 5 รูปแบบ ที่เล่นง่าย สนุกและเพลินๆ"): hold out ·
+// feed (tap the heart as the food lands) · drum (tap the lit one of 2 drums) · stars (tap the lane a star falls into, of 3) · bubble (tap the
+// rising bubble) · color (tap the button of the colour shown, of 3) · pet (stroke the heart). Which pad is right comes from the attempt id
+// (the page, like the swipe direction) — the server still judges the time of each action only.
+export const GAMES = ['heart', 'target', 'swipe', 'feed', 'drum', 'stars', 'bubble', 'color', 'pet'] as const;
 export type Game = (typeof GAMES)[number];
 export interface Phase { start: number; end: number; game: Game }
 /** The game of each phase · `forced` (CALM_GAMES, tests) cycles a fixed list instead. */

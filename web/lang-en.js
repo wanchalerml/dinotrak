@@ -4,6 +4,22 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "🍖 ป้อนอาหาร": "🍖 Feed it",
+ "แตะหัวใจตอนอาหารตกถึงปากพอดี": "Tap the heart just as the food reaches its mouth",
+ "🥁 ตีกลอง": "🥁 Drums",
+ "ตีกลองข้างที่สว่าง ตอนวงแหวนหดลงพอดี": "Hit the glowing drum just as the ring closes",
+ "⭐ เก็บดาว": "⭐ Catch stars",
+ "แตะช่องที่ดาวตกลงมา ตอนดาวถึงเส้นพอดี": "Tap the lane the star falls into just as it reaches the line",
+ "🫧 ป๊อปฟองสบู่": "🫧 Pop bubbles",
+ "แตะฟองที่ลอยขึ้นมา ตอนวงแหวนหดลงพอดี": "Tap the rising bubble just as the ring closes",
+ "🎨 จับคู่สี": "🎨 Match colours",
+ "แตะปุ่มสีเดียวกับวงแหวนสีที่หดลงมา ตอนหดถึงวงกลางพอดี": "Tap the button of the same colour as the closing ring, just as it reaches the circle",
+ "🤚 ลูบหัว": "🤚 Pet it",
+ "ลูบนิ้วบนหัวใจ (ลากสั้น ๆ ทางไหนก็ได้) ตอนวงแหวนหดลงพอดี": "Stroke the heart (a short drag, any way) just as the ring closes",
+ "ผิดสี": "Wrong colour",
+ "ผิดข้าง": "Wrong drum",
+ "ผิดช่อง": "Wrong lane",
+ "ฟองที่ต้องแตะ": "Bubble to tap",
  "📱 พร้อมเพย์ QR": "📱 PromptPay QR",
  "💳 บัตร": "💳 Card",
  "จ่ายด้วย": "Pay with",

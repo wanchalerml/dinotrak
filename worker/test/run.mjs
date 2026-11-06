@@ -398,10 +398,10 @@ await t('DT-20 two trackers in the same place see the same rifts (same species, 
   eq(both.length >= Math.min(j.rifts.length, RIFTS.rifts.length) * 0.8, true, `overlap ${both.length}/${j.rifts.length}`);
   for (const r of both) { const x = a.get(r.id || r.track); eq(JSON.stringify([r.species, r.lat, r.lng, r.closes_at, r.tracks]), JSON.stringify([x.species, x.lat, x.lng, x.closes_at, x.tracks]), r.id || r.track); }
 });
-await t('DT-174 #สุ่มเกมด่าน (Kelvin 29 Oct): each phase draws one of 4 games (heart / target / hold / swipe) · phase 1 is always the heart · never the same game twice in a row · CALM_GAMES fixes the list (tests) · the start reply says each phase\'s game', async () => {
+await t('DT-174 #สุ่มเกมด่าน (Kelvin 29 Oct): each phase draws one of 9 games (heart / target / swipe + DT-195: feed / drum / stars / bubble / color / pet — hold gone) · phase 1 is always the heart · never the same game twice in a row · CALM_GAMES fixes the list (tests) · the start reply says each phase\'s game', async () => {
   const C = await import('../src/calm.ts'), seen = {};
   for (let i = 0; i < 500; i++) { const g = C.pickGames(6); eq(g[0], 'heart'); for (let k = 1; k < 6; k++) { eq(g[k] !== g[k - 1], true, 'no repeat ' + g); seen[g[k]] = 1; } }
-  eq(Object.keys(seen).sort().join(), 'heart,hold,swipe,target', 'all four come up');
+  eq(Object.keys(seen).sort().join(), 'bubble,color,drum,feed,heart,pet,stars,swipe,target', 'all nine come up (no hold)');
   eq(C.pickGames(3, Math.random, ['swipe', 'target']).join(), 'swipe,target,swipe');
   const ph = C.makePhased({ bpm: 80, wobble: 0.1 }, 2500, 3, 500); eq(ph.phases.every((x) => C.GAMES.includes(x.game)), true); eq(ph.phases[0].game, 'heart');
   eq(C.scoreTaps(ph.beats, ph.beats.map((b) => b + 30), 110), 1, 'the same timing score whatever the game');
@@ -1969,17 +1969,22 @@ else {
       const V = { up: [0, -60], down: [0, 60], left: [-60, 0], right: [60, 0] }, OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
       window.__lost = 0; window.__seen = [];
       const sw = c.beats.filter((b) => gameAt(b) === 'swipe');
+      const pd = c.beats.filter((b) => ['drum', 'stars', 'color'].includes(gameAt(b)));
+      if (pd.length) at(Math.max(0, pd[0] - 330), () => { const n = document.querySelectorAll('#dt-pads [data-pad]').length, k = (c.pick[pd[0]] + 1) % n; ev(document.querySelector(`#dt-pads [data-pad="${k}"]`), 'pointerdown', 0, 0); window.__wrongPad = document.getElementById('dt-feedback').textContent; });
       if (sw.length) at(Math.max(0, sw[0] - 330), () => { const d = V[OPP[c.dir[sw[0]]]]; ev(h, 'pointerdown', cx, cy); ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); window.__wrong = document.getElementById('dt-feedback').textContent; });
       c.beats.forEach((b) => {
         const g = gameAt(b);
         at(b - 60, () => window.__seen.push(g + ':' + document.getElementById('dt-bossgame').textContent + ':' + (document.querySelectorAll('#dt-cplay .dt-target').length > 0 ? 'T' : '') + (document.querySelector('#dt-heart .dt-arrow') ? 'A' : '') + ((a) => a ? ':' + a.offsetWidth : '')(document.querySelector('#dt-heart .dt-arrow > i'))));
         if (g === 'heart') at(b + 20, () => ev(h, 'pointerdown', cx, cy));
-        if (g === 'hold') { at(b - 240, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => ev(h, 'pointerup', cx, cy)); }
+        if (g === 'feed') at(b + 20, () => { if (!document.querySelector('#dt-cplay .dt-food')) window.__lost++; ev(h, 'pointerdown', cx, cy); });
+        if (g === 'pet') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { ev(h, 'pointermove', cx + 20, cy + 22); ev(h, 'pointerup', cx + 20, cy + 22); }); }
+        if (g === 'drum' || g === 'stars' || g === 'color') at(b + 20, () => { const k = c.pick[b], p = document.querySelector(`#dt-pads [data-pad="${k}"]`); if (p == null || k == null) { window.__lost++; return; } if (g === 'stars' && !p.querySelector('.dt-star')) window.__lost++; if (g === 'drum' && !p.querySelector(`.dt-glow[data-beat="${b}"]`)) window.__lost++; if (g === 'color' && !document.querySelector(`#dt-swatch .dt-cring[data-beat="${b}"]`)) window.__lost++; ev(p, 'pointerdown', 0, 0); });
         if (g === 'swipe') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { const d = V[c.dir[b]]; ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); }); }
-        if (g === 'target') at(b + 20, () => { const t = document.querySelector(`#dt-cplay .dt-target[data-beat="${b}"]`); if (t) ev(t, 'pointerdown', 0, 0); else window.__lost++; });
+        if (g === 'target' || g === 'bubble') at(b + 20, () => { const t = document.querySelector(`#dt-cplay .dt-target[data-beat="${b}"]`); if (t && (g !== 'bubble' || t.classList.contains('dt-bubble'))) ev(t, 'pointerdown', 0, 0); else window.__lost++; });
       });
     });
-    for (const [who, games] of [['user-ui-games-a', 'target,hold'], ['user-ui-games-b', 'swipe,heart']]) {
+    for (const [who, games] of [['user-ui-games-a', 'target,feed'], ['user-ui-games-b', 'swipe,heart'], ['user-ui-games-d', 'drum,stars'], ['user-ui-games-e', 'bubble,color'], ['user-ui-games-f', 'pet,drum']]) {
+      const r = await riftNear(); // a fresh one each round: test rifts last a minute and 5 rounds run longer (DT-195)
       // the input logic of the 4 games, timed by setTimeout in the page: without the 3D arena (DT-183 tests that) — on the 2-core CI runner the arena's frames delayed
       // the test's own timers past the window (run 71: 25 %/42 %); a real finger carries its own time (event.timeStamp)
       const { pg, ctx, errors } = await page(sessionOf(who), base, { geo: { latitude: r.lat, longitude: r.lng, accuracy: 5 }, query: '&calmgames=' + games, noArena: true });
@@ -1990,15 +1995,16 @@ else {
       eq((await pg.evaluate(() => window.__dtCalm.games)).join(), games);
       await playAll(pg);
       const g0 = games.split(',')[0]; if (g0 === 'target') { await pg.waitForSelector('#dt-cplay .dt-target:not(.got):not(.gone)', { timeout: 5000 }); await pg.evaluate(() => { const t = document.querySelector('#dt-cplay .dt-target'), k = t.cloneNode(true); k.removeAttribute('data-beat'); k.classList.add('shot'); k.style.animation = 'none'; k.querySelector('.dt-ring').style.animation = 'none'; k.querySelector('.dt-ring').style.transform = 'scale(1.4)'; t.parentNode.appendChild(k); }); } else await sleep(1000); await sleep(250); const tip0 = await pg.textContent('#dt-calmtip'); await pg.screenshot({ path: `${OUT}/p18-game-${g0}.png` }); await pg.evaluate(() => document.querySelectorAll('.dt-target.shot').forEach((x) => x.remove()));
-      if (g0 !== 'heart') eq(tip0, { target: 'แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี', swipe: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี', hold: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' }[g0], 'tip for the game');
+      if (g0 !== 'heart') eq(tip0, { target: 'แตะเป้าที่โผล่ขึ้นมา ตอนวงแหวนหดลงพอดี', swipe: 'ปัดนิ้วบนหัวใจไปทางลูกศร ตอนวงแหวนหดลงพอดี', drum: 'ตีกลองข้างที่สว่าง ตอนวงแหวนหดลงพอดี', bubble: 'แตะฟองที่ลอยขึ้นมา ตอนวงแหวนหดลงพอดี', pet: 'ลูบนิ้วบนหัวใจ (ลากสั้น ๆ ทางไหนก็ได้) ตอนวงแหวนหดลงพอดี', hold: 'กดหัวใจค้างไว้ แล้วปล่อยนิ้วตอนวงแหวนหดลงพอดี' }[g0], 'tip for the game');
       await pg.waitForFunction(() => document.getElementById('dt-calm').getAttribute('data-game') !== window.__dtCalm.games[0], null, { timeout: 20000 });
       await sleep(900); await pg.screenshot({ path: `${OUT}/p18-game-${games.split(',')[1]}.png` });
       try { await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 15000 }); }
       catch (e) { throw new Error(who + ' result: ' + await pg.textContent('#dt-calmresult') + ' ' + JSON.stringify(await pg.evaluate(() => [window.__seen, window.__lost]))); }
       const seen = await pg.evaluate(() => window.__seen);
-      eq(seen.every((x) => { const [g, name, cue] = x.split(':'); return name === { heart: '💓 แตะหัวใจ', target: '🎯 แตะเป้า', hold: '✊ กดค้างแล้วปล่อย', swipe: '👆 ปัดตามลูกศร' }[g] && (g !== 'target' || cue.includes('T')) && (g !== 'swipe' || cue.includes('A')); }), true, 'the game name + its cue: ' + seen.join(' | '));
-      eq(await pg.evaluate(() => window.__lost), 0, 'every target showed up');
+      eq(seen.every((x) => { const [g, name, cue] = x.split(':'); return name === { heart: '💓 แตะหัวใจ', target: '🎯 แตะเป้า', swipe: '👆 ปัดตามลูกศร', feed: '🍖 ป้อนอาหาร', drum: '🥁 ตีกลอง', stars: '⭐ เก็บดาว', bubble: '🫧 ป๊อปฟองสบู่', color: '🎨 จับคู่สี', pet: '🤚 ลูบหัว' }[g] && (g !== 'target' || cue.includes('T')) && (g !== 'swipe' || cue.includes('A')); }), true, 'the game name + its cue: ' + seen.join(' | '));
+      eq(await pg.evaluate(() => window.__lost), 0, 'every target showed up · ' + who + ' ' + JSON.stringify(seen));
       const aw = seen.map((x) => x.split(':')[3]).filter(Boolean); if (aw.length) eq(new Set(aw).size === 1 && +aw[0] >= 80, true, 'DT-190: every arrow the same size (drawn, not emoji) ' + aw.join(',')); else if (games.includes('swipe')) throw new Error('DT-190: no arrow seen ' + JSON.stringify(seen));
+      if (/^(drum|stars|color)/.test(games)) eq(/^ผิด(ข้าง|ช่อง|สี)/.test(await pg.evaluate(() => window.__wrongPad || '')), true, 'DT-195 wrong pad = ผิด… (no tap sent)');
       if (games.startsWith('swipe')) eq(/^ผิดทาง/.test(await pg.evaluate(() => window.__wrong || '')), true, 'wrong way = ผิดทาง');
       eq(await pg.evaluate(() => document.querySelectorAll('#dt-cplay .dt-target').length), 0, 'targets cleared at the end');
       eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
@@ -2018,7 +2024,7 @@ else {
         + '.gxtrail{position:absolute;height:10px;border-radius:6px;background:linear-gradient(90deg,rgba(255,79,184,0),#ff4fb8);box-shadow:0 0 10px #ff4fb8;z-index:6;pointer-events:none}'; document.head.appendChild(st); });
     const LAB = { heart: ['รอให้วงแหวนหดลงมา…', 'รอ…', 'ใกล้แล้ว…', 'พอดี!', 'แตะ! = PERFECT'], target: ['เป้าโผล่ขึ้นมา', 'รอวงแหวนหดบนเป้า…', 'ใกล้แล้ว…', 'พอดี!', 'แตะเป้า! = PERFECT'],
       hold: ['กดหัวใจค้างไว้', 'ค้างไว้… รอวงแหวน', 'ค้างไว้…', 'พอดี!', 'ปล่อยนิ้ว! = PERFECT'], swipe: ['ดูลูกศร ➡', 'แตะค้างบนหัวใจ…', 'ใกล้แล้ว…', 'พอดี!', 'ปัดไปทางลูกศร! = PERFECT'] };
-    for (const g of ['heart', 'target', 'hold', 'swipe']) for (let i = 0; i < 5; i++) {
+    for (const g of ['heart', 'target', 'swipe']) for (let i = 0; i < 5; i++) { // DT-195: hold is gone (the guide page drops its example)
       const clip = await pg.evaluate(([g, i, lab]) => {
         const P = window.__dtCalmPose, cp = document.getElementById('dt-cplay'), h = document.getElementById('dt-heart'), fb = document.getElementById('dt-feedback');
         document.querySelectorAll('.gx').forEach((x) => x.remove()); h.classList.remove('holding', 'beat'); P.game(g); fb.textContent = ''; fb.className = 'dt-feedback';

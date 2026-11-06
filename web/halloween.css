@@ -437,6 +437,19 @@
 :where(html.hw) .dt-arrow { color: #fff; text-shadow: 0 0 14px var(--bossc, #c48cff), 0 3px 0 var(--ol); }
 :where(html.hw) .dt-arrow > i { filter: drop-shadow(0 0 10px var(--bossc, #c48cff)) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
 :where(html.hw) .dt-heart.holding { box-shadow: 0 0 0 6px var(--bossc, #c48cff), 0 0 34px var(--bossc, #c48cff); }
+:where(html.hw) .dt-food { filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+:where(html.hw) .dt-bubble { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95) 0 14%, rgba(255,215,180,.55) 15% 60%, rgba(255,183,120,.35) 61% 100%); border-color: #ffbb7f; box-shadow: 0 0 18px rgba(255,187,127,.7); }
+:where(html.hw) .dt-pad { border-radius: 26px; border: 4px solid var(--ol); background: linear-gradient(#743a96, #3d2558); color: #fff; box-shadow: 0 6px 0 var(--ol); }
+:where(html.hw) .dt-pad .dt-ring { border-radius: 22px; border-color: var(--bossc, #c48cff); }
+:where(html.hw) .g-drum .dt-pad { border-radius: 50%; background: radial-gradient(circle at 50% 42%, #fff3dc 0 52%, #d9a35b 53% 64%, #8a4f22 65% 100%); }
+:where(html.hw) .g-drum .dt-pad .dt-ring { border-radius: 50%; }
+:where(html.hw) .dt-pad .dt-glow { border-radius: inherit; box-shadow: 0 0 0 6px var(--bossc, #c48cff), 0 0 30px var(--bossc, #c48cff); }
+:where(html.hw) .g-stars .dt-pad { border-radius: 18px; background: linear-gradient(#331345, #682c8a); }
+:where(html.hw) .g-stars .dt-pad .dt-lane { border-radius: 3px; background: #ffe680; box-shadow: 0 0 12px #ffe680; }
+:where(html.hw) .g-stars .dt-pad .dt-ring { border-radius: 50%; }
+:where(html.hw) .g-color .dt-pad { background: var(--pc); border-radius: 50%; }
+:where(html.hw) .dt-swatch { border-radius: 50%; border: 4px dashed rgba(255,255,255,.35); background: rgba(255,255,255,.06); }
+:where(html.hw) .dt-swatch .dt-ring.dt-cring { border-width: 10px; border-color: var(--pc); box-shadow: 0 0 16px var(--pc); }
 :where(html.hw) .dt-diggrid .bone { background: radial-gradient(circle at 50% 45%, #d9b98a, #a97c50); }
 :where(html.hw) .dt-diggrid .dt-bonei .dt-art { filter: drop-shadow(0 2px 0 #6b4a2a); }
 :where(html.hw) .dt-diggrid .crack { background: radial-gradient(circle at 50% 45%, #d9a08a, #9a5a44); }

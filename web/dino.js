@@ -818,7 +818,7 @@
     drum: { name: '🥁 ตีกลอง', tip: 'ตีกลองข้างที่สว่าง ตอนวงแหวนหดลงพอดี' },
     stars: { name: '⭐ เก็บดาว', tip: 'แตะช่องที่ดาวตกลงมา ตอนดาวถึงเส้นพอดี' },
     bubble: { name: '🫧 ป๊อปฟองสบู่', tip: 'แตะฟองที่ลอยขึ้นมา ตอนวงแหวนหดลงพอดี' },
-    color: { name: '🎨 จับคู่สี', tip: 'แตะปุ่มสีเดียวกับวงกลาง ตอนวงแหวนหดลงพอดี' },
+    color: { name: '🎨 จับคู่สี', tip: 'แตะปุ่มสีเดียวกับวงแหวนสีที่หดลงมา ตอนหดถึงวงกลางพอดี' },
     pet: { name: '🤚 ลูบหัว', tip: 'ลูบนิ้วบนหัวใจ (ลากสั้น ๆ ทางไหนก็ได้) ตอนวงแหวนหดลงพอดี' }
   };
   // DT-195: เกมปุ่มเลือก (ตีกลอง 2 ปุ่ม · เก็บดาว 3 ช่อง · จับคู่สี 3 สี) — ปุ่มที่ถูกของแต่ละจังหวะมาจากรหัสรอบ (เหมือนทิศของเกมปัด)
@@ -866,7 +866,7 @@
     if (st.pick[b] === i) { tap(ev, btn); if (st.game === 'stars') FX.float(btn, '⭐', '#ffe680'); }
     else { st.combo = 0; var fb = $('dt-feedback'); fb.textContent = st.game === 'color' ? 'ผิดสี' : st.game === 'drum' ? 'ผิดข้าง' : 'ผิดช่อง'; fb.className = 'dt-feedback miss'; FX.sfx('miss'); FX.rumble('miss'); FX.shake(btn); calm3.miss(st.c.beats.length); bossHud(st); }
   }
-  function clearTargets() { Array.prototype.forEach.call(document.querySelectorAll('#dt-cplay .dt-target, #dt-heart .dt-arrow, #dt-cplay .dt-food, #dt-heart .dt-petcue, #dt-cplay .dt-star, #dt-cplay .dt-ring'), function (x) { x.remove(); }); Array.prototype.forEach.call(document.querySelectorAll('#dt-pads .lit'), function (x) { x.classList.remove('lit'); }); }
+  function clearTargets() { Array.prototype.forEach.call(document.querySelectorAll('#dt-cplay .dt-target, #dt-heart .dt-arrow, #dt-cplay .dt-food, #dt-heart .dt-petcue, #dt-cplay .dt-star, #dt-cplay .dt-ring'), function (x) { x.remove(); }); Array.prototype.forEach.call(document.querySelectorAll('#dt-pads .dt-glow'), function (x) { x.remove(); }); }
   var BOSS_PH = ['สบตา', 'คลื่นคำราม', 'พายุอารมณ์', 'หัวใจเต้นรัว', 'ฝ่ารอยแยกเวลา', 'ใจต่อใจ'];
   var BOSS_COL = ['#35f2ff', '#ffc94d', '#ff7a45', '#ff4fb8', '#b07cff', '#7cf2b0'];
   function bossHud(st) {
@@ -887,7 +887,7 @@
     var st = rf.calm = { r: r, c: c, tok: tok, t0: performance.now(), taps: [], timers: [], done: false, hit: {}, hits: 0, combo: 0, best: 0, ph: -1, phases: phases, dir: {}, tgt: {}, pick: {} };
     st.games = calmGames(c, phases); clearTargets(); setGame(st, st.games[0], st.games[0] !== 'heart'); // ด่านแรกเป็นหัวใจ = คงคำแนะนำ (ใกล้มาก/อาหาร) ไว้
     calm3.start(r);
-    if (TEST) window.__dtCalm = { beats: c.beats, t0: st.t0, tol: c.tol_ms, games: st.games, phases: phases, dir: st.dir }; // ทดสอบในเครื่องเท่านั้น (ข้อมูลเดียวกับที่ API ส่งมา)
+    if (TEST) window.__dtCalm = { beats: c.beats, t0: st.t0, tol: c.tol_ms, games: st.games, phases: phases, dir: st.dir, pick: st.pick }; // ทดสอบในเครื่องเท่านั้น (ข้อมูลเดียวกับที่ API ส่งมา)
     if (TEST) window.__dtCalmPose = { freeze: function () { st.timers.forEach(clearTimeout); clearInterval(st.clock); st.done = true; clearTargets(); }, game: function (g) { setGame(st, g); } }; // ภาพตัวอย่างในคู่มือ: หยุดเวลาแล้วจัดท่าทีละเฟรม
     // HUD บอส
     $('dt-boss').hidden = false; $('dt-bossname').textContent = '⚔️ ' + (sp.name_th || 'ไดโนเสาร์') + ' · ' + (RARITY[r.rarity] || '');
@@ -917,8 +917,9 @@
         if (PADN[g]) { // DT-195 ตีกลอง / เก็บดาว / จับคู่สี
           var pad = document.querySelector('#dt-pads [data-pad="' + st.pick[b] + '"]'); if (!pad) return;
           if (g === 'stars') { var star = el('span', 'dt-star', '⭐'); star.style.setProperty('--lead', lead + 'ms'); star.setAttribute('data-beat', String(b)); pad.appendChild(star); pad.appendChild(ring); st.timers.push(setTimeout(function () { star.remove(); ring.remove(); }, lead + c.tol_ms + 80)); return; }
-          if (g === 'color') { var swc = $('dt-swatch'); if (swc) { swc.style.setProperty('--pc', PADS.color[st.pick[b]]); swc.classList.add('on'); swc.appendChild(ring); } st.timers.push(setTimeout(function () { ring.remove(); if (swc) swc.classList.remove('on'); }, lead + c.tol_ms)); return; }
-          pad.classList.add('lit'); pad.appendChild(ring); st.timers.push(setTimeout(function () { pad.classList.remove('lit'); ring.remove(); }, lead + c.tol_ms)); return;
+          // จังหวะติดกันซ้อนกันได้ (ห่าง ≥ 0.35 วิ แต่วงแหวนเริ่มก่อน 0.7 วิ) → ทุกจังหวะมีของตัวเอง ไม่ใช้สีกลาง/คลาสร่วม
+          if (g === 'color') { var swc = $('dt-swatch'); ring.classList.add('dt-cring'); ring.style.setProperty('--pc', PADS.color[st.pick[b]]); ring.setAttribute('data-beat', String(b)); if (swc) swc.appendChild(ring); st.timers.push(setTimeout(function () { ring.remove(); }, lead + c.tol_ms)); return; }
+          var glow = el('i', 'dt-glow'); glow.setAttribute('data-beat', String(b)); pad.appendChild(glow); pad.appendChild(ring); st.timers.push(setTimeout(function () { glow.remove(); ring.remove(); }, lead + c.tol_ms)); return;
         }
         if (g === 'target' || g === 'bubble') { // เป้าโผล่ที่สุ่ม (จากรหัสรอบ + จังหวะ) วงแหวนหดลงบนเป้า · ฟองสบู่ = ลอยขึ้นมาถึงตอนจังหวะ
           var hh = hnum(c.attempt + '|' + b), tg = el('button', 'dt-target' + (g === 'bubble' ? ' dt-bubble' : '')); tg.type = 'button'; tg.setAttribute('data-beat', String(b)); tg.setAttribute('aria-label', g === 'bubble' ? 'ฟองที่ต้องแตะ' : 'เป้าที่ต้องแตะ');
