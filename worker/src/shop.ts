@@ -115,7 +115,7 @@ export async function checkout(env: Env, req: Request, player: string) {
       .bind(player, new Date(Date.now() - 3600_000).toISOString()).first<{ n: number }>();
     if ((pending?.n ?? 0) >= 6) throw new HttpError(429, 'too_many_pending');
     const s = await bisedd(env, 'checkout/sessions', {
-      line_items: [{ name: `${name} (ใช้ในเกมเท่านั้น · ไม่มีการสุ่ม)`, amount: pack.price_satang, quantity: 1 }],
+      line_items: [{ name, amount: pack.price_satang, quantity: 1 }], // DT-200: "อำพัน 60 ก้อน · DinoTrak" — no notes on the receipt (they are on the shop page)
       client_reference_id: player,
       metadata: { game: 'dinotrak', dino_pack: pack.id, player },
       success_url: home + '?paid={CHECKOUT_SESSION_ID}', cancel_url: home + '?paid=cancel', expires_in: 3600,
@@ -132,7 +132,6 @@ export async function checkout(env: Env, req: Request, player: string) {
     'line_items[0][price_data][currency]': 'thb',
     'line_items[0][price_data][unit_amount]': String(pack.price_satang),
     'line_items[0][price_data][product_data][name]': name,
-    'line_items[0][price_data][product_data][description]': 'ใช้ในเกม DinoTrak เท่านั้น · ไม่มีการสุ่ม · แลกคืนเป็นเงินไม่ได้',
     'metadata[game]': 'dinotrak', 'metadata[dino_pack]': pack.id, 'metadata[player]': player,
     'payment_intent_data[metadata][game]': 'dinotrak', 'payment_intent_data[metadata][dino_pack]': pack.id,
     'payment_intent_data[description]': `DinoTrak ${pack.gems} gems`,

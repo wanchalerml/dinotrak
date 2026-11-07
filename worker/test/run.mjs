@@ -817,7 +817,7 @@ await t('DT-193 📱 PromptPay QR via Bisedd Pay API (Kelvin 5 Nov "รับ qr
   const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
   eq(c.method, 'promptpay'); eq(/^https:\/\/app\.bisedd\.test\/pay\//.test(c.url), true, 'to Bisedd\'s page ' + c.url);
   const sx = biseddSessions.get(c.session); eq(sx.amount_total, 3500); eq(sx.metadata.game, 'dinotrak'); eq(sx.metadata.player, 'user-pp-1'); eq(sx.metadata.dino_pack, 'gems_60');
-  eq(sx.success_url, 'https://dinotrak.com/?paid={CHECKOUT_SESSION_ID}'); eq(sx.expires_in, 3600); eq(!!sx.idem, true, 'Idempotency-Key'); eq(/DinoTrak/.test(sx.name), true, 'receipt line names the game');
+  eq(sx.success_url, 'https://dinotrak.com/?paid={CHECKOUT_SESSION_ID}'); eq(sx.expires_in, 3600); eq(!!sx.idem, true, 'Idempotency-Key'); eq(sx.name, 'อำพัน 60 ก้อน · DinoTrak', 'DT-200: the receipt line is just the pack + the game (no notes in brackets)');
   eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).paid, false, 'not paid yet');
   eq((await bhook({ type: 'payment.succeeded', data: { object: bPay(c.session, 1) } }, 'whsec_wrong')).status, 400, 'bad signature');
   const w = await (await bhook({ type: 'payment.succeeded', data: { confirmed_by: 'checker', object: biseddSessions.get(c.session) } })).json(); eq(w.handled, 'paid');
@@ -840,6 +840,7 @@ await t('DT-193 📱 PromptPay QR via Bisedd Pay API (Kelvin 5 Nov "รับ qr
   eq((await (await get('/v1/shop', tok)).json()).gems, 330, '390 − 60');
   // card still Stripe
   const cc = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'card' })).json(); eq(cc.method, 'card'); eq(stripeSessions.has(cc.session), true);
+  eq(stripeSessions.get(cc.session).form['line_items[0][price_data][product_data][name]'], 'อำพัน 60 ก้อน · DinoTrak'); eq(stripeSessions.get(cc.session).form['line_items[0][price_data][product_data][description]'], undefined, 'DT-200: no notes on the card receipt either');
   // a minor's daily cap counts PromptPay orders too
   cfgSet('minor_daily_cap_satang', '5000');
   const teen = await adult('user-pp-teen', '10_19');
