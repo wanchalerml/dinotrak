@@ -163,9 +163,13 @@ async function applyPaid(env: Env, row: Purchase, s: Record<string, any>) {
 
 // DT-202 (Kelvin 7 Nov "ทำปุ่มประวัติการซื้อด้วย"): the tracker's own purchases, newest first (≤ 50) · a PromptPay one that is paid
 // gets its receipt number from Bisedd (payments/<py_…>.document) once, then it is kept · an open link past its hour shows expired
-export async function history(env: Env, player: string) {
-  const rows = (await env.DB.prepare("select p.id, p.pack_id, p.gems, p.amount_satang, p.status, p.provider, p.payment_intent, p.receipt_no, p.created_at, p.paid_at, p.refunded_at, k.name_th from purchases p left join shop_packs k on k.id = p.pack_id where p.player_id = ? order by p.created_at desc limit 50")
-    .bind(player).all<{ id: string; pack_id: string; gems: number; amount_satang: number; status: string; provider: string | null; payment_intent: string | null; receipt_no: string | null; created_at: string; paid_at: string | null; refunded_at: string | null; name_th: string | null }>()).results;
+// DT-203 (Kelvin 7 Nov "ขึ้นหน้าละ 10 รายการ มีเลขเลือกหน้าได้"): ?page=N, 10 a page, with the total and the number of pages
+export const HIST_PER = 10;
+export async function history(env: Env, player: string, pageNo = 1) {
+  const total = (await env.DB.prepare('select count(*) as n from purchases where player_id = ?').bind(player).first<{ n: number }>())?.n ?? 0;
+  const pages = Math.max(1, Math.ceil(total / HIST_PER)), page = Math.min(Math.max(1, Math.floor(pageNo) || 1), pages);
+  const rows = (await env.DB.prepare("select p.id, p.pack_id, p.gems, p.amount_satang, p.status, p.provider, p.payment_intent, p.receipt_no, p.created_at, p.paid_at, p.refunded_at, k.name_th from purchases p left join shop_packs k on k.id = p.pack_id where p.player_id = ? order by p.created_at desc, p.id limit ? offset ?")
+    .bind(player, HIST_PER, (page - 1) * HIST_PER).all<{ id: string; pack_id: string; gems: number; amount_satang: number; status: string; provider: string | null; payment_intent: string | null; receipt_no: string | null; created_at: string; paid_at: string | null; refunded_at: string | null; name_th: string | null }>()).results;
   let asked = 0;
   for (const r of rows) {
     if (r.provider !== 'bisedd' || r.status !== 'paid' || r.receipt_no || !r.payment_intent || !/^py_\w{4,200}$/.test(r.payment_intent) || !env.BISEDD_PAY_KEY || asked >= 5) continue;
@@ -176,6 +180,7 @@ export async function history(env: Env, player: string) {
   }
   const now = Date.now();
   return {
+    page, pages, total, per: HIST_PER,
     purchases: rows.map((r) => ({
       ref: r.id.slice(-8), pack: r.name_th ?? r.pack_id, gems: r.gems, amount_satang: r.amount_satang,
       method: r.provider === 'bisedd' ? 'promptpay' : 'card',

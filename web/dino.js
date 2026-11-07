@@ -1428,10 +1428,10 @@
   // DT-202 (Kelvin 7 พ.ย. "ทำปุ่มประวัติการซื้อด้วย"): รายการซื้ออำพันของตัวเอง ใหม่สุดก่อน · สถานะ · เลขใบกำกับ (พร้อมเพย์)
   var HIST_ST = { paid: ['จ่ายแล้ว', 'ok'], open: ['รอจ่าย', 'wait'], expired: ['หมดอายุ (ไม่ได้จ่าย)', 'off'], refunded: ['คืนเงินแล้ว', 'off'] };
   function bkkTime(iso) { var d = new Date(Date.parse(iso) + 7 * 3600000); function p2(n) { return (n < 10 ? '0' : '') + n; } return p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); }
-  function showHistory() {
+  function showHistory(pg) {
     var ol = $('dt-histlist'); ol.textContent = ''; ol.appendChild(el('li', 'dt-histwait', 'กำลังโหลด…'));
-    token().then(function (t) { return api('/v1/shop/history', t); }).then(function (j) {
-      ol.textContent = '';
+    token().then(function (t) { return api('/v1/shop/history?page=' + (pg || 1), t); }).then(function (j) {
+      ol.textContent = ''; histPager(j);
       if (!j.purchases.length) { ol.appendChild(el('li', 'dt-histwait', 'ยังไม่มีการซื้ออำพัน')); return; }
       j.purchases.forEach(function (p) {
         var st = HIST_ST[p.status] || [p.status, 'off'], li = el('li', 'st-' + st[1]);
@@ -1445,6 +1445,19 @@
         ol.appendChild(li);
       });
     }).catch(function (e) { ol.textContent = ''; ol.appendChild(el('li', 'dt-histwait', shopErr(e))); });
+  }
+  // DT-203 (Kelvin 7 พ.ย. "ขึ้นหน้าละ 10 รายการ มีเลขเลือกหน้าได้"): ‹ 1 2 3 … › ใต้รายการ · หน้าเยอะ = แสดงหน้าแรก หน้าสุดท้าย และรอบหน้าปัจจุบัน
+  function histPager(j) {
+    var nav = $('dt-histpager'); nav.textContent = ''; nav.hidden = !j.pages || j.pages < 2; if (nav.hidden) return;
+    function btn(label, n, cur, aria) { var b = nav.appendChild(el('button', cur ? 'on' : '', label)); b.type = 'button'; b.disabled = !!cur || n < 1 || n > j.pages; if (cur) b.setAttribute('aria-current', 'page'); b.setAttribute('aria-label', aria || ('หน้า ' + n)); b.addEventListener('click', function () { showHistory(n); try { $('dt-hist').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }); }
+    btn('‹', j.page - 1, false, 'หน้าก่อน');
+    var last = 0;
+    for (var n = 1; n <= j.pages; n++) {
+      if (n !== 1 && n !== j.pages && Math.abs(n - j.page) > 1) continue;
+      if (last && n - last > 1) nav.appendChild(el('span', '', '…'));
+      btn(String(n), n, n === j.page); last = n;
+    }
+    btn('›', j.page + 1, false, 'หน้าถัดไป');
   }
   $('dt-histbtn').addEventListener('click', function () {
     var box = $('dt-hist'), open = box.hidden; box.hidden = !open; this.setAttribute('aria-expanded', String(open));

@@ -827,3 +827,8 @@ body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glo
 .dt-histst { font-weight: 700; }
 .dt-histlist li.st-ok .dt-histst { color: #7dffb0; } .dt-histlist li.st-wait .dt-histst { color: #ffd66b; } .dt-histlist li.st-off { opacity: .65; }
 .dt-histrc { margin-top: 4px; font-size: 13px; color: #fff; font-family: ui-monospace, monospace; }
+.dt-histpager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.dt-histpager button { min-width: 38px; height: 38px; padding: 0 8px; border-radius: 10px; border: 2px solid #3b4594; background: #222b62; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.dt-histpager button.on { background: linear-gradient(var(--amb1), var(--amb2)); border-color: #6b3d06; color: #4a2c06; }
+.dt-histpager button:disabled:not(.on) { opacity: .35; cursor: default; }
+.dt-histpager span { color: #b9c2f0; padding: 0 2px; }

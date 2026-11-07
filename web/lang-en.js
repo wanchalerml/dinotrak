@@ -4,6 +4,10 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "หน้าประวัติการซื้อ": "Purchase history pages",
+ "หน้า": "Page",
+ "หน้าก่อน": "Previous page",
+ "หน้าถัดไป": "Next page",
  "🧾 ประวัติการซื้อ": "🧾 Purchase history",
  "เลขใบกำกับภาษีอย่างย่อ (พร้อมเพย์) ออกโดย Bisedd ในนามบริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด · จ่ายด้วยบัตร = ใบเสร็จทางอีเมลจาก Stripe": "Abbreviated tax invoice numbers (PromptPay) are issued by Bisedd for HASHBX GLOBAL COMPANY LIMITED · paid by card = the receipt comes by email from Stripe",
  "จ่ายแล้ว": "Paid",

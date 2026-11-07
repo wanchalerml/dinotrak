@@ -894,6 +894,12 @@ await t('DT-202 purchase history (Kelvin 7 Nov "ทำปุ่มประว�
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', `update purchases set created_at = '${old}' where id = '${b.session}'`], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
   eq((await (await get('/v1/shop/history', tok)).json()).purchases.find((x) => x.amount_satang === 17900).status, 'expired');
   eq((await (await get('/v1/shop/history', await adult('user-hist-2'))).json()).purchases.length, 0, 'someone else sees none of it');
+  // DT-203: 10 a page — 12 purchases = 2 pages, page 2 has 2, a page past the end = the last one
+  for (const pk of ['gems_700', 'gems_700', 'gems_700', 'gems_700', 'gems_700', 'gems_700', 'gems_700', 'gems_700', 'gems_700']) { const x = await (await rawPost('/v1/shop/checkout', tok, { pack: pk, method: 'card' })).json(); eq(!!x.session, true); }
+  const p1 = await (await get('/v1/shop/history', tok)).json(); eq(p1.total, 12); eq(p1.pages, 2); eq(p1.page, 1); eq(p1.purchases.length, 10);
+  const p2 = await (await get('/v1/shop/history?page=2', tok)).json(); eq(p2.page, 2); eq(p2.purchases.length, 2);
+  eq(p2.purchases.some((x) => p1.purchases.some((y) => y.ref === x.ref)), false, 'no row on both pages');
+  eq((await (await get('/v1/shop/history?page=9', tok)).json()).page, 2, 'past the end = last page');
 });
 await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
   const tok = await adult('user-shop-8');
@@ -2360,6 +2366,7 @@ else {
     const ht = await pg.textContent('#dt-histlist');
     eq(/จ่ายแล้ว/.test(ht) && /พร้อมเพย์/.test(ht) && /บัตร/.test(ht) && /฿35/.test(ht), true, 'history: ' + ht);
     await pg.locator('#dt-hist').screenshot({ path: `${OUT}/p202-history.png` });
+    eq(await pg.isVisible('#dt-histpager'), false, 'DT-203: 2 purchases = no page numbers');
     const man = await pg.evaluate(() => fetch(document.querySelector('link[rel="manifest"]').href).then((r) => r.json()));
     eq(man.scope, '/'); eq(man.icons.length, 4);
     for (const ic of man.icons) eq((await fetch(PAGE + ic.src)).status, 200, ic.src);
