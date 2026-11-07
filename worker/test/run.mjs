@@ -1630,6 +1630,7 @@ else {
     await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 404, body: '' }));
     await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js', (r) => r.fulfill({ body: SBJS, contentType: 'text/javascript' }));
     await ctx.route('https://accounts.google.com/**', (r) => r.abort());
+    await ctx.route('https://aaiixz.com/**', (r) => r.fulfill({ body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'), contentType: 'image/png' })); // DT-201 icons of the other studio games
     if (!opts.clip) await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
     if (!opts.clip) await ctx.route('https://fonts.gstatic.com/**', (r) => r.abort());
     await ctx.route('**/lqqkbvnceaicqsrmmrku.supabase.co/**', (r) => r.fulfill({ status: 404, body: '{}' }));
@@ -2350,6 +2351,23 @@ else {
       await pg.waitForSelector('#dt-packs button[data-pack="gems_60"]:not([disabled])', { timeout: 10000 });
       eq(/กดซื้อใหม่ได้/.test(await pg.textContent('#dt-paystatus')), true, back + ': says tap again (under the packs)'); eq(await pg.textContent('#dt-packs button[data-pack="gems_60"]'), '฿35');
     }
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  await t('DT-201 UI other AaiixZ games (Kelvin 7 Nov "หน้านี้และหน้าอื่นๆแนะนำเกมส์อื่นๆใน aaiixz ด้วย"): a card at the foot of the friends / shop window rotates through Match Pop, Block Bloom, Thai Street Food → aaiixz.com in a new tab (?from=promo-dino) · English mode translated', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ui-axp'), base);
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT });
+    eq(await pg.locator('[data-aaiixz]').count(), 6, 'friends, shop, zoo, bag, missions, club');
+    for (const [btn, dlg] of [['#dt-shopbtn', '#dt-shop'], ['#dt-socialbtn', '#dt-social']]) {
+      if (await pg.evaluate(() => [...document.querySelectorAll('dialog[open]')].length)) await pg.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+      await pg.click(btn); await pg.waitForSelector(dlg + ' .dt-axp-card', { state: 'visible', timeout: 10000 });
+      const c = pg.locator(dlg + ' .dt-axp-card');
+      eq(/^https:\/\/aaiixz\.com\/(khanom|bloom|TSF)\/\?from=promo-dino$/.test(await c.getAttribute('href')), true, dlg + ' link ' + await c.getAttribute('href'));
+      eq(await c.getAttribute('target'), '_blank'); eq(/^AaiixZ : /.test(await pg.textContent(dlg + ' .dt-axp-card b')), true);
+      eq(await pg.locator(dlg + ' .dt-axp-dots u').count(), 3, 'three other games');
+    }
+    const first = await pg.getAttribute('#dt-social .dt-axp-card', 'data-game');
+    await pg.waitForFunction((g) => document.querySelector('#dt-social .dt-axp-card').getAttribute('data-game') !== g, first, { timeout: 8000 });
+    await pg.screenshot({ path: `${OUT}/p201-aaiixz.png` });
     eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
   });
   await t('DT-50 UI inside the RRevX Play app (?app=…): no paid packs (Play policy) · items for gems still there', async () => {

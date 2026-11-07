@@ -4,6 +4,12 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "จับคู่ ผลไม้ สัตว์ หรือขนม 150 ด่าน": "Match-3 with fruits, animals or desserts · 150 levels",
+ "ต่อบล็อกให้เต็มแถว ปลูกดอกไม้ไทย": "Fill the rows with blocks, grow Thai flowers",
+ "เปิดร้านในตลาดนัดไทย ทำของขาย": "Run a stall at a Thai night market",
+ "🎮 เกมอื่นจาก AaiixZ": "🎮 More games from AaiixZ",
+ "ดูทั้งหมด ›": "See all ›",
+ "เล่น ›": "Play ›",
  "ระบบชำระเงินพร้อมเพย์ขัดข้อง ลองใหม่อีกครั้ง": "The PromptPay payment system has a problem. Please try again",
  "มีรายการพร้อมเพย์ที่ยังไม่ได้จ่ายค้างอยู่หลายรายการ รอสักครู่แล้วลองใหม่ (รายการที่ไม่จ่ายจะหมดอายุเองใน 1 ชั่วโมง)": "You have several unpaid PromptPay orders. Wait a little and try again (unpaid orders expire by themselves within 1 hour)",
  "ตอนนี้จ่ายด้วยพร้อมเพย์ไม่ได้ ลองจ่ายด้วยบัตร": "PromptPay is not available right now. Try paying by card",
