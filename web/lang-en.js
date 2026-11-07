@@ -4,6 +4,11 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "ระบบชำระเงินพร้อมเพย์ขัดข้อง ลองใหม่อีกครั้ง": "The PromptPay payment system has a problem. Please try again",
+ "มีรายการพร้อมเพย์ที่ยังไม่ได้จ่ายค้างอยู่หลายรายการ รอสักครู่แล้วลองใหม่ (รายการที่ไม่จ่ายจะหมดอายุเองใน 1 ชั่วโมง)": "You have several unpaid PromptPay orders. Wait a little and try again (unpaid orders expire by themselves within 1 hour)",
+ "ตอนนี้จ่ายด้วยพร้อมเพย์ไม่ได้ ลองจ่ายด้วยบัตร": "PromptPay is not available right now. Try paying by card",
+ "ตอนนี้จ่ายด้วยบัตรไม่ได้ ลองจ่ายด้วยพร้อมเพย์": "Card payment is not available right now. Try PromptPay",
+ "เปิดหน้าจ่ายเงินไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง": "Couldn't open the payment page. Check your internet and try again",
  "⏳ กำลังเปิด…": "⏳ Opening…",
  "กำลังเปิดหน้าจ่ายด้วยบัตร (Stripe) รอสักครู่ ประมาณ 5–10 วินาที": "Opening the card payment page (Stripe), please wait about 5–10 seconds",
  "กำลังเปิดหน้าจ่ายพร้อมเพย์ของ Bisedd รอสักครู่ ประมาณ 5–10 วินาที": "Opening Bisedd's PromptPay page, please wait about 5–10 seconds",

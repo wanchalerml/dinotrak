@@ -831,7 +831,7 @@ await t('DT-193 📱 PromptPay QR via Bisedd Pay API (Kelvin 5 Nov "รับ qr
   eq((await (await rawPost('/v1/shop/verify', tok, { session: c2.session })).json()).balance, 390, 'verify asks Bisedd and credits');
   const c3 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
   eq((await (await bhook({ type: 'payment.succeeded', data: { object: { ...bPay(c3.session, 3), amount_total: 100 } } })).json()).handled, 'not_paid', 'amount mismatch');
-  const c4 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json(); const s4 = biseddSessions.get(c4.session); s4.status = 'expired';
+  const c4 = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700', method: 'promptpay' })).json(); const s4 = biseddSessions.get(c4.session); s4.status = 'expired';
   eq((await (await bhook({ type: 'payment.expired', data: { reason: 'expired', object: s4 } })).json()).handled, 'expired');
   eq((await (await rawPost('/v1/shop/verify', tok, { session: c4.session })).json()).status, 'expired');
   // the company transfers back + records the refund in Bisedd → credit_note.issued → the 60 gems go back
@@ -844,8 +844,26 @@ await t('DT-193 📱 PromptPay QR via Bisedd Pay API (Kelvin 5 Nov "รับ qr
   cfgSet('minor_daily_cap_satang', '5000');
   const teen = await adult('user-pp-teen', '10_19');
   eq((await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true, method: 'promptpay' })).status, 200);
-  eq((await (await rawPost('/v1/shop/checkout', teen, { pack: 'gems_60', guardian_ok: true, method: 'promptpay' })).json()).error, 'daily_cap');
+  eq((await (await rawPost('/v1/shop/checkout', teen, { pack: 'gems_330', guardian_ok: true, method: 'promptpay' })).json()).error, 'daily_cap');
   cfgSet('minor_daily_cap_satang', '300000');
+});
+await t('DT-199 PromptPay: buying the same pack again while its link is still open gives the same link (no new Bisedd order, never "too many") · paid at Bisedd but no webhook yet = credited now + a new link · expired = a new link · another pack = a new link', async () => {
+  const tok = await adult('user-pp-again');
+  const a = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+  const n0 = biseddSessions.size;
+  for (let i = 0; i < 8; i++) {
+    const r = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+    eq(r.session, a.session, 'tap ' + (i + 2) + ' = the same link'); eq(r.url, a.url); eq(r.reused, true);
+  }
+  eq(biseddSessions.size, n0, 'no new orders at Bisedd');
+  const b = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_330', method: 'promptpay' })).json(); eq(b.session === a.session, false, 'another pack = its own link');
+  bPay(a.session, 41); // paid at Bisedd, the webhook has not come
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+  eq(c.session === a.session, false, 'a paid link is not given again'); eq(c.reused, undefined);
+  eq((await (await get('/v1/shop', tok)).json()).gems, 60, 'and the paid one was credited on the way');
+  biseddSessions.get(c.session).status = 'expired';
+  const d = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json(); eq(d.session === c.session, false, 'expired = a new link');
+  eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).status, 'expired', 'and the expired one is marked');
 });
 await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
   const tok = await adult('user-shop-8');

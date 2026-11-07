@@ -88,6 +88,19 @@ export async function checkout(env: Env, req: Request, player: string) {
   if (p.age_band === 'u10') throw new HttpError(403, 'age_not_allowed');
   const minor = p.age_band !== '20p';
   if (minor && b.guardian_ok !== true) throw new HttpError(400, 'guardian_required');
+  // DT-199 (Kelvin 7 Nov, the shop said "couldn't connect" after 6 unpaid links in an hour): a tap again on the same pack
+  // (back from the page, a double tap, a second device) opens the PromptPay link that is still open instead of a new one.
+  // A link Bisedd already calls paid (webhook not here yet) is credited now and a new one is made.
+  if (method === 'promptpay') {
+    const open = (await env.DB.prepare("select * from purchases where player_id = ? and provider = 'bisedd' and status = 'open' and pack_id = ? and created_at >= ? order by created_at desc limit 3")
+      .bind(player, pack.id, new Date(Date.now() - 40 * 60_000).toISOString()).all<Purchase>()).results;
+    for (const row of open) {
+      const s = await bisedd(env, 'checkout/sessions/' + encodeURIComponent(row.id)).catch(() => null);
+      if (!s || (await applyPaid(env, row, s))) continue;
+      if (s.status === 'expired') { await env.DB.prepare("update purchases set status = 'expired' where id = ? and status = 'open'").bind(row.id).run(); continue; }
+      if (s.status === 'open' && s.payment_status !== 'paid' && typeof s.url === 'string') return { url: s.url, session: row.id, method, test: s.livemode === false, reused: true };
+    }
+  }
   if (minor) {
     const now = Date.now(), cap = +((await cfg(env, 'minor_daily_cap_satang')) ?? 300000);
     const start = new Date(Date.parse(bkkDay(now) + 'T00:00:00+07:00')).toISOString();
