@@ -13,6 +13,10 @@ on:
         description: 'Deploy after the tests'
         type: boolean
         default: false
+      only:
+        description: 'Quick deploy (Kelvin 7 Nov "นานไป"): run only the tests whose name matches this regex, e.g. DT-193|DT-199 (empty = all, ~30 min)'
+        type: string
+        default: ''
 
 # deploy runs (Run workflow + deploy) have their own queue: a newer push no longer cancels a waiting deploy (24 ต.ค. it did, twice)
 # test-only runs: a newer push cancels the older one (saves Actions minutes — 24 ต.ค. the account ran out); deploys are never cancelled
@@ -36,7 +40,7 @@ jobs:
       - run: npx tsc --noEmit
       - name: Local end-to-end test (Worker + fake Supabase login + the page in Chrome)
         run: npm test
-        env: { CHROMIUM_PATH: /usr/bin/google-chrome }
+        env: { CHROMIUM_PATH: /usr/bin/google-chrome, ONLY: "${{ inputs.only }}" }
 
       - name: Deploy?
         id: go
