@@ -98,7 +98,8 @@ export async function checkout(env: Env, req: Request, player: string) {
       const s = await bisedd(env, 'checkout/sessions/' + encodeURIComponent(row.id)).catch(() => null);
       if (!s || (await applyPaid(env, row, s))) continue;
       if (s.status === 'expired') { await env.DB.prepare("update purchases set status = 'expired' where id = ? and status = 'open'").bind(row.id).run(); continue; }
-      if (s.status === 'open' && s.payment_status !== 'paid' && typeof s.url === 'string') return { url: s.url, session: row.id, method, test: s.livemode === false, reused: true };
+      const line = s.line_items?.data?.[0]?.description; // DT-200: a link made before the receipt name changed is not given again
+      if (s.status === 'open' && s.payment_status !== 'paid' && typeof s.url === 'string' && (line === undefined || line === `${pack.name_th} · DinoTrak`)) return { url: s.url, session: row.id, method, test: s.livemode === false, reused: true };
     }
   }
   if (minor) {

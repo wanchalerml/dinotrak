@@ -865,6 +865,9 @@ await t('DT-199 PromptPay: buying the same pack again while its link is still op
   biseddSessions.get(c.session).status = 'expired';
   const d = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json(); eq(d.session === c.session, false, 'expired = a new link');
   eq((await (await rawPost('/v1/shop/verify', tok, { session: c.session })).json()).status, 'expired', 'and the expired one is marked');
+  const e = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700', method: 'promptpay' })).json();
+  biseddSessions.get(e.session).line_items = { object: 'list', data: [{ description: 'อำพัน 700 ก้อน · DinoTrak (ใช้ในเกมเท่านั้น · ไม่มีการสุ่ม)', quantity: 1 }] };
+  eq((await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700', method: 'promptpay' })).json()).session === e.session, false, 'DT-200: a link with the old receipt name is not given again');
 });
 await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
   const tok = await adult('user-shop-8');
