@@ -814,3 +814,16 @@ body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glo
 .dt-paywith { margin: 4px 0 8px; }
 .dt-paywith button { flex: 1; min-height: 40px; font-weight: 700; }
 .dt-paywith[hidden], .dt-paywith button[hidden] { display: none; }
+
+/* DT-202 ประวัติการซื้อในร้าน */
+.dt-histbtn { display: inline-block; margin: 10px 0 2px; font-weight: 700; }
+.dt-hist { margin-top: 6px; }
+.dt-histlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dt-histlist li { border: 2px solid #3b4594; border-radius: 14px; padding: 8px 12px; background: rgba(255,255,255,.04); }
+.dt-histlist li.dt-histwait { border-style: dashed; color: #b9c2f0; text-align: center; }
+.dt-histtop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.dt-histamt { font-weight: 700; color: #ffd66b; white-space: nowrap; }
+.dt-histsub { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: #b9c2f0; margin-top: 2px; }
+.dt-histst { font-weight: 700; }
+.dt-histlist li.st-ok .dt-histst { color: #7dffb0; } .dt-histlist li.st-wait .dt-histst { color: #ffd66b; } .dt-histlist li.st-off { opacity: .65; }
+.dt-histrc { margin-top: 4px; font-size: 13px; color: #fff; font-family: ui-monospace, monospace; }

@@ -1423,8 +1423,33 @@
   }
   function openShop() {
     var d = $('dt-shop'); if (!d.open) d.showModal();
-    if (!sh.busy) payNote(''); warmPay(); $('dt-shopguardok').checked = false; renderShop(); refreshShop();
+    if (!sh.busy) payNote(''); warmPay(); $('dt-hist').hidden = true; $('dt-histbtn').setAttribute('aria-expanded', 'false'); $('dt-shopguardok').checked = false; renderShop(); refreshShop();
   }
+  // DT-202 (Kelvin 7 พ.ย. "ทำปุ่มประวัติการซื้อด้วย"): รายการซื้ออำพันของตัวเอง ใหม่สุดก่อน · สถานะ · เลขใบกำกับ (พร้อมเพย์)
+  var HIST_ST = { paid: ['จ่ายแล้ว', 'ok'], open: ['รอจ่าย', 'wait'], expired: ['หมดอายุ (ไม่ได้จ่าย)', 'off'], refunded: ['คืนเงินแล้ว', 'off'] };
+  function bkkTime(iso) { var d = new Date(Date.parse(iso) + 7 * 3600000); function p2(n) { return (n < 10 ? '0' : '') + n; } return p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); }
+  function showHistory() {
+    var ol = $('dt-histlist'); ol.textContent = ''; ol.appendChild(el('li', 'dt-histwait', 'กำลังโหลด…'));
+    token().then(function (t) { return api('/v1/shop/history', t); }).then(function (j) {
+      ol.textContent = '';
+      if (!j.purchases.length) { ol.appendChild(el('li', 'dt-histwait', 'ยังไม่มีการซื้ออำพัน')); return; }
+      j.purchases.forEach(function (p) {
+        var st = HIST_ST[p.status] || [p.status, 'off'], li = el('li', 'st-' + st[1]);
+        var top = li.appendChild(el('div', 'dt-histtop'));
+        top.appendChild(el('b', '', '🔶 ' + p.pack)); top.appendChild(el('span', 'dt-histamt', baht(p.amount_satang)));
+        var sub = li.appendChild(el('div', 'dt-histsub'));
+        sub.appendChild(el('span', '', bkkTime(p.paid_at || p.created_at)));
+        sub.appendChild(el('span', '', p.method === 'promptpay' ? '📱 พร้อมเพย์' : '💳 บัตร'));
+        sub.appendChild(el('span', 'dt-histst', st[0]));
+        if (p.status === 'paid' && p.method === 'promptpay') li.appendChild(el('div', 'dt-histrc', p.receipt ? '🧾 ' + p.receipt : '🧾 ใบกำกับกำลังออก'));
+        ol.appendChild(li);
+      });
+    }).catch(function (e) { ol.textContent = ''; ol.appendChild(el('li', 'dt-histwait', shopErr(e))); });
+  }
+  $('dt-histbtn').addEventListener('click', function () {
+    var box = $('dt-hist'), open = box.hidden; box.hidden = !open; this.setAttribute('aria-expanded', String(open));
+    if (open) { showHistory(); setTimeout(function () { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 50); }
+  });
   $('dt-shopbtn').addEventListener('click', openShop);
   $('dt-paywith').addEventListener('click', function (e) { var b = e.target.closest('[data-pay]'); if (!b || sh.busy) return; sh.method = b.getAttribute('data-pay'); renderShop(); });
   $('dt-shopclose').addEventListener('click', function () { $('dt-shop').close(); });

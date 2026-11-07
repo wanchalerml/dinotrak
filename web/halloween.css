@@ -473,6 +473,13 @@
 :where(html.hw) .dt-calm.arena .dt-cplay { background: transparent; }
 :where(html.hw) .dt-calm.arena .dt-heart { box-shadow: 0 0 0 4px rgba(255, 255, 255, .25), 0 0 34px var(--bossc, #ffa04a), 0 10px 0 rgba(0, 0, 0, .35); }
 :where(html.hw) .dt-calm.arena .dt-calmresult:not(:empty) { background: rgba(24,8,34, .7); border-radius: 14px; }
+:where(html.hw) .dt-histlist li { border: 2px solid #733b94; border-radius: 14px; background: rgba(255,255,255,.04); }
+:where(html.hw) .dt-histlist li.dt-histwait { border-style: dashed; color: #f0b9f0; }
+:where(html.hw) .dt-histamt { color: #ffd66b; }
+:where(html.hw) .dt-histsub { color: #f0b9f0; }
+:where(html.hw) .dt-histlist li.st-ok .dt-histst { color: #7dffb0; }
+:where(html.hw) .dt-histlist li.st-wait .dt-histst { color: #ffd66b; }
+:where(html.hw) .dt-histrc { color: #fff; }
 /* @generated:end */
 /* ── ฮาโลวีนน่ารัก: ของตกแต่ง (เขียนเอง — make-halloween.py ไม่แตะส่วนนี้) · แสดงเฉพาะ html.hw · ภาพ web/img/hw-*.svg ── */
 .dt-hwbadge, .dt-hwsky { display: none; }

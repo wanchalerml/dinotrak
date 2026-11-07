@@ -2,6 +2,12 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
+## 2h) 🧾 ประวัติการซื้อในร้าน (Kelvin 7 พ.ย. "ทำปุ่มประวัติการซื้อด้วย") — DT-202 · Worker p30 + migration 0034
+- ร้าน → "🧾 ประวัติการซื้อ" (ใต้แพ็กเติมอำพัน) · `GET /v1/shop/history` · เลขใบจาก Bisedd เก็บใน `purchases.receipt_no`
+- ตอนนี้ RREVX ใน Bisedd ตั้ง "ออกเลขภายหลัง" (TAXDOC-2) → รายการจ่ายแล้วจะขึ้น "ใบกำกับกำลังออก" จนกว่าจะกดออกเลขในเมนู เอกสารรอออกเลข ของ Bisedd แล้วเปิดประวัติใหม่ เลขจะขึ้นเอง
+- เทสต์ DT-202 (เซิร์ฟเวอร์) + DT-50/54/193 UI (ปุ่ม) · ยังไม่ได้ดูบนมือถือจริง
+- **ยังไม่ขึ้นจริง:** commit อยู่ในเครื่องแชท รอ Kelvin อนุญาต push + deploy Worker (ระบบกันการ deploy production อัตโนมัติ)
+
 ## 2g) 🎮 แนะนำเกมอื่นของ AaiixZ ในหน้าต่างของเกม (Kelvin 7 พ.ย. "หน้านี้และหน้าอื่นๆแนะนำเกมส์อื่นๆใน aaiixz ด้วย") — DT-201 · หน้าเว็บอย่างเดียว
 - `web/aaiixz.js` + `<div class="dt-axp" data-aaiixz data-noapp>` ท้าย 6 หน้าต่าง (เพื่อน ร้าน สวนไดโน กระเป๋า ภารกิจ ชมรม) · การ์ดสลับ 3 เกม → aaiixz.com แท็บใหม่ `?from=promo-dino`
 - **เพิ่ม/เปลี่ยนเกมของค่าย = แก้ `GAMES` ใน `web/aaiixz.js` (repo นี้) และ `aaiixz-site/promo.js` (repo rrevx)** · ไอคอนใช้ของ aaiixz.com/img

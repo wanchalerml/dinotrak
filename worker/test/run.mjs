@@ -42,6 +42,7 @@ const stripeSessions = new Map(); let stripeN = 0;
 const WHSEC = 'whsec_test_dino';
 // DT-193: fake Bisedd Pay API (JSON) · POST /bisedd/v1/checkout/sessions · GET …/cs_<32hex>
 const biseddSessions = new Map(); let biseddN = 0; const BWHSEC = 'whsec_test_bisedd';
+const biseddDocs = new Map(); let biseddPayGets = 0; // DT-202
 const mails = []; // DT-166 emails the fake Resend got
 const lineStoreUp = new Set(); // #dino-line-store: sticker sets whose fake LINE STORE page is up
 const codeFor = (to) => { const m = [...mails].reverse().find((x) => x.to[0] === to); return m && /(\d{6})/.exec(m.subject)[1]; };
@@ -73,6 +74,8 @@ const mock = createServer((req, res) => {
     }
     const m = /^\/bisedd\/v1\/checkout\/sessions\/(cs_[0-9a-f]{32})$/.exec(req.url);
     if (req.method === 'GET' && m) return biseddSessions.has(m[1]) ? send(200, biseddSessions.get(m[1])) : send(404, { error: { message: 'no such session' } });
+    const mp = /^\/bisedd\/v1\/payments\/(py_\w+)$/.exec(req.url); // DT-202: the receipt number of a paid session
+    if (req.method === 'GET' && mp) { biseddPayGets++; return send(200, { id: mp[1], object: 'payment', status: 'succeeded', document: biseddDocs.has(mp[1]) ? { doc_type: 'abbreviated_tax_invoice', doc_number: biseddDocs.get(mp[1]), issue_date: '2026-11-07' } : null }); }
     return send(404, {});
   }
   if (req.url.startsWith('/stripe/')) {
@@ -868,6 +871,29 @@ await t('DT-199 PromptPay: buying the same pack again while its link is still op
   const e = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700', method: 'promptpay' })).json();
   biseddSessions.get(e.session).line_items = { object: 'list', data: [{ description: 'อำพัน 700 ก้อน · DinoTrak (ใช้ในเกมเท่านั้น · ไม่มีการสุ่ม)', quantity: 1 }] };
   eq((await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_700', method: 'promptpay' })).json()).session === e.session, false, 'DT-200: a link with the old receipt name is not given again');
+});
+await t('DT-202 purchase history (Kelvin 7 Nov "ทำปุ่มประวัติการซื้อด้วย"): own purchases only, newest first · pack, amount, method, status (an open link past its hour = expired) · a paid PromptPay one gets its Bisedd receipt number once, then it is kept · login needed', async () => {
+  const tok = await adult('user-hist-1');
+  eq((await get('/v1/shop/history', null)).status, 401);
+  eq((await (await get('/v1/shop/history', tok)).json()).purchases.length, 0, 'nothing yet');
+  const a = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'promptpay' })).json();
+  const b = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_330', method: 'promptpay' })).json();
+  const c = await (await rawPost('/v1/shop/checkout', tok, { pack: 'gems_60', method: 'card' })).json();
+  const pa = bPay(a.session, 77); await bhook({ type: 'payment.succeeded', data: { object: pa } });
+  let h = (await (await get('/v1/shop/history', tok)).json()).purchases;
+  eq(h.length, 3); eq(h.map((x) => x.method).join(), 'card,promptpay,promptpay', 'newest first');
+  const ha = h.find((x) => x.amount_satang === 3500 && x.method === 'promptpay');
+  eq(ha.status, 'paid'); eq(ha.pack, 'อำพัน 60 ก้อน'); eq(ha.gems, 60); eq(ha.receipt, null, 'Bisedd has no number yet (held)'); eq(!!ha.paid_at, true);
+  eq(h.find((x) => x.amount_satang === 17900).status, 'open'); eq(h.find((x) => x.method === 'card').receipt, null);
+  eq(JSON.stringify(h).includes('user-hist-1'), false, 'no ids of the tracker'); eq(JSON.stringify(h).includes(a.session), false, 'no full session ids');
+  biseddDocs.set(pa.payment, 'ABB2611-00999');
+  h = (await (await get('/v1/shop/history', tok)).json()).purchases; eq(h.find((x) => x.status === 'paid').receipt, 'ABB2611-00999', 'number asked from Bisedd');
+  const n = biseddPayGets; await get('/v1/shop/history', tok); eq(biseddPayGets, n, 'kept: not asked again');
+  // an open link more than an hour old shows expired
+  const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'rrevx-dino', '--local', '--command', `update purchases set created_at = '${old}' where id = '${b.session}'`], { cwd: root, stdio: 'ignore', env: { ...process.env, CI: '1' } });
+  eq((await (await get('/v1/shop/history', tok)).json()).purchases.find((x) => x.amount_satang === 17900).status, 'expired');
+  eq((await (await get('/v1/shop/history', await adult('user-hist-2'))).json()).purchases.length, 0, 'someone else sees none of it');
 });
 await t('DT-50 missions bonus shows its gems (bonus_gems = 10)', async () => {
   const tok = await adult('user-shop-8');
@@ -2329,6 +2355,11 @@ else {
     await pg.click('#dt-shopitems button[data-item="food_pack"]');
     await pg.waitForFunction(() => document.getElementById('dt-gems').textContent === '80', null, { timeout: 10000 });
     await pg.screenshot({ path: `${OUT}/p5-shop-bought.png` });
+    // DT-202: 🧾 purchase history in the shop — both buys, paid, PromptPay + card
+    await pg.click('#dt-histbtn'); await pg.waitForFunction(() => document.querySelectorAll('#dt-histlist li:not(.dt-histwait)').length >= 2, null, { timeout: 15000 });
+    const ht = await pg.textContent('#dt-histlist');
+    eq(/จ่ายแล้ว/.test(ht) && /พร้อมเพย์/.test(ht) && /บัตร/.test(ht) && /฿35/.test(ht), true, 'history: ' + ht);
+    await pg.locator('#dt-hist').screenshot({ path: `${OUT}/p202-history.png` });
     const man = await pg.evaluate(() => fetch(document.querySelector('link[rel="manifest"]').href).then((r) => r.json()));
     eq(man.scope, '/'); eq(man.icons.length, 4);
     for (const ic of man.icons) eq((await fetch(PAGE + ic.src)).status, 200, ic.src);

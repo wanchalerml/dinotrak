@@ -4,6 +4,15 @@
 window.DT_LANG = window.DT_LANG || {};
 window.DT_LANG.enRx = [["^(นักสำรวจ|ผู้ตามรอย|นักขุด|ผู้เฝ้ารอยแยก|นักวาดแผนที่|ผู้พิทักษ์|นักสะสมฟอสซิล|ผู้ฟังหัวใจ)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|อำพัน|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว) (\\d{2})$", "{1} {0} {2}"], ["^ชมรม(นักสำรวจ|ตามรอย|ขุดฟอสซิล|ไข่อำพัน|รอยแยก|ไดโนน้อย)(ภูเวียง|เสาขัว|โคกกรวด|ใบเฟิร์น|หินทราย|น้ำพอง|ภูน้อย|ภูกระดึง|ลำปาว)$", "{1} {0} Club"]];
 window.DT_LANG.en = {
+ "🧾 ประวัติการซื้อ": "🧾 Purchase history",
+ "เลขใบกำกับภาษีอย่างย่อ (พร้อมเพย์) ออกโดย Bisedd ในนามบริษัท แฮชบีเอ็กซ์ โกลบอล จำกัด · จ่ายด้วยบัตร = ใบเสร็จทางอีเมลจาก Stripe": "Abbreviated tax invoice numbers (PromptPay) are issued by Bisedd for HASHBX GLOBAL COMPANY LIMITED · paid by card = the receipt comes by email from Stripe",
+ "จ่ายแล้ว": "Paid",
+ "รอจ่าย": "Waiting for payment",
+ "หมดอายุ (ไม่ได้จ่าย)": "Expired (not paid)",
+ "คืนเงินแล้ว": "Refunded",
+ "ยังไม่มีการซื้ออำพัน": "No amber bought yet",
+ "📱 พร้อมเพย์": "📱 PromptPay",
+ "🧾 ใบกำกับกำลังออก": "🧾 Tax invoice being issued",
  "จับคู่ ผลไม้ สัตว์ หรือขนม 150 ด่าน": "Match-3 with fruits, animals or desserts · 150 levels",
  "ต่อบล็อกให้เต็มแถว ปลูกดอกไม้ไทย": "Fill the rows with blocks, grow Thai flowers",
  "เปิดร้านในตลาดนัดไทย ทำของขาย": "Run a stall at a Thai night market",

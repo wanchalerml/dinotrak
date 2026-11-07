@@ -161,6 +161,31 @@ async function applyPaid(env: Env, row: Purchase, s: Record<string, any>) {
   return true;
 }
 
+// DT-202 (Kelvin 7 Nov "ทำปุ่มประวัติการซื้อด้วย"): the tracker's own purchases, newest first (≤ 50) · a PromptPay one that is paid
+// gets its receipt number from Bisedd (payments/<py_…>.document) once, then it is kept · an open link past its hour shows expired
+export async function history(env: Env, player: string) {
+  const rows = (await env.DB.prepare("select p.id, p.pack_id, p.gems, p.amount_satang, p.status, p.provider, p.payment_intent, p.receipt_no, p.created_at, p.paid_at, p.refunded_at, k.name_th from purchases p left join shop_packs k on k.id = p.pack_id where p.player_id = ? order by p.created_at desc limit 50")
+    .bind(player).all<{ id: string; pack_id: string; gems: number; amount_satang: number; status: string; provider: string | null; payment_intent: string | null; receipt_no: string | null; created_at: string; paid_at: string | null; refunded_at: string | null; name_th: string | null }>()).results;
+  let asked = 0;
+  for (const r of rows) {
+    if (r.provider !== 'bisedd' || r.status !== 'paid' || r.receipt_no || !r.payment_intent || !/^py_\w{4,200}$/.test(r.payment_intent) || !env.BISEDD_PAY_KEY || asked >= 5) continue;
+    asked++;
+    const py = await bisedd(env, 'payments/' + encodeURIComponent(r.payment_intent)).catch(() => null);
+    const no = py?.document?.doc_number;
+    if (typeof no === 'string' && no) { r.receipt_no = no; await env.DB.prepare('update purchases set receipt_no = ? where id = ?').bind(no, r.id).run(); }
+  }
+  const now = Date.now();
+  return {
+    purchases: rows.map((r) => ({
+      ref: r.id.slice(-8), pack: r.name_th ?? r.pack_id, gems: r.gems, amount_satang: r.amount_satang,
+      method: r.provider === 'bisedd' ? 'promptpay' : 'card',
+      status: r.status === 'open' && now - Date.parse(r.created_at) > 3600_000 ? 'expired' : r.status,
+      created_at: r.created_at, paid_at: r.paid_at, refunded_at: r.refunded_at,
+      receipt: r.receipt_no ?? null,
+    })),
+  };
+}
+
 // DT-50: back from Stripe — the page asks; we ask Stripe (the webhook may not have come yet)
 export async function verify(env: Env, req: Request, player: string) {
   let b: { session?: unknown };
