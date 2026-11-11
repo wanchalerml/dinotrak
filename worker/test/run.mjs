@@ -1652,7 +1652,7 @@ else {
     layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#ffffff' } }, { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-color': '#0000ff' } }] };
   const styleCalls = [];
   async function page(session, api = base, opts = {}) {
-    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 384, height: 830 }, permissions: (opts.noGeo ? [] : ['geolocation']).concat(opts.camera ? ['camera'] : []), geolocation: opts.geo || { latitude: 13.7563, longitude: 100.5018, accuracy: 5 }, ...(opts.ua ? { userAgent: opts.ua } : {}), ...(opts.dpr ? { deviceScaleFactor: opts.dpr } : {}) });
+    const ctx = await browser.newContext({ viewport: opts.viewport || { width: 384, height: 830 }, ...(opts.touch ? { hasTouch: true, isMobile: true } : {}), permissions: (opts.noGeo ? [] : ['geolocation']).concat(opts.camera ? ['camera'] : []), geolocation: opts.geo || { latitude: 13.7563, longitude: 100.5018, accuracy: 5 }, ...(opts.ua ? { userAgent: opts.ua } : {}), ...(opts.dpr ? { deviceScaleFactor: opts.dpr } : {}) });
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', (r) => r.fulfill({ body: MLJS, contentType: 'text/javascript' }));
     await ctx.route('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', (r) => r.fulfill({ body: MLCSS, contentType: 'text/css' }));
     await ctx.route('https://unpkg.com/three@0.149.0/build/three.min.js', (r) => r.fulfill({ body: THREEJS, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } }));
@@ -1683,6 +1683,62 @@ else {
     user: { id: sub, aud: 'authenticated', role: 'authenticated', email: `${sub}@example.test`, app_metadata: { provider: 'google' }, user_metadata: {} } });
   const OUT = process.env.UI_OUT || '/tmp/dino_ui'; execFileSync('mkdir', ['-p', OUT]);
 
+  // #ux-all (KOOL 11 Nov, rrevx docs/cowork/ux-all-platforms.md row 7): UX_AUDIT=1 ONLY=UX npm test — every screen at 360/768/1280
+  // signed out (first screen) and signed in (map + each window), counting what the shared rules check: page h-scroll, things past the
+  // right edge, tap targets < 44 px (touch), inputs < 16 px, text < 12 px. Writes ux-audit.json + 384/1280 shots in UI_OUT. Not in CI.
+  const UXM = (sel) => {
+      const root = sel ? document.querySelector(sel) : document.body; if (!root) return null;
+      const W = document.documentElement.clientWidth, vis = (e) => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && r.bottom > 0 && r.top < innerHeight * 4 && !e.closest('.maplibregl-canvas-container,.maplibregl-ctrl-attrib-inner'); };
+      const name = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : '')) + ' ' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 18);
+      const taps = [...root.querySelectorAll('a[href],button,[role=button],input:not([type=hidden]),select,textarea,summary')].filter(vis).filter((e) => !e.disabled);
+      const hit = (e) => { if (/^(checkbox|radio)$/.test(e.type) && e.closest('label')) e = e.closest('label'); // the whole label is the tap target
+        const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); let w = r.width, h = r.height; // an invisible ::after hit area counts (rule 2 allows it)
+        if (a.content !== 'none' && a.position === 'absolute' && getComputedStyle(e).position !== 'static') { const px = (v) => -Math.min(0, parseFloat(v) || 0); w += px(a.left) + px(a.right); h += px(a.top) + px(a.bottom); } return Math.min(w, h); };
+      const small = taps.filter((e) => hit(e) < 44);
+      const inp = [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea')].filter(vis).filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16);
+      const tiny = []; root.querySelectorAll('*').forEach((e) => { if (!vis(e) || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) return; if (parseFloat(getComputedStyle(e).fontSize) < 12) tiny.push(e); });
+      const over = [...root.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return vis(e) && r.right > W + 1 && !e.closest('[data-hscroll]'); });
+      return { hscroll: document.documentElement.scrollWidth > W + 1, taps: taps.length, small: small.length, smallList: small.slice(0, 40).map(name), inp16: inp.map(name), tiny: tiny.length, tinyList: tiny.slice(0, 25).map(name), over: over.slice(0, 15).map(name) };
+  };
+  // rule 9: an e2e responsive check in every run — a phone (360, touch) signed in: the map, the shop and the friends window pass rules 1–4
+  await t('UX responsive (#ux-all rules 1–4): 360 px touch phone, signed in — map, shop, friends: no sideways scroll, nothing past the edge, every tap target ≥ 44 px, inputs ≥ 16 px, text ≥ 12 px', async () => {
+    const { pg, ctx, errors } = await page(sessionOf('user-ux-ci'), base, { viewport: { width: 360, height: 800 }, touch: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await pg.waitForTimeout(1000);
+    for (const [btn, dlg] of [[null, null], ['#dt-shopbtn', '#dt-shop'], ['#dt-socialbtn', '#dt-social']]) {
+      if (btn) { await pg.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close())); await pg.click(btn); await pg.waitForSelector(dlg + '[open]', { timeout: 10000 }); await pg.waitForTimeout(800); }
+      const r = await pg.evaluate(UXM, dlg);
+      eq(JSON.stringify([r.hscroll, r.over, r.smallList, r.inp16, r.tinyList]), JSON.stringify([false, [], [], [], []]), (dlg || 'map') + ' at 360');
+    }
+    eq(errors.length, 0, 'page errors ' + errors.join(' | ')); await ctx.close();
+  });
+  if (process.env.UX_AUDIT) await t('UX audit (#ux-all row 7): dinotrak.com at 360 / 384 / 768 / 1280 — signed out + map + windows', async () => {
+    const M = UXM;
+    const SIZES = [[360, 800], [384, 830], [768, 1024], [1280, 800]], WIN = [['shop', '#dt-shopbtn', '#dt-shop'], ['social', '#dt-socialbtn', '#dt-social'], ['dex', '#dt-dexbtn', '#dt-dex'], ['bag', '#dt-bagbtn', '#dt-bag'], ['miss', '#dt-missbtn', '#dt-miss'], ['club', '#dt-clubbtn', '#dt-clubdlg'], ['avatar', '#dt-avatarbtn', '#dt-avatar']];
+    const res = {}, tag = process.env.UX_TAG || 'before';
+    for (const [w, h] of SIZES) {
+      const touch = w < 1000, vp = { width: w, height: h };
+      const o = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, locale: 'th-TH' }); const op = await o.newPage();
+      await op.route('https://unpkg.com/**', (r) => r.abort()); await op.route('https://accounts.google.com/**', (r) => r.abort());
+      await op.goto(`${PAGE}/?api=${encodeURIComponent(base)}&posInterval=0`); await op.waitForTimeout(2500);
+      res[`out@${w}`] = await op.evaluate(M, null); if (w === 384 || w === 1280) await op.screenshot({ path: `${OUT}/ux-${tag}-out-${w}.png` }); await o.close();
+      const { pg, ctx } = await page(sessionOf('user-ux-audit'), base, { viewport: vp, touch, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+      await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await pg.waitForTimeout(1500);
+      if (process.env.UX_PROBE && w === +(process.env.UX_PROBE_W || 384)) console.log('PROBE', JSON.stringify(await pg.evaluate((sels) => sels.map((q) => { const e = document.querySelector(q); if (!e) return q + ' -'; const r = e.getBoundingClientRect(), st = getComputedStyle(e); return q + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' fs' + st.fontSize + ' pad' + st.padding; }), process.env.UX_PROBE.split('|'))));
+      res[`map@${w}`] = await pg.evaluate(M, null); if (w === 384 || w === 1280) await pg.screenshot({ path: `${OUT}/ux-${tag}-map-${w}.png` });
+      for (const [k, btn, dlg] of WIN) {
+        await pg.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+        if (!(await pg.isVisible(btn))) { res[`${k}@${w}`] = 'button hidden'; continue; }
+        await pg.click(btn).catch(() => {}); await pg.waitForTimeout(2000);
+        if (!(await pg.evaluate((d) => !!document.querySelector(d + '[open]'), dlg))) { res[`${k}@${w}`] = 'not open'; continue; }
+        res[`${k}@${w}`] = await pg.evaluate(M, dlg);
+        res[`${k}@${w}`].dlg = await pg.evaluate((d) => { const r = document.querySelector(d).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight }; }, dlg);
+        if (w === 384 || w === 1280) await pg.screenshot({ path: `${OUT}/ux-${tag}-${k}-${w}.png` });
+      }
+      await ctx.close();
+    }
+    writeFileSync(`${OUT}/ux-audit-${tag}.json`, JSON.stringify(res, null, 1));
+    for (const [k, v] of Object.entries(res)) console.log('UX', k, typeof v === 'string' ? v : `hscroll=${v.hscroll} small=${v.small}/${v.taps} inp<16=${v.inp16.length} tiny=${v.tiny} over=${v.over.length}` + (v.dlg ? ` dlg=${v.dlg.w}x${v.dlg.h} top=${v.dlg.top} bottom=${v.dlg.bottom}/${v.dlg.vh}` : ''));
+  });
   await t('DT-166 UI #dino-inapp-login: Facebook / Instagram / TikTok / LINE in-app browsers (Android + iPhone) — banner "open in Chrome/Safari" on top (utm + iab kept) · iPhone how-to · "เล่นเลย" in the first screen · no Google button, email instead · Facebook Android: sample → keep it → email code → consent → in the log · /stats in-app funnel · injected-script errors swallowed', async () => {
     const UA = {
       fb_android: 'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.6668.100 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/485.0.0.43.109;]',

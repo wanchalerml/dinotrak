@@ -832,3 +832,36 @@ body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glo
 .dt-histpager button.on { background: linear-gradient(var(--amb1), var(--amb2)); border-color: #6b3d06; color: #4a2c06; }
 .dt-histpager button:disabled:not(.on) { opacity: .35; cursor: default; }
 .dt-histpager span { color: #b9c2f0; padding: 0 2px; }
+
+/* #ux-all (KOOL 11 พ.ย. · rrevx docs/cowork/ux-all-platforms.md แถว 7) — เกณฑ์กลาง ข้อ 1–4 · ไม่เปลี่ยนหน้าตาบนคอม */
+/* ข้อ 1: รายการด้านล่างไม่ล้นขอบขวาที่จอ 360 (คอลัมน์ grid ยืดตามเนื้อหาที่ยาวสุด → บังคับให้หดได้) */
+.dt-sheet { grid-template-columns: minmax(0, 1fr); }
+.dt-sheet > * { min-width: 0; }
+/* ข้อ 3: ช่องกรอกทุกช่อง ≥ 16px (iPhone ไม่ซูมเอง) */
+.dt-dialog input:not([type=checkbox]):not([type=radio]), .dt-dialog select, .dt-dialog textarea, .dt-langsel, .dt-card input:not([type=checkbox]):not([type=radio]) { font-size: 16px; }
+/* ข้อ 4: ตัวอักษรเล็กสุด 12px */
+.dt-credit { font-size: 12px; }
+.dt-dailyrow li, .dt-dailyrow li small, .dt-dailyrow .am { font-size: 12px; }
+.dt-item .dt-itemhow { font-size: 12px; }
+.dt-cliptag { font-size: 12px; }
+.dt-tracelist .dt-tsym { width: 20px; height: 20px; font-size: 12px; }
+/* ข้อ 2: จอสัมผัส — ส่วนที่กดได้ ≥ 44px · ปุ่มกลม/สีที่วางชิดกันใช้พื้นที่กดล่องหน (::after) หน้าตาเท่าเดิม */
+@media (pointer: coarse) {
+  .dt-icon::after, .dt-avrow .sw::after, .maplibregl-ctrl-attrib-button::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  .dt-avrow .sw { position: relative; } .dt-avrow .sw::after { inset: -7px; }
+  .maplibregl-ctrl-attrib-button { position: relative; } .maplibregl-ctrl-attrib-button::after { inset: -10px; }
+  .dt-x { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+  .dt-chipbtn, .dt-grip, .dt-paywith button, .dt-shoplist button, button.scan, .dt-navmini, .dt-stninfo, .dt-histpager button, .dt-dialog summary, .dt-dialog .dt-btn, .dt-card .dt-btn { min-height: 44px; }
+  .dt-link, #dt-delbtn, .dt-axp-h a, .dt-credit a { display: inline-flex; align-items: center; min-height: 44px; }
+  .dt-howto { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+  #dt-skyhud::after { content: ''; position: absolute; inset: -7px -2px; }
+  .dt-navmini { min-width: 44px; }
+  /* ปุ่มที่มีกฎเฉพาะของตัวเอง (เดิม 34–40px) */
+  .dt-tracelist .scan, .dt-stationlist li > button, .dt-sheet .dt-navmini, .dt-addrow .dt-chipbtn, .dt-dialog .dt-chipbtn, .dt-addrow input, .dt-input, .dt-langsel { min-height: 44px; }
+  .dt-dialog .dt-link, .dt-code .dt-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .dt-raidrow button { min-height: 44px; }
+  .dt-dialog .dt-chipbtn, .dt-dialog .dt-btn, .dt-code .dt-link { min-width: 44px; }
+  .dt-clipx::after { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+  .dt-check { min-height: 44px; } .dt-check input[type=checkbox] { width: 22px; height: 22px; }
+  .dt-credit a { padding: 0 2px; }
+}

@@ -483,6 +483,10 @@
 :where(html.hw) .dt-histpager button { border-radius: 10px; border: 2px solid #733b94; background: #3d2558; color: #fff; }
 :where(html.hw) .dt-histpager button.on { background: linear-gradient(var(--amb1), var(--amb2)); border-color: #6b3d06; color: #4a2c06; }
 :where(html.hw) .dt-histpager span { color: #f0b9f0; }
+@media (pointer: coarse) {
+  :where(html.hw) .dt-icon::after, :where(html.hw) .dt-avrow .sw::after, :where(html.hw) .maplibregl-ctrl-attrib-button::after { border-radius: 50%; }
+  :where(html.hw) .dt-clipx::after { border-radius: 50%; }
+}
 /* @generated:end */
 /* ── ฮาโลวีนน่ารัก: ของตกแต่ง (เขียนเอง — make-halloween.py ไม่แตะส่วนนี้) · แสดงเฉพาะ html.hw · ภาพ web/img/hw-*.svg ── */
 .dt-hwbadge, .dt-hwsky { display: none; }
