@@ -30,6 +30,9 @@
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
   .note { font-size: 12px; color: var(--muted); }
+  /* #ux-dino-2 (KOOL 11 พ.ย.): หน้านี้ไม่โหลด look.css → ตัวเลือกภาษา 16px (iPhone ไม่ซูมเอง) · จอสัมผัส: ลิงก์ท้ายหน้า/ตัวเลือกภาษาพื้นที่กด ≥ 44px */
+  #pt-lang { font-size: 16px; }
+  @media (pointer: coarse) { .note a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; } #pt-lang { min-height: 44px; } }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row input, .row select, textarea { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); }
   .row input { flex: 1; min-width: 0; letter-spacing: 2px; text-transform: uppercase; }

@@ -840,6 +840,8 @@ body.dt-training .dt-hwsky *, body.dt-training .dt-sky, body.dt-training .dt-glo
 /* ข้อ 3: ช่องกรอกทุกช่อง ≥ 16px (iPhone ไม่ซูมเอง) */
 .dt-dialog input:not([type=checkbox]):not([type=radio]), .dt-dialog select, .dt-dialog textarea, .dt-langsel, .dt-card input:not([type=checkbox]):not([type=radio]) { font-size: 16px; }
 /* ข้อ 4: ตัวอักษรเล็กสุด 12px */
+/* #ux-dino-2: เครดิตแผนที่ (dino.css ตั้งไว้ 10px) ≥ 12px */
+.dt-map .maplibregl-ctrl-attrib, .dt-map .maplibregl-ctrl-attrib-inner, .dt-map .maplibregl-ctrl-attrib a { font-size: 12px; line-height: 1.4; }
 .dt-credit { font-size: 12px; }
 .dt-dailyrow li, .dt-dailyrow li small, .dt-dailyrow .am { font-size: 12px; }
 .dt-item .dt-itemhow { font-size: 12px; }
