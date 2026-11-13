@@ -9,7 +9,8 @@ import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, statSync } 
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const W = 405, H = 720, DPR = +(process.env.CLIP_DPR || 2), LEN = 60; // drawn at 810×1440 then scaled to 1080×1920: software 3D (no GPU) keeps up better
+const W = 405, H = 720, DPR = +(process.env.CLIP_DPR || 2), LEN = +(process.env.CLIP_LEN || 60); // #dino-media-fb: CLIP_LEN=30
+const MUTE = !!process.env.CLIP_MUTE, QR_SRC = process.env.CLIP_QR_SRC || 'youtube'; // #dino-media-fb: a silent clip for the FB page (QR → utm_source=facebook) // drawn at 810×1440 then scaled to 1080×1920: software 3D (no GPU) keeps up better
 const DIR = process.env.CLIP_OUT || '/tmp/dino_clips';
 const PICK = process.env.CLIP_ONLY ? new RegExp(process.env.CLIP_ONLY) : null;
 const THEME = process.env.CLIP_THEME || ''; // Kelvin 28 ต.ค. "อัดคลิปใหม่ทั้ง 8 ฉากเป็นธีมฮาโลวีน": CLIP_THEME=halloween (empty = whatever the date gives, ?theme=)
@@ -111,6 +112,7 @@ export async function clips(h) {
         c.querySelector('.k').textContent = k; c.querySelector('.t').textContent = t; c.querySelector('.s').textContent = s || ''; c.querySelector('.u').textContent = u || ''; document.body.appendChild(c); return c; },
       hide(c) { c.style.opacity = '0'; setTimeout(() => c.remove(), 700); },
       note(t) { let n = document.querySelector('.clip-note'); if (!t) { if (n) n.style.opacity = '0'; return; } if (!n) { n = document.createElement('div'); n.className = 'clip-note'; document.body.appendChild(n); } if (n.textContent !== t) { n.classList.remove('in'); void n.offsetWidth; n.classList.add('in'); } n.textContent = t; n.style.opacity = '1'; },
+      tapAt(x, y) { const d = document.createElement('div'); d.className = 'clip-tap'; d.style.left = x + 'px'; d.style.top = y + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 600); }, // #dino-media-fb: where the finger lands
       // a finger on an element (a tap the page reacts to, drawn where it lands)
       tap(sel, type) { const e = typeof sel === 'string' ? document.querySelector(sel) : sel; if (!e) return false; const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
         e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true }));
@@ -162,7 +164,10 @@ export async function clips(h) {
         fl.push(`sine=f=1318.5:d=1.8:r=48000,volume=0.18,afade=out:st=0.1:d=1.7,aformat=channel_layouts=stereo[c1];sine=f=1760:d=1.6:r=48000,volume=0.12,afade=out:st=0.1:d=1.5,aformat=channel_layouts=stereo,adelay=120:all=1[c2];[c1][c2]amix=inputs=2:normalize=0,adelay=${Math.round(endAt * 1000 + 200)}:all=1[ch]`);
         const mixIn = audio.map((_, i) => `[a${i}]`).join('') + '[wh][ch]';
         fl.push(`${mixIn}amix=inputs=${audio.length + 2}:normalize=0:duration=longest,loudnorm=I=-14:LRA=11:TP=-1.5,aresample=48000,apad,atrim=end=${LEN}[aout]`);
-        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(fdir, 'list.txt'), ...aIn,
+        if (MUTE) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(fdir, 'list.txt'),
+          '-vf', `scale=1080:1920:flags=lanczos,fps=30,tpad=stop_mode=clone:stop_duration=${Math.max(0, LEN - span + 1).toFixed(2)},format=yuv420p`,
+          '-an', '-t', String(LEN), '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-profile:v', 'high', '-movflags', '+faststart', out]);
+        else execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(fdir, 'list.txt'), ...aIn,
           '-filter_complex', `[0:v]scale=1080:1920:flags=lanczos,fps=30,tpad=stop_mode=clone:stop_duration=${Math.max(0, LEN - span + 1).toFixed(2)},format=yuv420p[vout];` + fl.join(';'),
           '-map', '[vout]', '-map', '[aout]', '-t', String(LEN), '-r', '30', '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high',
           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
@@ -182,7 +187,8 @@ export async function clips(h) {
     const sess = sessionOf((opts.admin ? 'TrackerA-' : 'Tracker' + name.slice(1, 2) + '-') + name); // the page shows the first 8 characters
     let geo; try { geo = typeof opts.geo === 'function' ? await opts.geo() : opts.geo || { lat: KK.lat, lng: KK.lng }; } catch (e) { console.log(`clip ${name} FAILED: ${e.message}`); return; }
     HERE = geo;
-    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, query: THEME ? '&theme=' + THEME : '', init: { content: `window.__clipHome = [${geo.lng}, ${geo.lat}];(${overlay.toString()})();` }, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
+    if (opts.prep) await opts.prep(sess); // #dino-media-fb: e.g. a level past the beginner help (2 phases at most) before the page opens
+    const { pg, ctx, errors } = await page(sess, h.base, { viewport: { width: W, height: H }, dpr: DPR, clip: routes, query: (THEME ? '&theme=' + THEME : '') + (opts.query || ''), init: { content: `window.__clipQr = '${QR_SRC}';window.__clipHome = [${geo.lng}, ${geo.lat}];(${overlay.toString()})();` }, geo: { latitude: geo.lat, longitude: geo.lng, accuracy: 5 }, tut: opts.tut, noConsent: opts.noConsent });
     if (process.env.CLIP_DEBUG) { pg.on('response', (r) => { if (r.status() >= 400) console.log('resp', r.status(), r.url().slice(0, 120)); }); pg.on('requestfailed', (r) => console.log('failed', r.url().slice(0, 120), r.failure() && r.failure().errorText)); }
     if (process.env.CLIP_DEBUG) pg.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('page', m.type(), m.text().slice(0, 200)); });
     // a phone's GPS keeps reporting even when standing still (a fix counts for a while only)
@@ -193,15 +199,15 @@ export async function clips(h) {
       await pg.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
       if (process.env.CLIP_DEBUG) { await sleep(8000); console.log('mapdbg', JSON.stringify(await pg.evaluate(() => { const m = window.__dtMap; if (!m) return 'no map'; const st = m.getStyle(); return { which: document.getElementById('dt-mapstate').textContent, srcs: Object.keys(st.sources), z: m.getZoom(), c: m.getCenter(), feats: m.queryRenderedFeatures().length, loaded: m.loaded(), tiles: m.areTilesLoaded(), src: m.getSource('openmaptiles') && { type: m.getSource('openmaptiles').type, url: m.getSource('openmaptiles').url, max: m.getSource('openmaptiles').maxzoom, tiles: m.getSource('openmaptiles').tiles } }; }))); console.log('pmdbg', JSON.stringify(await pg.evaluate(async () => { try { const t = await new pmtiles.PMTiles('https://maps.rrevx.com/thailand-laos-20261005.pmtiles').getZxy(14, 12871, 7433); return t && t.data.byteLength; } catch (e) { return String(e); } }))); }
       await sleep(1500);
-      const rec = await record(pg, name);
       const card = await pg.evaluateHandle(([k, t, s]) => window.__clip.card(k, t, s), [THEME === 'halloween' ? 'AaiixZ : DinoTrak · 🎃 ฮาโลวีน' : 'AaiixZ : DinoTrak', title, sub]);
+      await sleep(250); const rec = await record(pg, name); // the title card is there from the first frame
       await sleep(2600); await pg.evaluate((c) => window.__clip.hide(c), card);
       await fn(pg, ctx, sess, rec);
       const left = LEN - 4 - rec.elapsed(); if (left > 0) await sleep(left * 1000);
       rec.end(); await pg.evaluate(() => { window.__clip.note(''); const c = window.__clip.card('AaiixZ : DinoTrak', 'ออกตามรอยไดโนเสาร์ในโลกจริง', 'เล่นฟรีบนมือถือ · ไม่ต้องติดตั้งแอป', 'dinotrak.com'); const w = document.createElement('div'); w.className = 's'; w.style.cssText = 'color:#c9d6ff;font-size:13px;margin-top:14px'; w.textContent = 'อยู่ระหว่างพัฒนา · เล่นแล้วระวังรถ อย่าเดินลงถนน'; c.appendChild(w);
         // + QR for people watching on a computer (scan with the phone camera)
         const q = document.createElement('div'); q.className = 'clip-qr'; c.appendChild(q); const u = document.querySelector('.clip-url'); if (u) u.remove();
-        const draw = () => { try { const qr = window.qrcode(0, 'M'); qr.addData('https://dinotrak.com/?utm_source=youtube&utm_medium=clip'); qr.make(); q.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {} };
+        const draw = () => { try { const qr = window.qrcode(0, 'M'); qr.addData('https://dinotrak.com/?utm_source=' + window.__clipQr + '&utm_medium=clip'); qr.make(); q.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) {} };
         if (window.qrcode) draw(); else { const sc = document.createElement('script'); sc.src = '/vendor/qrcode-1.4.4.js'; sc.onload = draw; document.head.appendChild(sc); } });
       await sleep(Math.max(4300, (LEN - rec.elapsed()) * 1000 + 600));
       const auds = await pg.evaluate(async () => Promise.all(window.__clipAudio.map((a) => new Promise((ok) => { a.rec.onstop = async () => { const b = new Blob(a.chunks, { type: 'audio/webm' }), r = new FileReader(); r.onload = () => ok({ t0: a.t0, data: String(r.result).split(',')[1] }); r.readAsDataURL(b); }; try { a.rec.stop(); } catch (e) { ok({ t0: a.t0, data: '' }); } }))));
@@ -252,6 +258,46 @@ export async function clips(h) {
     await sleep(1200); rec.go(); await note(pg, '⚔️ ด่านสุดท้าย! อย่าพลาดจังหวะ'); await sleep(4500); await note(pg, ''); await sleep(2500); rec.cut();
     await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 150000 }).catch(() => {}); rec.go(); await sleep(4500);
   };
+  // 10) #dino-media-fb (แชท FB 14 พ.ย. · โพสต์เพจ 17 พ.ย.): เกมฝึกไดโนหลายแบบสลับกัน — 30 วิ ไม่มีเสียง · ป้าย "ภาพการ์ตูนในเกม" ตลอดคลิป
+  //   CLIPS=1 CLIP_ONLY=10-train CLIP_LEN=30 CLIP_MUTE=1 CLIP_QR_SRC=facebook CLIP_VARS='CALM_MS:3600 CALM_PHASES:5 CALM_GAP_MS:450' ONLY=none npm test
+  //   ?calmgames= (test hook, localhost only) fixes the 5 games · the server still judges every tap by its time · CLIP_STILL=<file> saves a frame for the 1:1 post
+  if (!PICK || PICK.test('10-train-games')) {
+    let r;
+    const GAMES = (process.env.CLIP_GAMES || 'heart,swipe,feed,bubble,drum').split(',');
+    await scene('10-train-games', 'เกมฝึกไดโน 9 แบบ\nสุ่มทุกด่าน', 'เล่นง่าย จังหวะเดียวต่อครั้ง', {
+      query: '&calmgames=' + GAMES.join(','),
+      prep: async (sess) => { await get('/v1/me', sess.access_token); await rawPost('/v1/test/xp', sess.access_token, { n: 1e6 }); },
+      geo: async () => { r = await scout('user-clip-scout10', KK, (x, now) => x.kind === 'rift' && x.mode === 'calm' && x.closes_at - now > 300000); return back(r, 5); },
+    }, async (pg, ctx, sess, rec) => {
+      // the label on the map and inside the training window too (a modal <dialog> is drawn above everything on the page)
+      await pg.evaluate(() => { for (const host of [document.body, document.getElementById('dt-calm')]) { const t = document.createElement('div'); t.className = 'clip-label'; t.textContent = 'ภาพการ์ตูนในเกม'; t.style.cssText = 'position:fixed;left:10px;top:50%;z-index:2147483645;pointer-events:none;padding:4px 10px;border-radius:99px;background:rgba(6,9,28,.7);border:1.5px solid rgba(255,255,255,.6);color:#fff;font:700 13px/1.3 Anuphan,sans-serif'; host.appendChild(t); } });
+      rec.cut(); await panel(pg, true); await sleep(400);
+      await pg.waitForSelector(`#dt-riftlist button[data-id="${r.id}"]`, { timeout: 20000 }); await tap(pg, `#dt-riftlist button[data-id="${r.id}"]`);
+      await pg.waitForFunction(() => !document.getElementById('dt-calmbtn').disabled, null, { timeout: 15000 });
+      await tap(pg, '#dt-calmbtn'); await pg.waitForFunction(() => window.__dtCalm && window.__dtCalm.beats, null, { timeout: 15000 }); rec.go();
+      console.log('clip 10 calm', JSON.stringify(await pg.evaluate(() => ({ n: window.__dtCalm.phases.length, games: window.__dtCalm.games, beats: window.__dtCalm.beats.length, end: window.__dtCalm.beats[window.__dtCalm.beats.length - 1] }))));
+      await pg.evaluate(() => { // a good player: every beat of every game, a small miss now and then
+        const c = window.__dtCalm, h = document.getElementById('dt-heart'), rc = h.getBoundingClientRect(), cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
+        const gameAt = (b) => { let k = 0; c.phases.forEach((p, i) => { if (b >= p.start) k = i; }); return c.games[k]; };
+        const at = (ms, fn) => setTimeout(fn, ms - (performance.now() - c.t0));
+        const ev = (el, type, x, y) => { if (!el) return; el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'touch' })); if (type === 'pointerdown') window.__clip.tapAt && window.__clip.tapAt(x, y); };
+        const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+        const V = { up: [0, -60], down: [0, 60], left: [-60, 0], right: [60, 0] };
+        c.beats.forEach((b, i) => {
+          const g = gameAt(b), early = i % 9 === 5 ? -40 : 15;
+          if (g === 'heart' || g === 'feed') at(b + early, () => ev(h, 'pointerdown', cx, cy));
+          if (g === 'pet') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { ev(h, 'pointermove', cx + 20, cy + 22); ev(h, 'pointerup', cx + 20, cy + 22); }); }
+          if (g === 'swipe') { at(b - 110, () => ev(h, 'pointerdown', cx, cy)); at(b + 20, () => { const d = V[c.dir[b]]; ev(h, 'pointermove', cx + d[0], cy + d[1]); ev(h, 'pointerup', cx + d[0], cy + d[1]); }); }
+          if (g === 'drum' || g === 'stars' || g === 'color') at(b + early, () => { const p = document.querySelector(`#dt-pads [data-pad="${c.pick[b]}"]`); if (p) { const [x, y] = mid(p); ev(p, 'pointerdown', x, y); } });
+          if (g === 'target' || g === 'bubble') at(b + early, () => { const t = document.querySelector(`#dt-cplay .dt-target[data-beat="${b}"]`); if (t) { const [x, y] = mid(t); ev(t, 'pointerdown', x, y); } });
+        });
+      });
+      const still = process.env.CLIP_STILL;
+      if (still) setTimeout(() => pg.screenshot({ path: still }).catch(() => {}), 1800); // the first game, the dinosaur in the 3D arena
+      await pg.waitForFunction(() => /ฝึกสำเร็จแล้ว|ยังตื่นกลัว/.test(document.getElementById('dt-calmresult').textContent), null, { timeout: 60000 }).catch(() => {});
+      await sleep(1800); rec.cut(); await tap(pg, '#dt-calmclose'); await sleep(700); rec.go(); // the end card is drawn on the page: close the training window first
+    });
+  }
   // 1) ฝึกไดโนเสาร์: เดินไปที่รอยแยกบนแผนที่ → ฝึกด้วยจังหวะหัวใจ (ด่านบอส) → เชื่อง → ลงสมุด
   {
     let r;

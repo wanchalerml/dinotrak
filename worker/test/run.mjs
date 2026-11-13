@@ -158,6 +158,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
 // CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
 const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
 if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
+if (process.env.CLIPS && process.env.CLIP_VARS) for (const v of process.env.CLIP_VARS.split(/\s+/).filter(Boolean)) devArgs.push('--var', v); // #dino-media-fb: short training phases for one clip
 if (process.env.CLIPS) devArgs[devArgs.indexOf('ADMIN_IDS:user-admin')] = 'ADMIN_IDS:user-admin,TrackerA-05-giant-rift,TrackerA-07-level-missions,Tracker4-04-traces-eggs';
 const dev = spawn('npx', devArgs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 // the first wait after opening the page also boots the map, 3D and login: CI runners sometimes need > 20 s (24 ต.ค. DT-21/28/64 timed out once each)
@@ -1683,6 +1684,19 @@ else {
     user: { id: sub, aud: 'authenticated', role: 'authenticated', email: `${sub}@example.test`, app_metadata: { provider: 'google' }, user_metadata: {} } });
   const OUT = process.env.UI_OUT || '/tmp/dino_ui'; execFileSync('mkdir', ['-p', OUT]);
 
+  // #dino-media-fb (แชท FB 14 พ.ย. · โพสต์เพจ 20 พ.ย.): stills for the 1:1 post "ไดโน 3D สไตล์ใหม่ + ปุ่มใหญ่บนจอมือถือ" — MEDIA_STILL=<dir> ONLY=MEDIA npm test
+  if (process.env.MEDIA_STILL) await t('MEDIA stills (#dino-media-fb): a phone (405×720 × 8/3 = 1080×1920, touch) — the map with the big buttons · the 3D dinosaur in the zoo viewer', async () => {
+    const D = process.env.MEDIA_STILL, SP = (process.env.MEDIA_SP || 'psittacosaurus,siamosaurus,kinnareemimus').split(',');
+    const sess = sessionOf('TrackerM-media'); const tok = sess.access_token; await get('/v1/me', tok);
+    for (const [i, sp] of SP.entries()) await rawPost('/v1/test/captures', tok, { species: sp, from: 700 + i, to: 701 + i });
+    const { pg, ctx } = await page(sess, base, { viewport: { width: 405, height: 720 }, dpr: 8 / 3, touch: true, geo: { latitude: KK.lat, longitude: KK.lng, accuracy: 5 } });
+    await pg.waitForSelector('#dt-shopbtn:not([hidden])', { timeout: BOOT }); await sleep(5000);
+    await pg.screenshot({ path: `${D}/map.png` });
+    await pg.click('#dt-dexbtn'); await pg.waitForSelector(`#dt-dexlist .dt-see3d[data-sp="${SP[0]}"]`, { timeout: 15000 }); await pg.click(`#dt-dexlist .dt-see3d[data-sp="${SP[0]}"]`);
+    await pg.waitForSelector('#dt-pet[open]', { timeout: 10000 }); await sleep(4000);
+    await pg.screenshot({ path: `${D}/pet.png` });
+    await ctx.close();
+  });
   // #ux-all (KOOL 11 Nov, rrevx docs/cowork/ux-all-platforms.md row 7): UX_AUDIT=1 ONLY=UX npm test — every screen at 360/768/1280
   // signed out (first screen) and signed in (map + each window), counting what the shared rules check: page h-scroll, things past the
   // right edge, tap targets < 44 px (touch), inputs < 16 px, text < 12 px. Writes ux-audit.json + 384/1280 shots in UI_OUT. Not in CI.
