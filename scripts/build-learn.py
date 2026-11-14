@@ -283,6 +283,11 @@ SPECIES2 = {
         disputed='รู้จักจากกระดูกชิ้นเดียว จึงยืนยันตำแหน่งในวงศ์ได้ไม่ละเอียด · อายุชั้นหินไม่แน่นอน · ลำดับ “ชนิดที่ 15 ของไทย” มาจากข่าวเพียงแหล่งเดียว',
         src=['msu-uraga', 'scinews-uraga', 'khaosod-uraga']),
 }
+# Thai names of SPECIES2 (same spelling as the game, web/*.js) — people search both Thai and Latin names (GSC 1 Nov 2026)
+TH2 = {'siamosaurus': 'สยามโมซอรัส', 'psittacosaurus-sattayaraki': 'ซิตตาโคซอรัส', 'kinnareemimus': 'กินรีมิมัส',
+       'ratchasimasaurus': 'ราชสีมาซอรัส', 'sirindhorna': 'สิรินธรนา', 'siamraptor': 'สยามแรปเตอร์',
+       'phuwiangvenator': 'ภูเวียงเวเนเตอร์', 'vayuraptor': 'วายุแรปเตอร์', 'minimocursor': 'มินิโมเคอร์เซอร์',
+       'siamodon': 'สยามโมดอน', 'uragasaurus': 'อุรคาซอรัส'}
 # map each curated species to its row in THAI (for year / formation / where)
 for k, v in SPECIES2.items():
     for i, r in enumerate(THAI):
@@ -456,7 +461,10 @@ def build():
         path = f'/learn/thai-dinosaurs/{slug}/'
         urls.append(path)
         genus = v['latin'].split()[0]
-        answer = f'{v["latin"]} เป็น{v["kind"]} พบที่{where} ในหมวดหิน{fm} ตั้งชื่อปี {yr}'
+        th = TH2[slug]
+        rest = v['title'].split(' ', 2 if slug == 'psittacosaurus-sattayaraki' else 1)[-1]
+        title = f'{th} ({v["latin"] if slug == "psittacosaurus-sattayaraki" else genus}) {rest}'
+        answer = f'{th} ({v["latin"]}) เป็น{v["kind"]} พบที่{where} ในหมวดหิน{fm} ตั้งชื่อปี {yr}'
         facts = ''.join(f'<dt>{e(a)}</dt><dd>{e(b)}</dd>' for a, b in [('ตั้งชื่อ', str(yr)), ('หมวดหิน', fm), ('ที่พบ', where), ('ขนาด', v['size']), ('อาหาร', v['diet'])])
         secs = (f'<h2>ซากที่พบ</h2><p>{e(v["material"])}</p><h2>ชื่อมาจากไหน</h2><p>{e(v["origin"])}</p>'
                 f'<h2>ข้อควรรู้</h2><p>{e(v["notable"])}</p><h2>ที่ยังถกเถียงหรือไม่แน่นอน</h2><p>{e(v["disputed"])}</p>')
@@ -465,7 +473,7 @@ def build():
                 f'<h2>ตามรอยตัวนี้ในเกม</h2><p>{e(genus)} เป็นหนึ่งในไดโนเสาร์ไทยที่ DinoTrak ใส่ไว้ในเกม ผู้เล่นเดินสำรวจตามแผนที่จริงเพื่อขุดฟอสซิลและสะสมไดโนเสาร์ (ภาพในเกมเป็นการ์ตูน) · <a href="/learn/thai-dinosaurs/">ดูไดโนเสาร์ไทยทั้ง 15 ชนิด</a> · <a href="/learn/fossil-sites/">แหล่งฟอสซิลและพิพิธภัณฑ์</a></p>'
                 + sources_html(v['src'] + ['jcu'] if fm.startswith('เสาขัว') else v['src']))
         crumbs = [('DinoTrak', '/'), ('ความรู้ไดโนเสาร์', '/learn/'), ('ไดโนเสาร์ไทย', '/learn/thai-dinosaurs/'), (genus, path)]
-        write(path, page(path, v['title'], f'{v["latin"]} {v["kind"]} ตั้งชื่อปี {yr} พบที่{where} — ขนาด ที่มาของชื่อ และข้อถกเถียง พร้อมแหล่งอ้างอิง', f'{genus} ({v["latin"].split()[1]})', body, crumbs))
+        write(path, page(path, title, f'{th} ({v["latin"]}) {v["kind"]} ตั้งชื่อปี {yr} พบที่{where} — ขนาด ที่มาของชื่อ และข้อถกเถียง พร้อมแหล่งอ้างอิง', f'{th} ({v["latin"]})', body, crumbs))
 
     # --- thai dinosaurs list
     rows = ''
@@ -479,7 +487,7 @@ def build():
     faq_ld = {'@context': 'https://schema.org', '@type': 'FAQPage',
               'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in FAQ_THAI]}
     items = ''.join(f'<li><a href="/learn/thai-dinosaurs/{k}/"><b>{e(v["th"])}</b><span>{e(v["latin"])}</span></a></li>' for k, v in SPECIES.items())
-    items += ''.join(f'<li><a href="/learn/thai-dinosaurs/{k}/"><b>{e(v["latin"].split()[0])}</b><span>{e(v["latin"])}</span></a></li>' for k, v in SPECIES2.items())
+    items += ''.join(f'<li><a href="/learn/thai-dinosaurs/{k}/"><b>{e(TH2[k])}</b><span>{e(v["latin"])}</span></a></li>' for k, v in SPECIES2.items())
     answer = FAQ_THAI[0][1]
     body = (f'<p class="answer"><b>คำตอบสั้น</b>{e(answer)}</p>'
             f'<p>ไดโนเสาร์ไทยทั้งหมดพบในภาคตะวันออกเฉียงเหนือ จากหมวดหินในกลุ่มโคราช ตารางด้านล่างเรียงตามปีที่ตั้งชื่อ</p>'
