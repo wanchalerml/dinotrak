@@ -1,0 +1,22 @@
+# MCP-4 (#mcp-all-dino): Worker dinotrak-mcp at mcp.dinotrak.com — DinoTrak for Claude.ai custom connectors
+# (https://mcp.dinotrak.com/mcp). Code: mcp/src/index.ts · the data and every decision: the game API (src/mcp.ts).
+# Workers Free: no secret, no storage here; one service binding to the game API (free).
+# Deploy: .github/workflows/api.yml (Run workflow, deploy_mcp = true) — the switch config.mcp_enabled stays '0' until KOOL tests.
+name = "dinotrak-mcp"
+main = "src/index.ts"
+account_id = "24d1241f94c289f6e6c5aeb8ba58f1e3" # not a secret (an account id)
+compatibility_date = "2026-09-01"
+workers_dev = false
+routes = [{ pattern = "mcp.dinotrak.com", custom_domain = true }]
+
+services = [{ binding = "API", service = "rrevx-dino-api" }]
+
+[vars]
+ISSUER = "https://mcp.dinotrak.com"
+CONSENT_URL = "https://dinotrak.com/connect.html"
+ALLOWED_ORIGINS = "https://claude.ai,https://claude.com"
+REQUIRE_TOKEN = "0"
+
+[observability]
+enabled = true
+head_sampling_rate = 0.1

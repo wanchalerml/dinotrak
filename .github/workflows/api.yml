@@ -13,6 +13,10 @@ on:
         description: 'Deploy after the tests'
         type: boolean
         default: false
+      deploy_mcp:
+        description: 'Also deploy the MCP Worker dinotrak-mcp (mcp.dinotrak.com, MCP-4) — the switch config.mcp_enabled stays as it is (off after migration 0035)'
+        type: boolean
+        default: false
       only:
         description: 'Quick deploy (Kelvin 7 Nov "นานไป"): run only the tests whose name matches this regex, e.g. DT-193|DT-199 (empty = all, ~30 min)'
         type: string
@@ -64,6 +68,21 @@ jobs:
       - name: Deploy Worker
         if: steps.go.outputs.deploy == 'yes'
         run: npx wrangler deploy
+
+      # MCP-4 (#mcp-all-dino): the MCP Worker after the game API (its service binding points at rrevx-dino-api).
+      # custom_domain mcp.dinotrak.com: wrangler adds the DNS record when the token may edit the dinotrak.com zone;
+      # if not, this step fails and the domain is added by hand (docs/HANDOVER.md 2j).
+      - name: Deploy MCP Worker (dinotrak-mcp)
+        if: steps.go.outputs.deploy == 'yes' && inputs.deploy_mcp
+        run: |
+          npx wrangler deploy -c mcp/wrangler.toml
+          for i in $(seq 1 20); do
+            out=$(curl -s https://mcp.dinotrak.com/health || true); echo "$out"
+            echo "$out" | grep -q '"service":"dinotrak-mcp"' && break; sleep 15
+          done
+          echo "$out" | grep -q '"service":"dinotrak-mcp"' || { echo "::warning::mcp.dinotrak.com/health not answering yet (DNS / custom domain?)"; exit 0; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://mcp.dinotrak.com/.well-known/oauth-protected-resource); echo "protected resource metadata: $code (want 200)"; [ "$code" = 200 ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' https://mcp.dinotrak.com/mcp); echo "/mcp: $code (503 = switch off, 200 = on)"
 
       # P5 shop (DT-50/51): Stripe keys of the RRevX account for the game, from GitHub secrets (Kelvin adds them, #dino-stripe).
       # Not set = the Worker has no key = the shop stays closed whatever config.shop_open says.
