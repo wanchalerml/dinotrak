@@ -236,7 +236,7 @@ type Answer = { ok: true; result: unknown } | { ok: false; error: string; messag
 const no = (error: string, message: string, retry_after?: number): Answer => ({ ok: false, error, message, ...(retry_after ? { retry_after } : {}) });
 
 export async function mcpCall(env: Env, req: Request, consentVer: string): Promise<Answer> {
-  if (!(await mcpOn(env))) return no('disabled', 'DinoTrak MCP ปิดอยู่ชั่วคราว (temporarily off)');
+  if (!(await mcpOn(env))) return no('disabled', 'DinoTrak MCP is temporarily off');
   const b = await body(req), tool = b.tool === null || b.tool === undefined ? null : str(b.tool, 64);
   const args = (b.args && typeof b.args === 'object' && !Array.isArray(b.args) ? b.args : {}) as Record<string, unknown>;
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -252,7 +252,7 @@ export async function mcpCall(env: Env, req: Request, consentVer: string): Promi
   }
   if (tool === null) return { ok: true, result: { signed_in: !!grant, scopes: grant ? ['read'] : [] } };
   if (!(MCP_TOOLS as readonly string[]).includes(tool)) {
-    return no('unknown_tool', `ไม่มีเครื่องมือ ${tool.slice(0, 64)} — ร้านค้า อำพัน การซื้อ และการตั้งค่า ทำในเกมเท่านั้น: https://dinotrak.com`);
+    return no('unknown_tool', `Unknown tool ${tool.slice(0, 64)}: the shop, amber, purchases and settings are only in the game: https://dinotrak.com`);
   }
   if (!grant && !PUBLIC.has(tool)) return no('login_required', 'Connect your DinoTrak account first');
   if (grant) { // 60 calls a minute per grant (counted from the audit rows: one write a call)
@@ -295,7 +295,7 @@ const TOOL: Record<(typeof MCP_TOOLS)[number], (env: Env, args: Record<string, u
         top: results.map((r, i) => ({ rank: i + 1, name: r.age_band === '20p' ? r.name : null, name_hidden: r.age_band !== '20p', level: r.level ?? 1, week_xp: r.xp })) });
     }
     return { week: which, week_starts_at: iso(weekStart(wk)), week_ends_at: iso(weekStart(wk + 1)), timezone: 'Asia/Bangkok (weeks start Monday)', bands: out,
-      note: 'Names are random in-game names from word lists. Trackers under 20 are listed without a name; under 10 are not in the league.', same_as: 'https://dinotrak.com (หน้า ลีกประจำสัปดาห์ ในเกม)' };
+      note: 'Names are random in-game names from word lists. Trackers under 20 are listed without a name; under 10 are not in the league.', same_as: 'https://dinotrak.com (the weekly league in the game)' };
   },
 
   // this month's era event + Dino Days (live or starting within 30 days) at partner places

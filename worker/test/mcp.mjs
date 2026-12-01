@@ -7,14 +7,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const MCP_PORT = 8799;
+export const MCP_PORT = 8821;
 const M = `http://127.0.0.1:${MCP_PORT}`;
 let dev = null, mlog = '';
 const secrets = new Set(); // every token / code a test saw: none may appear in a log
 
 export async function startMcp({ root, base, PAGE }) {
   rmSync(join(root, 'mcp', '.wrangler'), { recursive: true, force: true });
-  dev = spawn('npx', ['wrangler', 'dev', '--local', '-c', 'mcp/wrangler.toml', '--port', String(MCP_PORT), '--inspector-port', '9339',
+  dev = spawn('npx', ['wrangler', 'dev', '--local', '-c', 'mcp/wrangler.toml', '--port', String(MCP_PORT), '--inspector-port', '9341',
     '--var', `API_ORIGIN:${base}`, '--var', `ISSUER:${M}`, '--var', `CONSENT_URL:${PAGE}/connect.html`, '--var', 'REGISTER_PER_MIN:1000'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, CI: '1' } });
   dev.stdout.on('data', (d) => { mlog += d; }); dev.stderr.on('data', (d) => { mlog += d; });
   for (let i = 0; ; i++) {
@@ -103,7 +103,7 @@ export async function mcpApiTests({ t, eq, get, rawPost, adult, base, root, PAGE
     const me = await callTool('my_progress', {}); eq(me.status, 401);
     eq(/^Bearer resource_metadata=".*\/\.well-known\/oauth-protected-resource", scope="read"$/.test(me.headers.get('www-authenticate')), true, me.headers.get('www-authenticate'));
     const bad = await callTool('leaderboard', {}, 'dtm_at_nope'); eq(bad.status, 401); eq(/error="invalid_token"/.test(bad.headers.get('www-authenticate')), true);
-    const shop = await (await callTool('buy_amber', {})).json(); eq(shop.error.code, -32602); eq(/ทำในเกมเท่านั้น/.test(shop.error.message), true, 'no shop: "do it in the game"');
+    const shop = await (await callTool('buy_amber', {})).json(); eq(shop.error.code, -32602); eq(/only in the game/.test(shop.error.message), true, 'no shop: "do it in the game"');
   });
 
   await t('MCP-4 DCR: only claude.ai / claude.com / localhost redirects · public clients only', async () => {
