@@ -402,7 +402,7 @@ repo นี้ (`wanchalerml/dinotrak`) = แหล่งจริงของ�
 - Resend: บัญชีเดิมของ Kelvin (wanchalerml7, ใช้ส่งเมล Bisedd อยู่แล้ว) · แผนฟรี $0 (3,000 ฉบับ/เดือน) · โดเมน **dinotrak.com = Verified** · Region Tokyo (ap-northeast-1) · ผู้ส่ง `login@dinotrak.com`
 - Cloudflare dinotrak.com เพิ่ม 4 ระเบียน (DNS only): TXT `resend._domainkey` (DKIM) · CNAME `rsend` → rsend-apne1.forge.rmta.net · CNAME `send` → send.forge.rmta.net · TXT `_dmarc` = `v=DMARC1; p=none;` · **ไม่ได้ใส่ MX** (รับเมลไม่ได้ ตั้งใจ — ใช้แค่ส่ง)
 - กุญแจ `dinotrak-login` (Sending access, เฉพาะ dinotrak.com) → GitHub secret `DINO_RESEND_API_KEY` → `api.yml` run 40510651837 (#39) เขียว 21m47s · ขั้น "Email key (when set)" = `RESEND_API_KEY set`
-- ทดสอบส่งจริง: `POST /v1/auth/email/start` ไป wanchalerml7@gmail.com → `sent: true` → ถึงใน **กล่องหลัก (Primary) + Important** ภายในไม่กี่วินาที ไม่ตกสแปม · ยังไม่ได้ใส่รหัสล็อกอินจริง (ข้อ 7 ของ `#dino-inapp-test` ยังค้าง)
+- ทดสอบส่งจริง: `POST /v1/auth/email/start` ไป (อีเมล Kelvin) → `sent: true` → ถึงใน **กล่องหลัก (Primary) + Important** ภายในไม่กี่วินาที ไม่ตกสแปม · ยังไม่ได้ใส่รหัสล็อกอินจริง (ข้อ 7 ของ `#dino-inapp-test` ยังค้าง)
 - วิธีที่ใช้ได้: Resend หน้า Add domain ตัดค่า DKIM ในตาราง (`[…]`) → อ่านค่าเต็มจาก `fetch('/api/trpc/domains.getById?batch=1&input=…')` ในหน้า resend.com · ช่อง Domain ตอนสร้างกุญแจขึ้นเฉพาะโดเมนที่ Verified แล้ว · บนเบราว์เซอร์คอมปกติปุ่มอีเมลซ่อน (ตามออกแบบ: โผล่เฉพาะในแอป/Google ล้ม)
 
 ### คำสั่ง Cowork `#dino-inapp-test` — ลองเปิดลิงก์จากแอปจริง (Kelvin ทำบนมือถือ · Cowork จดผล)
