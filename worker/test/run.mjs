@@ -9,6 +9,7 @@ import { join, dirname, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import * as h3 from 'h3-js';
+import { MCP_PORT, mcpApiTests, mcpUiTest, startMcp, stopMcp } from './mcp.mjs'; // MCP-4 (#mcp-all-dino)
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MOCK = 8791, DEV = 8797, PAGE = 'http://127.0.0.1:8800';
@@ -154,7 +155,7 @@ const devArgs = ['wrangler', 'dev', '--local', '--port', String(DEV), '--var', `
   '--var', 'STRIPE_SECRET_KEY:sk_test_fake', '--var', `STRIPE_WEBHOOK_SECRET:${WHSEC}`, '--var', `STRIPE_API:http://127.0.0.1:${MOCK}/stripe`, '--var', 'BISEDD_PAY_KEY:sk_test_bisedd', '--var', `BISEDD_WEBHOOK_SECRET:${BWHSEC}`, '--var', `BISEDD_API:http://127.0.0.1:${MOCK}/bisedd`, '--var', 'ADMIN_IDS:user-admin',
   // P6: every trace is a research station · check in again after 3 s · a raid always open (10-min slots, daytime rule off) · 2 players, 6-s fights
   '--var', 'STATION_EVERY:1', '--var', 'STATION_CD_MS:3000', '--var', 'RAID_CHANCE:1', '--var', 'RAID_SLOT_MS:600000', '--var', 'RAID_MS:600000',
-  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `LINE_STORE_URL:http://127.0.0.1:${MOCK}/linestore`, '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`];
+  '--var', 'RAID_DAY_ONLY:0', '--var', 'RAID_MIN:2', '--var', 'RAID_FIGHT_MS:6000', '--var', 'RAID_COUNTDOWN_MS:500', '--var', 'TEST_HOOKS:1', '--var', `LINE_STORE_URL:http://127.0.0.1:${MOCK}/linestore`, '--var', 'RESEND_API_KEY:re_test_fake', '--var', `RESEND_URL:http://127.0.0.1:${MOCK}/resend/emails`, '--var', 'ARENA_TURN_MS:1500', '--var', 'ARENA_RECONNECT_MS:2500', '--var', `GOOGLE_CLIENT_IDS:${GCLIENT}`, '--var', `GOOGLE_JWKS_URL:http://127.0.0.1:${MOCK}/google/certs`, '--var', `MCP_ISSUER:http://127.0.0.1:${MCP_PORT}`, '--var', 'MCP_REGISTER_PER_MIN:1000'];
 // CLIPS=1 (gameplay clips for the posting chat, test/clips.mjs): the game's own timings and rift density, not the short test ones
 const CLIP_PROD = /^(RIFT_WINDOW_MS|RIFT_CHANCE|CALM_MS|CALM_PHASES|CALM_GAP_MS|TUT_CALM_MS|DIG_MS|RAID_FIGHT_MS|RAID_COUNTDOWN_MS|EGG_M_PER_KM|HOT_BOOST):/;
 if (process.env.CLIPS) for (let i = devArgs.length - 1; i > 0; i--) if (devArgs[i - 1] === '--var' && CLIP_PROD.test(devArgs[i])) devArgs.splice(i - 1, 2);
@@ -1627,6 +1628,10 @@ await t('DT-100/102 English + Lao: every Thai text the page or the server can sh
     eq(bad.length, 0, lg + ' ' + JSON.stringify(bad.slice(0, 5)));
   }
 });
+// MCP-4 (#mcp-all-dino): the Worker dinotrak-mcp (mcp/) in a second wrangler dev, in front of this one — test/mcp.mjs
+const MCP_ON = !ONLY || ONLY.test('MCP-4');
+if (MCP_ON) { try { await startMcp({ root, base, PAGE }); } catch (e) { fail++; console.log('FAIL', 'MCP-4 start —', e.message); } }
+if (MCP_ON) await mcpApiTests({ t, eq, get, rawPost, adult, base, root, PAGE, KK, log: () => log });
 const CHROME = process.env.NO_UI ? null : process.env.CHROMIUM_PATH || ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => existsSync(p));
 if (!CHROME) console.log('skip UI tests: no Chromium (set CHROMIUM_PATH)');
 else {
@@ -1683,6 +1688,7 @@ else {
   const sessionOf = (sub) => ({ access_token: es256(good(sub)), token_type: 'bearer', expires_in: 3600, expires_at: now() + 3600, refresh_token: 'r',
     user: { id: sub, aud: 'authenticated', role: 'authenticated', email: `${sub}@example.test`, app_metadata: { provider: 'google' }, user_metadata: {} } });
   const OUT = process.env.UI_OUT || '/tmp/dino_ui'; execFileSync('mkdir', ['-p', OUT]);
+  if (MCP_ON) await mcpUiTest({ t, eq, browser, PAGE, base, rawPost, adult, sessionOf });
 
   // #dino-media-fb (แชท FB 14 พ.ย. · โพสต์เพจ 20 พ.ย.): stills for the 1:1 post "ไดโน 3D สไตล์ใหม่ + ปุ่มใหญ่บนจอมือถือ" — MEDIA_STILL=<dir> ONLY=MEDIA npm test
   if (process.env.MEDIA_STILL) await t('MEDIA stills (#dino-media-fb): a phone (405×720 × 8/3 = 1080×1920, touch) — the map with the big buttons · the 3D dinosaur in the zoo viewer', async () => {
@@ -3354,7 +3360,7 @@ else {
   await browser.close(); web.close();
 }
 
-stopDev(); mock.close();
+stopDev(); stopMcp(); mock.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) { console.log(log.slice(-3000)); process.exit(1); }
 process.exit(0);

@@ -2,6 +2,14 @@
 
 เริ่ม 23 ต.ค. 2569 · แผนงาน (ภาพรวม + เส้นเวลา) = https://claude.ai/artifact/J1p5xsK2QLSuqxcD5XNSpc · เอกสารเต็ม = `docs/dino/` (GDD, ROADMAP, RISKS, QUESTIONS)
 
+## 2j) 🤖 MCP-4 DinoTrak ให้ Claude อ่านได้ (KOOL 2 ธ.ค. 2569 `#mcp-all-dino` · rrevx `docs/cowork/mcp-all-platforms.md`) — DT-205 · migration 0035 · Worker p32 + Worker ใหม่ `dinotrak-mcp`
+- **โครง:** `worker/mcp/` = Worker `dinotrak-mcp` (`mcp.dinotrak.com`, ไฟล์เดียว ~26 KiB, gzip 7 KiB, ไม่มี secret) → service binding `API` → game API `/v1/mcp/*` (`worker/src/mcp.ts`) ตัดสินทุกอย่าง · หน้ายินยอม + "การเชื่อมต่อ AI" + คู่มือ = `web/connect.html` (+ `connect.js`, ใช้ session เกมใน localStorage `dt_session`)
+- **สวิตช์:** `config.mcp_enabled` = `'0'` หลัง migrate (ปิด: /mcp, /register, /authorize ตอบ 503) · เปิด: `POST /v1/admin/mcp {"enabled":true}` (Kelvin ล็อกอิน ADMIN_IDS) หรือ `npx wrangler d1 execute rrevx-dino --remote --command "update config set value='1' where key='mcp_enabled'"` · ค่าแคช 30 วิ/isolate
+- **Deploy (ยังไม่ได้ทำ — รอ "deploy ได้"):** Run workflow `api.yml` ด้วย `deploy = true` + `deploy_mcp = true` (`only = MCP-4` ได้) → migrate 0035 → deploy game API (p32) → deploy `dinotrak-mcp` + custom domain `mcp.dinotrak.com` (wrangler สร้าง DNS เองถ้า token มีสิทธิ์ Workers Routes/DNS ของโซน dinotrak.com; ไม่มีสิทธิ์ = ขั้นนั้นล้ม → Kelvin/Cowork: Cloudflare › Workers › dinotrak-mcp › Settings › Domains › Add `mcp.dinotrak.com`) · หน้า `connect.html` ขึ้นเองกับ Pages เมื่อ merge เข้า main
+- **ทดสอบจาก Claude.ai (KOOL):** เปิดสวิตช์ → Claude › Settings › Connectors › Add custom connector `https://mcp.dinotrak.com/mcp` → ลอง 3 เครื่องมือสาธารณะ → Connect → หน้ายินยอม (บัญชี 20+) → `my_progress` → ยกเลิกที่ connect.html · ถ้า Claude.ai ไม่ขึ้นปุ่ม Connect เพราะ /mcp ตอบได้โดยไม่ล็อกอิน ให้ตั้ง var `REQUIRE_TOKEN = "1"` ใน `worker/mcp/wrangler.toml` (ทุกคำขอต้อง token แบบ Bisedd) แล้ว deploy ใหม่
+- **ยังไม่ได้ทดสอบจริง:** ทั้งหมดผ่านแค่ wrangler dev + SDK client + Chromium ในเครื่อง · ยังไม่เคยเชื่อมจาก Claude.ai จริง · custom domain ยังไม่ได้สร้าง · รอ Kelvin: Q33 (อายุ) + ร่าง /privacy `docs/MCP-PRIVACY-DRAFT.md`
+- **ห้าม:** เพิ่มเครื่องมือที่เขียน/ซื้อ/อ่านตำแหน่ง · log token/argument/คำตอบ (เทสต์ `MCP-4 no token…` จับ)
+
 ## 2i) 📱 #ux-all แถว 7 — dinotrak.com ใช้ได้ดีทุกอุปกรณ์ (KOOL 11 พ.ย.) — DT-204 · หน้าเว็บอย่างเดียว · รายงาน `#ux-dino-ready`
 - สเปก = repo rrevx `docs/cowork/ux-all-platforms.md` (เกณฑ์กลาง 1–9) · ตรวจซ้ำ: `cd worker && UX_AUDIT=1 ONLY='UX audit' npm test` (UX_TAG=before/after · ผล `/tmp/dino_ui/ux-audit-<tag>.json` + ภาพ 384/1280)
 - ก่อนแก้ (จอสัมผัส 360): แผนที่ ส่วนกดได้ < 44 px 48/60 · 15 ชิ้นล้นขอบขวา · ช่องกรอก < 16 px 1–2 · ตัว < 12 px 19 จุด · ร้าน 11/12 · เพื่อน 13/14 · ตัวละคร 61/62

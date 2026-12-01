@@ -24,6 +24,7 @@ import { arenaAdmin, arenaAnswer, arenaChallenge, arenaHome, arenaQueue, arenaSo
 import { readAvatar, saveAvatar } from './avatar';
 import { claimClub, claimLeague, club, createClub, joinClub, league, leaveClub, weekOf } from './clubs';
 import { claimMedal, medalsOf, TIERS } from './medals';
+import { mcpAdmin, mcpAuthorize, mcpCall, mcpClient, mcpGrantRevoke, mcpGrants, mcpRegister, mcpRevoke, mcpToken, mcpWipe } from './mcp';
 import { gridOf, hourOf } from './weather';
 import { nearby, setShare, shareOf } from './nearby';
 import { contest, contestAdmin } from './contest';
@@ -36,7 +37,7 @@ export { Arena } from './arena';
 export { Raid } from './raid';
 export { Trade } from './trade';
 
-const VERSION = 'p31'; // p31 purchase history 10 a page (DT-203) · p30 purchase history + receipt numbers (DT-202) · p29 an open link with the old receipt name is not reused (DT-200) · p28 receipt line = pack · DinoTrak, no notes (DT-200) · p27 PromptPay: the same pack again = the link still open (DT-199) · p26 nine training games (DT-195) · p23 footprints: near any print = it comes out to you (DT-186) · p22 levels 1–15: 5× dinosaurs within 100 m (DT-184) · p21 wording: ฝึกไดโน / สวนไดโน (DT-182) · p20 #dino-ads-fix: error line numbers kept, Android WebView / TikTok counted as in-app · p19 levels 1–10 easier phases (DT-178), 25 s phases (DT-179) · p18 bond levels + aura, ride, game per stage, levels 1–10 own rifts within 50 m (DT-172…176) · p17 dino-tiktok-play: visit steps ready + stay · p16 LINE stickers button (dino-line-store) · p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
+const VERSION = 'p32'; // p32 MCP-4: /v1/mcp/* for mcp.dinotrak.com (off by config) · p31 purchase history 10 a page (DT-203) · p30 purchase history + receipt numbers (DT-202) · p29 an open link with the old receipt name is not reused (DT-200) · p28 receipt line = pack · DinoTrak, no notes (DT-200) · p27 PromptPay: the same pack again = the link still open (DT-199) · p26 nine training games (DT-195) · p23 footprints: near any print = it comes out to you (DT-186) · p22 levels 1–15: 5× dinosaurs within 100 m (DT-184) · p21 wording: ฝึกไดโน / สวนไดโน (DT-182) · p20 #dino-ads-fix: error line numbers kept, Android WebView / TikTok counted as in-app · p19 levels 1–10 easier phases (DT-178), 25 s phases (DT-179) · p18 bond levels + aura, ride, game per stage, levels 1–10 own rifts within 50 m (DT-172…176) · p17 dino-tiktok-play: visit steps ready + stay · p16 LINE stickers button (dino-line-store) · p15 dino-inapp-fix: TikTok never jumps, Messenger GO BACK reloads, test rows on /stats · p14 in-app browsers: email codes + open-in-browser banner · p13 first60 demo + partner back office + Arena (off by config) · p12 urgent 1,000 players: 1-minute tutorial, pioneer medal, visitors by source, open TH with a seat cap · boss phases // p11 split from rrevx: Google Sign-In directly + game sessions (dt1), Supabase accepted during the move · p10c heatmap areas drawn whole (ring) · p10c heatmap areas drawn whole (ring) · p9b nearby · p9c TH+LA · p9d heatmap fold · p10a medals + weather · p10b: clubs + weekly league (DT-105/106)
 const CONSENT_VER = '2026-10-26'; // 2026-10-26: AR camera (stays on the phone), visitor counting without cookies, pioneer medal · // web/privacy.html — a new version asks every tracker again (2026-10-25: Google sign-in directly, the move's email hash)
 
 function cors(env: Env, req: Request): Record<string, string> {
@@ -148,6 +149,7 @@ async function wipe(env: Env, req: Request) {
     env.DB.prepare('delete from weekly where player_id = ?').bind(u.id),
     env.DB.prepare('delete from week_claims where player_id = ?').bind(u.id),
     env.DB.prepare('delete from account_links where player_id = ?').bind(u.id), // the move: keyed hash of the Google email (privacy 2026-10-25) · accounts (Google id → player id) stays so the same login finds the emptied player
+    ...mcpWipe(env, u.id), // MCP-4: AI connections (grants, tokens, their audit rows)
     env.DB.prepare('delete from players where id = ?').bind(u.id),
   ]);
   await playerOf(env, u.id).fetch('https://player/wipe', { method: 'POST', body: '{}' });
@@ -247,6 +249,23 @@ export default {
         return out(env, req, await visitors(env, url));
       }
       if (req.method === 'POST' && url.pathname === '/v1/me/delete') return out(env, req, await wipe(env, req));
+      // MCP-4 (#mcp-all-dino): the game side of mcp.dinotrak.com (src/mcp.ts) — the Worker dinotrak-mcp forwards here
+      if (url.pathname.startsWith('/v1/mcp/')) {
+        const m = `${req.method} ${url.pathname}`;
+        if (m === 'POST /v1/mcp/register') return out(env, req, await mcpRegister(env, req), 201);
+        if (m === 'GET /v1/mcp/client') return out(env, req, await mcpClient(env, url));
+        if (m === 'POST /v1/mcp/authorize') return out(env, req, await mcpAuthorize(env, req, CONSENT_VER));
+        if (m === 'POST /v1/mcp/token') { const r = await mcpToken(env, req, CONSENT_VER); return out(env, req, r.j, r.status); }
+        if (m === 'POST /v1/mcp/revoke') return out(env, req, await mcpRevoke(env, req));
+        if (m === 'POST /v1/mcp/call') return out(env, req, await mcpCall(env, req, CONSENT_VER));
+        if (m === 'GET /v1/mcp/grants') return out(env, req, await mcpGrants(env, req));
+        if (m === 'POST /v1/mcp/grants/revoke') return out(env, req, await mcpGrantRevoke(env, req));
+        return out(env, req, { error: 'not_found' }, 404);
+      }
+      if (req.method === 'POST' && url.pathname === '/v1/admin/mcp') {
+        const u = await userOf(env, req); if (!isAdmin(env, u.id)) throw new HttpError(403, 'not_admin');
+        return out(env, req, await mcpAdmin(env, req));
+      }
       // P5 (DT-50…53)
       if (req.method === 'POST' && url.pathname === '/v1/stripe/webhook') return out(env, req, await webhook(env, req));
       if (req.method === 'POST' && url.pathname === '/v1/bisedd/webhook') return out(env, req, await biseddWebhook(env, req)); // DT-193 PromptPay QR

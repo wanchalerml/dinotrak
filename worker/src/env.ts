@@ -93,6 +93,12 @@ export interface Env {
   /** P14 AaiixZ partner shops (DT-140…): calm / check-in range at a shop · footfall radius */
   PARTNER_RANGE_M?: string;
   PARTNER_VISIT_M?: string;
+  /** MCP-4 (#mcp-all-dino): https://mcp.dinotrak.com (the OAuth issuer) · redirect hosts a connector may register
+   *  (default claude.ai,claude.com; http://localhost always) · calls a minute per connection (default 60) */
+  MCP_ISSUER?: string;
+  MCP_REDIRECT_HOSTS?: string;
+  MCP_RATE_PER_MIN?: string;
+  MCP_REGISTER_PER_MIN?: string;
 }
 
 export class HttpError extends Error {
