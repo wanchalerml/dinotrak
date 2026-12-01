@@ -100,6 +100,7 @@ export async function mcpApiTests({ t, eq, get, rawPost, adult, base, root, PAGE
     eq(z.area.center.lat, Math.round((KK.lat + 0.001234) * 100) / 100, 'rounded to ~1 km'); eq(z.habitats.reduce((a, h) => a + h.percent, 0) >= 98, true);
     eq(z.dino_days_within_20km.some((d) => d.name === 'วันไดโนทดสอบ MCP'), true); eq(/player|tracker_id|"pos"/.test(JSON.stringify(z)), false, 'nothing about trackers');
     eq((await (await callTool('zones_near', { lat: 999, lng: 0 })).json()).result.isError, true);
+    sql("update dino_days set active = 0 where name = 'วันไดโนทดสอบ MCP'"); // later page tests (DT-100 English) must not see it
     const me = await callTool('my_progress', {}); eq(me.status, 401);
     eq(/^Bearer resource_metadata=".*\/\.well-known\/oauth-protected-resource", scope="read"$/.test(me.headers.get('www-authenticate')), true, me.headers.get('www-authenticate'));
     const bad = await callTool('leaderboard', {}, 'dtm_at_nope'); eq(bad.status, 401); eq(/error="invalid_token"/.test(bad.headers.get('www-authenticate')), true);
